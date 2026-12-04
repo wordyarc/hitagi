@@ -1,20 +1,5 @@
 import AppKit
 
-@main
-@MainActor
-enum HitagiApp {
-  static func main() {
-    let app = NSApplication.shared
-    let delegate = AppDelegate()
-    app.delegate = delegate
-    app.setActivationPolicy(.accessory)
-    withExtendedLifetime(delegate) {
-      app.run()
-    }
-  }
-}
-
-@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
   private var statusItem: NSStatusItem?
 
