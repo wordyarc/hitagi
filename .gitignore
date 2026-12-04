@@ -1,0 +1,8 @@
+/.build/
+/.swiftpm/
+xcuserdata/
+DerivedData/
+*.p12
+*.p8
+*.cer
+.DS_Store
