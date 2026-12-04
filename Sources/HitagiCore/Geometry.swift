@@ -1,0 +1,146 @@
+public struct Point: Hashable, Sendable {
+  public var x: Double
+  public var y: Double
+
+  public init(x: Double, y: Double) {
+    self.x = x
+    self.y = y
+  }
+}
+
+public struct Size: Hashable, Sendable {
+  public var width: Double
+  public var height: Double
+
+  public init(width: Double, height: Double) {
+    self.width = width
+    self.height = height
+  }
+}
+
+public struct Insets: Hashable, Sendable {
+  public var top: Double
+  public var left: Double
+  public var bottom: Double
+  public var right: Double
+
+  public init(top: Double, left: Double, bottom: Double, right: Double) {
+    self.top = top
+    self.left = left
+    self.bottom = bottom
+    self.right = right
+  }
+
+  public init(all value: Double) {
+    self.init(top: value, left: value, bottom: value, right: value)
+  }
+
+  public static let zero = Insets(all: 0)
+}
+
+public struct Rect: Hashable, Sendable {
+  public var x: Double
+  public var y: Double
+  public var width: Double
+  public var height: Double
+
+  public init(x: Double, y: Double, width: Double, height: Double) {
+    self.x = x
+    self.y = y
+    self.width = width
+    self.height = height
+  }
+
+  public init(origin: Point, size: Size) {
+    self.init(x: origin.x, y: origin.y, width: size.width, height: size.height)
+  }
+
+  public var origin: Point { Point(x: x, y: y) }
+  public var size: Size { Size(width: width, height: height) }
+  public var minX: Double { x }
+  public var minY: Double { y }
+  public var maxX: Double { x + width }
+  public var maxY: Double { y + height }
+  public var center: Point { Point(x: x + width / 2, y: y + height / 2) }
+
+  public func contains(_ point: Point) -> Bool {
+    point.x >= minX && point.x < maxX && point.y >= minY && point.y < maxY
+  }
+
+  public func intersects(_ other: Rect) -> Bool {
+    minX < other.maxX && other.minX < maxX && minY < other.maxY && other.minY < maxY
+  }
+
+  public func inset(by insets: Insets) -> Rect {
+    Rect(
+      x: x + insets.left,
+      y: y + insets.top,
+      width: max(0, width - insets.left - insets.right),
+      height: max(0, height - insets.top - insets.bottom)
+    )
+  }
+
+  func rounded() -> Rect {
+    let left = minX.rounded()
+    let top = minY.rounded()
+    return Rect(x: left, y: top, width: maxX.rounded() - left, height: maxY.rounded() - top)
+  }
+
+  func start(along orientation: Orientation) -> Double {
+    orientation == .horizontal ? minX : minY
+  }
+
+  func length(along orientation: Orientation) -> Double {
+    orientation == .horizontal ? width : height
+  }
+
+  func withSpan(start: Double, length: Double, along orientation: Orientation) -> Rect {
+    switch orientation {
+    case .horizontal: Rect(x: start, y: y, width: length, height: height)
+    case .vertical: Rect(x: x, y: start, width: width, height: length)
+    }
+  }
+
+  func mapped(from source: Rect, to target: Rect) -> Rect {
+    let width = min(width, target.width)
+    let height = min(height, target.height)
+    func position(
+      _ value: Double, _ sourceStart: Double, _ sourceSlack: Double, _ targetStart: Double,
+      _ targetSlack: Double
+    ) -> Double {
+      let fraction = sourceSlack > 0 ? min(max((value - sourceStart) / sourceSlack, 0), 1) : 0
+      return (targetStart + fraction * max(targetSlack, 0)).rounded()
+    }
+    return Rect(
+      x: position(x, source.minX, source.width - self.width, target.minX, target.width - width),
+      y: position(y, source.minY, source.height - self.height, target.minY, target.height - height),
+      width: width,
+      height: height
+    )
+  }
+}
+
+public enum Orientation: Hashable, Sendable {
+  case horizontal
+  case vertical
+
+  public var opposite: Orientation {
+    self == .horizontal ? .vertical : .horizontal
+  }
+}
+
+public enum Direction: Hashable, Sendable, CaseIterable {
+  case left
+  case right
+  case up
+  case down
+
+  public var orientation: Orientation {
+    switch self {
+    case .left, .right: .horizontal
+    case .up, .down: .vertical
+    }
+  }
+
+  public var isForward: Bool { self == .right || self == .down }
+}

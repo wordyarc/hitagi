@@ -1,27 +1,189 @@
-import HitagiCore
 import Testing
 
-struct ReduceTests {
-  let window = WindowID(rawValue: 42)
+@testable import HitagiCore
 
-  @Test func appearedWindowIsTracked() {
-    var state = CoreState()
-    let effects = reduce(&state, .windowAppeared(window))
-    #expect(state.windows == [window])
-    #expect(effects.isEmpty)
+struct WindowLifecycleTests {
+  @Test func newWindowsAreTiledAfterTheFocusedOne() throws {
+    var state = CoreState.make(windows: [1, 2])
+    state.send(.focusObserved(pid, window(1), afterRevision: state.revision))
+    let effects = state.send(.windowCreated(info(3)))
+    #expect(state.tree() == "h[1 3 2]")
+    #expect(
+      placements(in: effects)[window(3)] == .frame(Rect(x: 333, y: 0, width: 334, height: 600)))
+    #expect(state.frame(of: 1) == Rect(x: 0, y: 0, width: 333, height: 600))
   }
 
-  @Test func disappearedWindowIsForgotten() {
-    var state = CoreState()
-    _ = reduce(&state, .windowAppeared(window))
-    let effects = reduce(&state, .windowDisappeared(window))
+  @Test func dialogsFloatAndKeepTheirFrame() {
+    var state = CoreState.make(windows: [1])
+    let dialog = info(2, frame: Rect(x: 100, y: 100, width: 200, height: 100), subrole: "AXDialog")
+    let effects = state.send(.windowCreated(dialog))
+    #expect(state.windows[window(2)]?.kind == .floating)
+    #expect(state.tree() == "h[1]")
+    #expect(placements(in: effects)[window(2)] == nil)
+  }
+
+  @Test func popupsAreNotManaged() {
+    var state = CoreState.make()
+    var popup = info(1)
+    popup.level = 3
+    state.send(.windowCreated(popup))
     #expect(state.windows.isEmpty)
+  }
+
+  @Test func rulesOverrideClassification() {
+    let config = Config(
+      innerGap: 0,
+      outerGaps: .zero,
+      windowRules: [
+        WindowRule(
+          bundleID: "com.example.app", titlePattern: "^Window 2$",
+          actions: [.float, .moveToWorkspace("chat")])
+      ]
+    )
+    var state = CoreState.make(config: config, windows: [1])
+    state.send(.windowCreated(info(2)))
+    #expect(state.windows[window(2)]?.kind == .floating)
+    #expect(state.windows[window(2)]?.workspace == "chat")
+  }
+
+  @Test func destroyedWindowClosesTheGapAndFocusMovesToRecentWindow() {
+    var state = CoreState.make(windows: [1, 2, 3])
+    let effects = state.send(.windowDestroyed(window(3)))
+    #expect(state.tree() == "h[1 2]")
+    #expect(effects.contains(.focus(window(2), pid, state.revision)))
+    #expect(placements(in: effects)[window(1)] == .frame(Rect(x: 0, y: 0, width: 500, height: 600)))
+  }
+
+  @Test func minimizedWindowKeepsItsPlace() {
+    var state = CoreState.make(windows: [1, 2, 3])
+    state.send(.windowMinimizedChanged(window(2), isMinimized: true))
+    #expect(state.frame(of: 1) == Rect(x: 0, y: 0, width: 500, height: 600))
+    #expect(state.frame(of: 2) == nil)
+    let effects = state.send(.windowMinimizedChanged(window(2), isMinimized: false))
+    #expect(state.tree() == "h[1 2 3]")
+    #expect(
+      placements(in: effects)[window(2)] == .frame(Rect(x: 333, y: 0, width: 334, height: 600)))
+  }
+
+  @Test func snapshotRemovesMissingWindowsOnlyWhileActive() {
+    var state = CoreState.make(windows: [1, 2])
+    state.send(.sessionChanged(isActive: false))
+    state.send(.appSnapshot(pid, [info(1)]))
+    state.send(.windowDestroyed(window(1)))
+    #expect(state.windows.count == 2)
+    let effects = state.send(.sessionChanged(isActive: true))
+    #expect(effects.contains(.requestSnapshot(pid)))
+    state.send(.appSnapshot(pid, [info(1)]))
+    #expect(state.windows.keys.sorted() == [window(1)])
+  }
+
+  @Test func appTerminationRemovesItsWindows() {
+    var state = CoreState.make(windows: [1, 2])
+    state.send(.appTerminated(pid))
+    #expect(state.windows.isEmpty)
+    #expect(state.tree() == "h[]")
+  }
+}
+
+struct DiffTests {
+  @Test func repeatedReduceIsStable() {
+    var state = CoreState.make(windows: [1, 2])
+    let effects = state.send(.windowTitleChanged(window(1), "Renamed"))
     #expect(effects.isEmpty)
   }
 
-  @Test func unknownWindowDisappearingIsIgnored() {
-    var state = CoreState()
-    _ = reduce(&state, .windowDisappeared(window))
-    #expect(state == CoreState())
+  @Test func staleObservationsAreIgnored() {
+    var state = CoreState.make(windows: [1])
+    let before = state.revision
+    state.send(.windowCreated(info(2)))
+    state.send(
+      .windowFrameObserved(
+        window(1), Rect(x: 0, y: 0, width: 1000, height: 600), afterRevision: before))
+    #expect(state.windows[window(1)]?.frame == Rect(x: 0, y: 0, width: 500, height: 600))
+  }
+
+  @Test func appConstraintIsAcceptedWithoutRetry() {
+    var state = CoreState.make(windows: [1, 2])
+    let constrained = Rect(x: 0, y: 0, width: 480, height: 600)
+    let effects = state.send(
+      .windowFrameObserved(window(1), constrained, afterRevision: state.revision))
+    #expect(effects.isEmpty)
+    #expect(state.windows[window(1)]?.frame == constrained)
+  }
+
+  @Test func floatingWindowsAdoptUserMoves() {
+    var state = CoreState.make(windows: [1])
+    state.send(.windowCreated(info(2, subrole: "AXDialog")))
+    let moved = Rect(x: 400, y: 300, width: 300, height: 200)
+    let effects = state.send(.windowFrameObserved(window(2), moved, afterRevision: state.revision))
+    #expect(effects.isEmpty)
+    #expect(state.windows[window(2)]?.floatingFrame == moved)
+  }
+
+  @Test func staleFocusObservationDoesNotOverrideRequestedFocus() throws {
+    var state = CoreState.make(windows: [1, 2])
+    let before = state.revision
+    try state.run("focus left")
+    #expect(state.focusedWindow == window(1))
+    state.send(.focusObserved(pid, window(2), afterRevision: before))
+    #expect(state.focusedWindow == window(1))
+    state.send(.focusObserved(pid, window(2), afterRevision: state.revision))
+    #expect(state.focusedWindow == window(2))
+  }
+
+  @Test func coalesceKeepsLastPlacementAndOrdersShowsBeforeHides() {
+    let a = window(1)
+    let b = window(2)
+    let r = Revision.initial
+    let effects = coalesce([
+      .place(b, pid, .hidden(Point(x: 1, y: 1)), r),
+      .place(a, pid, .frame(Rect(x: 0, y: 0, width: 1, height: 1)), r),
+      .focus(b, pid, r),
+      .requestSnapshot(pid),
+      .place(a, pid, .frame(Rect(x: 0, y: 0, width: 2, height: 2)), r),
+      .focus(a, pid, r),
+      .requestSnapshot(pid),
+      .close(b, pid),
+    ])
+    #expect(
+      effects == [
+        .place(a, pid, .frame(Rect(x: 0, y: 0, width: 2, height: 2)), r),
+        .focus(a, pid, r),
+        .requestSnapshot(pid),
+        .close(b, pid),
+      ]
+    )
+  }
+
+  @Test func mouseDragSwapsTiledWindows() {
+    var state = CoreState.make(windows: [1, 2])
+    state.send(.mouseButtonChanged(isPressed: true, location: Point(x: 100, y: 10)))
+    state.send(
+      .windowFrameObserved(
+        window(1), Rect(x: 600, y: 0, width: 500, height: 600), afterRevision: state.revision))
+    let effects = state.send(.mouseButtonChanged(isPressed: false, location: Point(x: 700, y: 10)))
+    #expect(state.tree() == "h[2 1]")
+    #expect(
+      placements(in: effects)[window(1)] == .frame(Rect(x: 500, y: 0, width: 500, height: 600)))
+  }
+
+  @Test func suspendedCoreEmitsNoWindowEffects() throws {
+    var state = CoreState.make(windows: [1])
+    state.send(.accessibilityChanged(isGranted: false))
+    let effects = state.send(.windowCreated(info(2)))
+    #expect(placements(in: effects).isEmpty)
+    let result = state.send(
+      .command(CommandRequest(id: RequestID(rawValue: 7), commands: [.focus(.left)])))
+    #expect(
+      result.contains(
+        .reply(RequestID(rawValue: 7), .failure("Accessibility permission is not granted"))))
+  }
+
+  @Test func terminationRevealsHiddenWindows() throws {
+    var state = CoreState.make(windows: [1])
+    try state.run("workspace 2")
+    let effects = state.send(.terminationRequested)
+    #expect(
+      placements(in: effects)[window(1)] == .frame(Rect(x: 0, y: 0, width: 1000, height: 600)))
   }
 }

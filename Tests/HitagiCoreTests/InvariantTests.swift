@@ -1,0 +1,125 @@
+import Testing
+
+@testable import HitagiCore
+
+struct InvariantTests {
+  static let commands = [
+    "focus left", "focus right", "focus up", "focus down",
+    "move left", "move right", "move up", "move down",
+    "swap left", "swap down", "join-with right", "join-with up",
+    "layout tiles horizontal vertical", "layout accordion horizontal vertical",
+    "layout floating tiling",
+    "resize smart +50", "resize smart-opposite -70", "balance-sizes", "flatten-workspace-tree",
+    "fullscreen",
+    "workspace 1", "workspace 2", "workspace 3", "workspace next --wrap-around",
+    "workspace-back-and-forth",
+    "move-node-to-workspace 2", "move-node-to-workspace 3 --focus-follows-window",
+    "focus-monitor next --wrap-around", "move-workspace-to-monitor next --wrap-around",
+    "move-node-to-monitor next",
+  ]
+
+  @Test(arguments: 1...24)
+  func randomSessionsKeepInvariants(seed: UInt64) throws {
+    var generator = SeededGenerator(state: seed)
+    var state = CoreState.make(
+      config: Config(innerGap: 6, outerGaps: Insets(all: 10)), monitors: [mainMonitor])
+    var nextWindow: UInt32 = 1
+    for step in 0..<300 {
+      let known = state.windows.keys.sorted()
+      let event: Event
+      switch Int.random(in: 0..<20, using: &generator) {
+      case 0..<3:
+        let subrole =
+          Int.random(in: 0..<6, using: &generator) == 0 ? "AXDialog" : "AXStandardWindow"
+        event = .windowCreated(info(nextWindow, subrole: subrole))
+        nextWindow += 1
+      case 3 where !known.isEmpty:
+        event = .windowDestroyed(known.randomElement(using: &generator)!)
+      case 4 where !known.isEmpty:
+        event = .focusObserved(
+          pid, known.randomElement(using: &generator)!, afterRevision: state.revision)
+      case 5 where !known.isEmpty:
+        let id = known.randomElement(using: &generator)!
+        event = .windowMinimizedChanged(id, isMinimized: state.windows[id]?.isMinimized == false)
+      case 6:
+        event = .monitorsChanged(
+          Bool.random(using: &generator) ? [mainMonitor, rightMonitor] : [mainMonitor])
+      case 7:
+        event = .appHiddenChanged(pid, isHidden: state.apps[pid]?.isHidden == false)
+      default:
+        let text = Self.commands.randomElement(using: &generator)!
+        event = .command(CommandRequest(commands: try Command.parse(text)))
+      }
+      let effects = state.send(event)
+      check(state, effects: effects, context: "seed \(seed), step \(step), event \(event)")
+      let echo = state.send(.windowTitleChanged(WindowID(rawValue: .max), ""))
+      #expect(echo.isEmpty, "diff isn't stable: seed \(seed), step \(step)")
+    }
+  }
+
+  func check(_ state: CoreState, effects: [Effect], context: String) {
+    let comment = Comment(rawValue: context)
+    var seen: [WindowID: String] = [:]
+    for name in state.workspaces.keys.sorted() {
+      let space = state.workspaces[name]!
+      for id in space.windows {
+        #expect(seen.updateValue(name, forKey: id) == nil, comment)
+        #expect(state.windows[id]?.workspace == name, comment)
+        #expect((state.windows[id]?.kind == .floating) == space.floating.contains(id), comment)
+      }
+      #expect(Set(space.recentWindows) == Set(space.windows), comment)
+      checkStructure(space.root, isRoot: true, comment: comment)
+      if state.isVisible(name), !space.root.containsAccordion,
+        space.fullscreenWindow == nil, let monitor = state.monitor(of: name)
+      {
+        let area = state.tilingArea(of: monitor)
+        let frames = state.frames(of: name).filter { space.root.contains($0.key) }.sorted {
+          $0.key < $1.key
+        }
+        for (offset, entry) in frames.enumerated() {
+          #expect(entry.value.minX >= area.minX && entry.value.maxX <= area.maxX, comment)
+          #expect(entry.value.minY >= area.minY && entry.value.maxY <= area.maxY, comment)
+          for other in frames[(offset + 1)...] {
+            #expect(!entry.value.intersects(other.value), comment)
+          }
+        }
+      }
+    }
+    #expect(Set(seen.keys) == Set(state.windows.keys), comment)
+    if let focused = state.focusedWindow {
+      #expect(state.windows[focused]?.workspace == state.focusedWorkspace, comment)
+    }
+    for monitor in state.monitors {
+      let name = state.visibleWorkspaces[monitor.id]
+      #expect(name.flatMap { state.workspaces[$0]?.monitor } == monitor.id, comment)
+    }
+    #expect(state.isVisible(state.focusedWorkspace), comment)
+    for case .place(let id, _, _, _) in effects {
+      #expect(state.windows[id] != nil, comment)
+    }
+  }
+
+  func checkStructure(_ container: Container, isRoot: Bool, comment: Comment) {
+    if !isRoot {
+      #expect(container.children.count > 1, comment)
+    } else if container.children.count == 1, case .container = container.children[0].node {
+      Issue.record("root wraps a single container: \(comment)")
+    }
+    for child in container.children {
+      #expect(child.weight > 0, comment)
+      if case .container(let nested) = child.node {
+        #expect(nested.orientation != container.orientation, comment)
+        checkStructure(nested, isRoot: false, comment: comment)
+      }
+    }
+  }
+}
+
+extension Container {
+  var containsAccordion: Bool {
+    layout == .accordion
+      || children.contains {
+        if case .container(let nested) = $0.node { nested.containsAccordion } else { false }
+      }
+  }
+}

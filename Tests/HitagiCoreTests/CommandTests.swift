@@ -1,0 +1,258 @@
+import Testing
+
+@testable import HitagiCore
+
+struct TreeCommandTests {
+  @Test func moveSwapsWithSiblingWindow() throws {
+    var state = CoreState.make(windows: [1, 2, 3])
+    try state.run("move left")
+    #expect(state.tree() == "h[1 3 2]")
+    #expect(state.focusedWindow == window(3))
+  }
+
+  @Test func moveAcrossOrientationCreatesImplicitContainer() throws {
+    var state = CoreState.make(windows: [1, 2, 3])
+    try state.run("move up")
+    #expect(state.tree() == "v[3 h[1 2]]")
+  }
+
+  @Test func moveEntersSiblingContainerAndLeavesItAtTheEdge() throws {
+    var state = CoreState.make(windows: [1, 2, 3])
+    try state.run("join-with left")
+    #expect(state.tree() == "h[1 v[2 3]]")
+    state.send(.focusObserved(pid, window(1), afterRevision: state.revision))
+    try state.run("move right")
+    #expect(state.tree() == "v[2 3 1]")
+    try state.run("move left")
+    #expect(state.tree() == "h[1 v[2 3]]")
+  }
+
+  @Test func moveOutOfNestedContainer() throws {
+    var state = CoreState.make(windows: [1, 2, 3])
+    try state.run("join-with left")
+    try state.run("move right")
+    #expect(state.tree() == "h[1 2 3]")
+  }
+
+  @Test func focusFollowsTreeAndRecency() throws {
+    var state = CoreState.make(windows: [1, 2, 3])
+    try state.run("join-with left")
+    state.send(.focusObserved(pid, window(2), afterRevision: state.revision))
+    try state.run("focus left")
+    #expect(state.focusedWindow == window(1))
+    try state.run("focus right")
+    #expect(state.focusedWindow == window(2))
+    try state.run("focus down")
+    #expect(state.focusedWindow == window(3))
+  }
+
+  @Test func swapExchangesWindowsButKeepsWeights() throws {
+    var state = CoreState.make(windows: [1, 2])
+    try state.run("resize width 300")
+    try state.run("swap left")
+    #expect(state.tree() == "h[2 1]")
+    #expect(state.focusedWindow == window(2))
+    #expect(state.frame(of: 2) == Rect(x: 0, y: 0, width: 700, height: 600))
+    #expect(state.frame(of: 1) == Rect(x: 700, y: 0, width: 300, height: 600))
+  }
+
+  @Test func layoutCyclesThroughDescriptors() throws {
+    var state = CoreState.make(windows: [1, 2])
+    try state.run("layout tiles horizontal vertical")
+    #expect(state.tree() == "v[1 2]")
+    try state.run("layout tiles horizontal vertical")
+    #expect(state.tree() == "h[1 2]")
+    try state.run("layout accordion")
+    #expect(state.tree() == "ha[1 2]")
+  }
+
+  @Test func floatingToggleRemovesWindowFromTree() throws {
+    var state = CoreState.make(windows: [1, 2])
+    try state.run("layout floating tiling")
+    #expect(state.tree() == "h[1]")
+    #expect(state.windows[window(2)]?.floatingFrame == Rect(x: 500, y: 0, width: 500, height: 600))
+    try state.run("layout floating tiling")
+    #expect(state.tree() == "h[1 2]")
+  }
+
+  @Test func resizeRedistributesWeights() throws {
+    var state = CoreState.make(windows: [1, 2, 3])
+    try state.run("resize smart +100")
+    #expect(state.frame(of: 3)?.width == 433)
+    #expect(state.frame(of: 1)?.width == 284)
+    try state.run("balance-sizes")
+    #expect(state.frame(of: 3)?.width == 333)
+  }
+
+  @Test func flattenAndFullscreen() throws {
+    var state = CoreState.make(
+      config: Config(innerGap: 0, outerGaps: Insets(all: 10)), windows: [1, 2, 3])
+    try state.run("join-with left")
+    try state.run("flatten-workspace-tree")
+    #expect(state.tree() == "h[1 2 3]")
+    try state.run("fullscreen --no-outer-gaps")
+    #expect(state.frame(of: 3) == Rect(x: 0, y: 0, width: 1000, height: 600))
+    try state.run("fullscreen")
+    #expect(state.frame(of: 3) == Rect(x: 663, y: 10, width: 327, height: 580))
+  }
+
+  @Test func closeEmitsEffectWithoutForgettingWindow() throws {
+    var state = CoreState.make(windows: [1])
+    let effects = try state.run("close")
+    #expect(effects.contains(.close(window(1), pid)))
+    #expect(state.windows[window(1)] != nil)
+  }
+}
+
+struct WorkspaceCommandTests {
+  @Test func switchingWorkspacesHidesAndShowsWindows() throws {
+    var state = CoreState.make(windows: [1])
+    let away = try state.run("workspace 2")
+    #expect(placements(in: away)[window(1)] == .hidden(Point(x: 999, y: 599)))
+    #expect(away.contains(.broadcast(.workspaceFocused("2"))))
+    state.send(.windowCreated(info(2)))
+    let back = try state.run("workspace-back-and-forth")
+    #expect(state.focusedWorkspace == "1")
+    #expect(placements(in: back)[window(1)] == .frame(Rect(x: 0, y: 0, width: 1000, height: 600)))
+    #expect(placements(in: back)[window(2)] == .hidden(Point(x: 999, y: 599)))
+    #expect(back.contains(.focus(window(1), pid, state.revision)))
+    let showIndex = back.firstIndex {
+      if case .place(window(1), _, _, _) = $0 { true } else { false }
+    }
+    let hideIndex = back.firstIndex {
+      if case .place(window(2), _, _, _) = $0 { true } else { false }
+    }
+    #expect(showIndex! < hideIndex!)
+  }
+
+  @Test func emptyWorkspacesAreCollected() throws {
+    var state = CoreState.make(windows: [1])
+    try state.run("workspace 2")
+    try state.run("workspace 3")
+    #expect(state.workspaces.keys.sorted() == ["1", "3"])
+  }
+
+  @Test func autoBackAndForthReturnsToPreviousWorkspace() throws {
+    var state = CoreState.make(windows: [1])
+    try state.run("workspace 2")
+    try state.run("workspace 2 --auto-back-and-forth")
+    #expect(state.focusedWorkspace == "1")
+  }
+
+  @Test func nextAndPreviousUseNaturalOrder() throws {
+    let config = Config(innerGap: 0, outerGaps: .zero, persistentWorkspaces: ["1", "2", "10"])
+    var state = CoreState.make(config: config)
+    try state.run("workspace next")
+    #expect(state.focusedWorkspace == "2")
+    try state.run("workspace next")
+    #expect(state.focusedWorkspace == "10")
+    try state.run("workspace next")
+    #expect(state.focusedWorkspace == "10")
+    try state.run("workspace next --wrap-around")
+    #expect(state.focusedWorkspace == "1")
+  }
+
+  @Test func moveNodeToWorkspaceWithAndWithoutFollowing() throws {
+    var state = CoreState.make(windows: [1, 2])
+    let effects = try state.run("move-node-to-workspace 3")
+    #expect(state.windows[window(2)]?.workspace == "3")
+    #expect(state.focusedWorkspace == "1")
+    #expect(state.focusedWindow == window(1))
+    #expect(placements(in: effects)[window(2)] == .hidden(Point(x: 999, y: 599)))
+    try state.run("move-node-to-workspace 3 --focus-follows-window")
+    #expect(state.focusedWorkspace == "3")
+    #expect(state.tree("3") == "h[2 1]")
+  }
+}
+
+struct MonitorTests {
+  @Test func eachMonitorGetsAVisibleWorkspace() {
+    let state = CoreState.make(monitors: [rightMonitor, mainMonitor])
+    #expect(state.monitors.map(\.id) == [mainMonitor.id, rightMonitor.id])
+    #expect(state.visibleWorkspaces == [mainMonitor.id: "1", rightMonitor.id: "2"])
+  }
+
+  @Test func existingWindowsLandOnTheirMonitor() {
+    var state = CoreState.make(monitors: [mainMonitor, rightMonitor])
+    state.send(.appSnapshot(pid, [info(1, frame: Rect(x: 1200, y: 100, width: 300, height: 300))]))
+    #expect(state.windows[window(1)]?.workspace == "2")
+  }
+
+  @Test func focusAndMoveCrossMonitors() throws {
+    var state = CoreState.make(monitors: [mainMonitor, rightMonitor], windows: [1])
+    try state.run("focus right")
+    #expect(state.focusedWorkspace == "2")
+    try state.run("focus-monitor left")
+    try state.run("move right")
+    #expect(state.windows[window(1)]?.workspace == "2")
+    #expect(state.focusedWorkspace == "2")
+    #expect(state.frame(of: 1) == Rect(x: 1000, y: 0, width: 800, height: 600))
+  }
+
+  @Test func focusLeavesEmptyWorkspaceForNeighbouringMonitor() throws {
+    var state = CoreState.make(monitors: [mainMonitor, rightMonitor])
+    state.send(.appSnapshot(pid, [info(1, frame: Rect(x: 1200, y: 100, width: 300, height: 300))]))
+    #expect(state.focusedWindow == nil)
+    try state.run("focus right")
+    #expect(state.focusedWorkspace == "2")
+    try state.run("focus-monitor left")
+    try state.run("focus --window-id 1")
+    #expect(state.focusedWindow == window(1))
+  }
+
+  @Test func moveWorkspaceToMonitorLeavesReplacementBehind() throws {
+    var state = CoreState.make(monitors: [mainMonitor, rightMonitor], windows: [1])
+    try state.run("move-workspace-to-monitor right")
+    #expect(state.visibleWorkspaces[rightMonitor.id] == "1")
+    #expect(state.visibleWorkspaces[mainMonitor.id] == "3")
+    #expect(state.focusedWorkspace == "1")
+    #expect(state.frame(of: 1) == Rect(x: 1000, y: 0, width: 800, height: 600))
+  }
+
+  @Test func workspacesReturnHomeWhenMonitorReconnects() throws {
+    var state = CoreState.make(monitors: [mainMonitor, rightMonitor])
+    state.send(.windowCreated(info(1)))
+    try state.run("focus-monitor right")
+    state.send(.windowCreated(info(2)))
+    state.send(.monitorsChanged([mainMonitor]))
+    #expect(state.workspaces["2"]?.monitor == mainMonitor.id)
+    #expect(state.visibleWorkspaces == [mainMonitor.id: "1"])
+    #expect(state.focusedWorkspace == "1")
+    let effects = state.send(.monitorsChanged([mainMonitor, rightMonitor]))
+    #expect(state.workspaces["2"]?.monitor == rightMonitor.id)
+    #expect(state.visibleWorkspaces[rightMonitor.id] == "2")
+    #expect(
+      placements(in: effects)[window(2)] == .frame(Rect(x: 1000, y: 0, width: 800, height: 600)))
+  }
+
+  @Test func floatingWindowsScaleWithTheirMonitor() throws {
+    var state = CoreState.make(monitors: [mainMonitor, rightMonitor])
+    state.send(
+      .windowCreated(
+        info(1, frame: Rect(x: 700, y: 400, width: 300, height: 200), subrole: "AXDialog")))
+    state.send(.focusObserved(pid, window(1), afterRevision: state.revision))
+    try state.run("move-node-to-monitor right")
+    #expect(
+      state.windows[window(1)]?.floatingFrame == Rect(x: 1500, y: 400, width: 300, height: 200))
+  }
+}
+
+struct ModeTests {
+  @Test func hotkeysRunBindingsOfTheCurrentMode() {
+    var state = CoreState.make(windows: [1, 2])
+    let entered = state.send(.hotkeyPressed(Hotkey([.option, .shift], "semicolon")))
+    #expect(state.mode == "service")
+    #expect(
+      entered.contains(.registerHotkeys(Config.default.bindings(in: "service").map(\.hotkey))))
+    state.send(.hotkeyPressed(Hotkey([], "f")))
+    #expect(state.mode == Config.mainMode)
+    #expect(state.windows[window(2)]?.kind == .floating)
+  }
+
+  @Test func startupCommandsRunOnceAndExecSpawns() {
+    let config = Config(startupCommands: [.exec("open -a Terminal")])
+    var state = CoreState(config: config)
+    #expect(state.send(.configLoaded(config)).contains(.spawn("open -a Terminal")))
+    #expect(!state.send(.configLoaded(config)).contains(.spawn("open -a Terminal")))
+  }
+}

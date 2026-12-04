@@ -1,0 +1,270 @@
+extension CoreState {
+  mutating func handle(_ event: Event, effects: inout [Effect]) {
+    switch event {
+    case .appLaunched(let app):
+      apps[app.pid] = app
+    case .appTerminated(let pid):
+      for id in windows.keys.sorted() where windows[id]?.pid == pid {
+        removeWindow(id)
+      }
+      apps[pid] = nil
+    case .appHiddenChanged(let pid, let isHidden):
+      apps[pid]?.isHidden = isHidden
+      forgetRequests { $0.pid == pid }
+    case .appResponsivenessChanged(let pid, let isResponsive):
+      apps[pid]?.isResponsive = isResponsive
+    case .appSnapshot(let pid, let infos):
+      if apps[pid] == nil {
+        apps[pid] = App(pid: pid, bundleID: nil, name: "")
+      }
+      for info in infos {
+        if windows[info.id] == nil {
+          adopt(info, into: workspace(containing: info.frame.center))
+        } else {
+          update(with: info)
+        }
+      }
+      if isSessionActive {
+        let present = Set(infos.map(\.id))
+        for id in windows.keys.sorted() where windows[id]?.pid == pid && !present.contains(id) {
+          removeWindow(id)
+        }
+      }
+    case .windowCreated(let info):
+      if windows[info.id] == nil {
+        adopt(info, into: focusedWorkspace)
+      } else {
+        update(with: info)
+      }
+    case .windowDestroyed(let id):
+      if isSessionActive {
+        removeWindow(id)
+      }
+    case .windowFrameObserved(let id, let frame, let revision):
+      observe(frame, of: id, after: revision)
+    case .windowMinimizedChanged(let id, let isMinimized):
+      guard windows[id]?.isMinimized != isMinimized else { return }
+      windows[id]?.isMinimized = isMinimized
+      windows[id]?.requested = nil
+    case .windowNativeFullscreenChanged(let id, let isFullscreen):
+      guard windows[id]?.isNativeFullscreen != isFullscreen else { return }
+      windows[id]?.isNativeFullscreen = isFullscreen
+      windows[id]?.requested = nil
+    case .windowTitleChanged(let id, let title):
+      windows[id]?.title = title
+    case .focusObserved(_, let id, let revision):
+      guard revision >= pendingFocusRevision, let id, windows[id] != nil else { return }
+      requestedFocus = id
+      focus(id)
+    case .monitorsChanged(let monitors):
+      updateMonitors(monitors)
+    case .sessionChanged(let isActive):
+      let resumes = isActive && !isSessionActive
+      isSessionActive = isActive
+      if resumes { resynchronize(effects: &effects) }
+    case .accessibilityChanged(let isGranted):
+      let resumes = isGranted && !isAccessibilityGranted
+      isAccessibilityGranted = isGranted
+      if resumes { resynchronize(effects: &effects) }
+    case .mouseButtonChanged(let isPressed, let location):
+      isMouseDown = isPressed
+      if !isPressed { settleDisplacedWindows(droppedAt: location) }
+    case .hotkeyPressed(let hotkey):
+      if let binding = config.bindings(in: mode).first(where: { $0.hotkey == hotkey }) {
+        _ = run(binding.commands, window: nil, effects: &effects)
+      }
+    case .command(let request):
+      let result = run(request.commands, window: request.window, effects: &effects)
+      if let id = request.id {
+        effects.append(.reply(id, result))
+      }
+    case .configLoaded(let config):
+      load(config, effects: &effects)
+    case .terminationRequested:
+      isTerminating = true
+    }
+  }
+
+  func classify(_ info: WindowInfo) -> (kind: WindowKind, workspace: String?)? {
+    var kind: WindowKind?
+    if info.role == "AXWindow", info.level == 0 {
+      switch info.subrole {
+      case "AXStandardWindow"
+      where !info.isModal && (info.hasFullscreenButton || info.hasMinimizeButton):
+        kind = .tiling
+      case "AXStandardWindow", "AXDialog", "AXSystemDialog", "AXFloatingWindow":
+        kind = .floating
+      default:
+        kind = nil
+      }
+    }
+    var workspace: String?
+    for rule in config.windowRules where rule.matches(info, app: apps[info.pid]) {
+      for action in rule.actions {
+        switch action {
+        case .float: kind = .floating
+        case .tile: kind = .tiling
+        case .ignore: kind = nil
+        case .moveToWorkspace(let name): workspace = name
+        }
+      }
+    }
+    return kind.map { ($0, workspace) }
+  }
+
+  func workspace(containing point: Point) -> String {
+    let monitor =
+      monitors.first { $0.frame.contains(point) }
+      ?? monitors.min { distance(from: point, to: $0.frame) < distance(from: point, to: $1.frame) }
+    return monitor.flatMap { visibleWorkspaces[$0.id] } ?? focusedWorkspace
+  }
+
+  mutating func adopt(_ info: WindowInfo, into preferred: String) {
+    guard let (kind, ruleWorkspace) = classify(info) else { return }
+    let name = ruleWorkspace ?? preferred
+    ensureWorkspace(name)
+    windows[info.id] = Window(info: info, workspace: name, kind: kind)
+    if kind == .floating {
+      windows[info.id]?.requested = .frame(info.frame)
+    }
+    insert(info.id, into: name)
+  }
+
+  mutating func update(with info: WindowInfo) {
+    guard let window = windows[info.id] else { return }
+    windows[info.id]?.title = info.title
+    if window.isMinimized != info.isMinimized || window.isNativeFullscreen != info.isFullscreen {
+      windows[info.id]?.isMinimized = info.isMinimized
+      windows[info.id]?.isNativeFullscreen = info.isFullscreen
+      windows[info.id]?.requested = nil
+    }
+  }
+
+  mutating func insert(_ id: WindowID, into name: String) {
+    guard let window = windows[id], let space = workspaces[name] else { return }
+    windows[id]?.workspace = name
+    switch window.kind {
+    case .floating:
+      workspaces[name]?.floating.append(id)
+    case .tiling:
+      let anchor = space.recentWindows.first { space.root.contains($0) && isLaidOut($0) }
+      if let anchor, var path = space.root.path(to: anchor) {
+        path[path.count - 1] += 1
+        workspaces[name]?.root.insert(.window(id), at: path)
+      } else {
+        let weight = space.root.averageWeight
+        workspaces[name]?.root.children.append(Child(.window(id), weight: weight))
+      }
+      normalize(name)
+    }
+    workspaces[name]?.recentWindows.append(id)
+  }
+
+  mutating func detach(_ id: WindowID) {
+    guard let name = windows[id]?.workspace else { return }
+    workspaces[name]?.forget(id)
+    normalize(name)
+  }
+
+  mutating func removeWindow(_ id: WindowID) {
+    detach(id)
+    windows[id] = nil
+    if requestedFocus == id {
+      requestedFocus = nil
+    }
+  }
+
+  mutating func observe(_ frame: Rect, of id: WindowID, after revision: Revision) {
+    guard let window = windows[id], revision >= window.requestedRevision else { return }
+    windows[id]?.frame = frame
+    guard isVisible(window.workspace), isLaidOut(id) else { return }
+    switch window.kind {
+    case .floating where workspaces[window.workspace]?.fullscreenWindow != id:
+      windows[id]?.floatingFrame = frame
+      windows[id]?.requested = .frame(frame)
+    case .floating, .tiling:
+      if isMouseDown, window.requested != .frame(frame) {
+        windows[id]?.isDisplaced = true
+      }
+    }
+  }
+
+  mutating func settleDisplacedWindows(droppedAt location: Point) {
+    for id in windows.keys.sorted() where windows[id]?.isDisplaced == true {
+      windows[id]?.isDisplaced = false
+      guard let window = windows[id] else { continue }
+      if window.kind == .tiling, case .frame(let requested)? = window.requested,
+        abs(window.frame.width - requested.width) < 1,
+        abs(window.frame.height - requested.height) < 1,
+        let target = frames(of: window.workspace).sorted(by: { $0.key < $1.key }).first(where: {
+          other, rect in
+          other != id && rect.contains(location)
+            && workspaces[window.workspace]?.root.contains(other) == true
+        })?.key
+      {
+        swapWindows(id, target, in: window.workspace)
+      }
+      windows[id]?.requested = nil
+    }
+  }
+
+  mutating func swapWindows(_ first: WindowID, _ second: WindowID, in name: String) {
+    guard let space = workspaces[name], let a = space.root.path(to: first),
+      let b = space.root.path(to: second)
+    else { return }
+    workspaces[name]?.root.modifyContainer(at: a.dropLast()) {
+      $0.children[a[a.count - 1]].node = .window(second)
+    }
+    workspaces[name]?.root.modifyContainer(at: b.dropLast()) {
+      $0.children[b[b.count - 1]].node = .window(first)
+    }
+  }
+
+  mutating func forgetRequests(where predicate: (Window) -> Bool) {
+    for id in windows.keys where predicate(windows[id]!) {
+      windows[id]?.requested = nil
+    }
+  }
+
+  mutating func resynchronize(effects: inout [Effect]) {
+    forgetRequests { _ in true }
+    requestedFocus = nil
+    for pid in apps.keys.sorted() {
+      effects.append(.requestSnapshot(pid))
+    }
+  }
+
+  mutating func load(_ newConfig: Config, effects: inout [Effect]) {
+    let previous = config
+    config = newConfig
+    if !config.modes.contains(where: { $0.name == mode }) {
+      mode = Config.mainMode
+    }
+    if !hasLoadedConfig || previous.modes != config.modes {
+      effects.append(.registerHotkeys(config.bindings(in: mode).map(\.hotkey)))
+    }
+    for name in config.persistentWorkspaces {
+      ensureWorkspace(name)
+    }
+    for name in sortedWorkspaceNames() {
+      normalize(name)
+    }
+    for assignment in config.workspaceAssignments where !isVisible(assignment.workspace) {
+      if workspaces[assignment.workspace] != nil,
+        let monitor = assignment.monitor.resolve(in: monitors)
+      {
+        relocate(assignment.workspace, to: monitor.id, rehoming: true)
+      }
+    }
+    if !hasLoadedConfig {
+      hasLoadedConfig = true
+      _ = run(config.startupCommands, window: nil, effects: &effects)
+    }
+  }
+}
+
+private func distance(from point: Point, to rect: Rect) -> Double {
+  let dx = max(rect.minX - point.x, 0, point.x - rect.maxX)
+  let dy = max(rect.minY - point.y, 0, point.y - rect.maxY)
+  return dx * dx + dy * dy
+}

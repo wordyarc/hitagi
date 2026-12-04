@@ -1,0 +1,187 @@
+public enum ContainerLayout: Hashable, Sendable {
+  case tiles
+  case accordion
+}
+
+public struct Container: Hashable, Sendable {
+  public var orientation: Orientation
+  public var layout: ContainerLayout
+  public var children: [Child]
+
+  public init(orientation: Orientation, layout: ContainerLayout = .tiles, children: [Child] = []) {
+    self.orientation = orientation
+    self.layout = layout
+    self.children = children
+  }
+}
+
+public struct Child: Hashable, Sendable {
+  public var node: Node
+  public var weight: Double
+
+  public init(_ node: Node, weight: Double = 1) {
+    self.node = node
+    self.weight = weight
+  }
+}
+
+public enum Node: Hashable, Sendable {
+  case window(WindowID)
+  case container(Container)
+
+  public var windows: [WindowID] {
+    switch self {
+    case .window(let id): [id]
+    case .container(let container): container.windows
+    }
+  }
+
+  func contains(_ window: WindowID) -> Bool {
+    switch self {
+    case .window(let id): id == window
+    case .container(let container): container.contains(window)
+    }
+  }
+
+  func containsAny(of windows: Set<WindowID>) -> Bool {
+    switch self {
+    case .window(let id): windows.contains(id)
+    case .container(let container): container.children.contains { $0.node.containsAny(of: windows) }
+    }
+  }
+}
+
+typealias TreePath = [Int]
+
+extension Container {
+  public var windows: [WindowID] {
+    children.flatMap(\.node.windows)
+  }
+
+  func contains(_ window: WindowID) -> Bool {
+    children.contains { $0.node.contains(window) }
+  }
+
+  func path(to window: WindowID) -> TreePath? {
+    for (index, child) in children.enumerated() {
+      switch child.node {
+      case .window(let id) where id == window:
+        return [index]
+      case .container(let container):
+        if let path = container.path(to: window) {
+          return [index] + path
+        }
+      case .window:
+        continue
+      }
+    }
+    return nil
+  }
+
+  func node(at path: some Collection<Int>) -> Node {
+    guard let index = path.first else { return .container(self) }
+    let node = children[index].node
+    guard path.count > 1, case .container(let container) = node else { return node }
+    return container.node(at: path.dropFirst())
+  }
+
+  func container(at path: some Collection<Int>) -> Container {
+    guard case .container(let container) = node(at: path) else {
+      preconditionFailure("No container at \(Array(path))")
+    }
+    return container
+  }
+
+  mutating func modifyContainer<Result>(
+    at path: some Collection<Int>,
+    _ body: (inout Container) -> Result
+  ) -> Result {
+    guard let index = path.first else { return body(&self) }
+    guard case .container(var container) = children[index].node else {
+      preconditionFailure("No container at \(Array(path))")
+    }
+    let result = container.modifyContainer(at: path.dropFirst(), body)
+    children[index].node = .container(container)
+    return result
+  }
+
+  @discardableResult
+  mutating func removeChild(at path: TreePath) -> Child {
+    modifyContainer(at: path.dropLast()) { $0.children.remove(at: path[path.count - 1]) }
+  }
+
+  mutating func insert(_ node: Node, at path: TreePath, weight: Double? = nil) {
+    modifyContainer(at: path.dropLast()) { container in
+      let weight = weight ?? container.averageWeight
+      container.children.insert(Child(node, weight: weight), at: path[path.count - 1])
+    }
+  }
+
+  @discardableResult
+  mutating func remove(_ window: WindowID) -> Bool {
+    guard let path = path(to: window) else { return false }
+    removeChild(at: path)
+    return true
+  }
+
+  mutating func replace(_ window: WindowID, with replacement: WindowID) {
+    for index in children.indices {
+      switch children[index].node {
+      case .window(let id) where id == window:
+        children[index].node = .window(replacement)
+      case .container(var container):
+        container.replace(window, with: replacement)
+        children[index].node = .container(container)
+      case .window:
+        continue
+      }
+    }
+  }
+
+  var averageWeight: Double {
+    children.isEmpty ? 1 : children.reduce(0) { $0 + $1.weight } / Double(children.count)
+  }
+
+  mutating func normalize(flattening: Bool, alternatingOrientation: Bool) {
+    normalizeChildren(flattening: flattening)
+    if flattening, children.count == 1, case .container(let only) = children[0].node {
+      self = only
+    }
+    if alternatingOrientation {
+      alternateNestedOrientation()
+    }
+  }
+
+  private mutating func normalizeChildren(flattening: Bool) {
+    children = children.compactMap { child in
+      guard case .container(var container) = child.node else { return child }
+      container.normalizeChildren(flattening: flattening)
+      if container.children.isEmpty {
+        return nil
+      }
+      if flattening, container.children.count == 1 {
+        return Child(container.children[0].node, weight: child.weight)
+      }
+      return Child(.container(container), weight: child.weight)
+    }
+  }
+
+  private mutating func alternateNestedOrientation() {
+    for index in children.indices {
+      guard case .container(var container) = children[index].node else { continue }
+      container.orientation = orientation.opposite
+      container.alternateNestedOrientation()
+      children[index].node = .container(container)
+    }
+  }
+
+  mutating func balance() {
+    for index in children.indices {
+      children[index].weight = 1
+      if case .container(var container) = children[index].node {
+        container.balance()
+        children[index].node = .container(container)
+      }
+    }
+  }
+}

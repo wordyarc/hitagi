@@ -1,0 +1,106 @@
+import HitagiCore
+
+let mainMonitor = Monitor(
+  id: MonitorID(rawValue: "main"),
+  name: "Built-in",
+  frame: Rect(x: 0, y: 0, width: 1000, height: 600),
+  visibleFrame: Rect(x: 0, y: 0, width: 1000, height: 600),
+  isMain: true
+)
+
+let rightMonitor = Monitor(
+  id: MonitorID(rawValue: "right"),
+  name: "External",
+  frame: Rect(x: 1000, y: 0, width: 800, height: 600),
+  visibleFrame: Rect(x: 1000, y: 0, width: 800, height: 600),
+  isMain: false
+)
+
+let pid = ProcessID(rawValue: 100)
+let gaplessConfig = Config(innerGap: 0, outerGaps: .zero)
+
+func window(_ raw: UInt32) -> WindowID {
+  WindowID(rawValue: raw)
+}
+
+func info(
+  _ raw: UInt32, frame: Rect = Rect(x: 10, y: 10, width: 300, height: 200),
+  subrole: String = "AXStandardWindow"
+)
+  -> WindowInfo
+{
+  WindowInfo(id: window(raw), pid: pid, title: "Window \(raw)", subrole: subrole, frame: frame)
+}
+
+extension CoreState {
+  static func make(
+    config: Config = gaplessConfig,
+    monitors: [Monitor] = [mainMonitor],
+    windows: [UInt32] = []
+  ) -> CoreState {
+    var state = CoreState(config: config)
+    state.send(.configLoaded(config))
+    state.send(.monitorsChanged(monitors))
+    state.send(.appLaunched(App(pid: pid, bundleID: "com.example.app", name: "Example")))
+    for raw in windows {
+      state.send(.windowCreated(info(raw)))
+      state.send(.focusObserved(pid, window(raw), afterRevision: state.revision))
+    }
+    return state
+  }
+
+  @discardableResult
+  mutating func send(_ event: Event) -> [Effect] {
+    reduce(&self, event)
+  }
+
+  @discardableResult
+  mutating func run(_ text: String) throws -> [Effect] {
+    send(.command(CommandRequest(commands: try Command.parse(text))))
+  }
+
+  func frame(of raw: UInt32) -> Rect? {
+    guard let window = windows[window(raw)] else { return nil }
+    return frames(of: window.workspace)[window.id]
+  }
+
+  func tree(_ workspace: String? = nil) -> String {
+    workspaces[workspace ?? focusedWorkspace].map { describe(.container($0.root)) } ?? "-"
+  }
+}
+
+func describe(_ node: Node) -> String {
+  switch node {
+  case .window(let id):
+    return String(id.rawValue)
+  case .container(let container):
+    let prefix =
+      switch (container.orientation, container.layout) {
+      case (.horizontal, .tiles): "h"
+      case (.vertical, .tiles): "v"
+      case (.horizontal, .accordion): "ha"
+      case (.vertical, .accordion): "va"
+      }
+    return prefix + "[" + container.children.map { describe($0.node) }.joined(separator: " ") + "]"
+  }
+}
+
+func placements(in effects: [Effect]) -> [WindowID: Placement] {
+  var result: [WindowID: Placement] = [:]
+  for case .place(let id, _, let placement, _) in effects {
+    result[id] = placement
+  }
+  return result
+}
+
+struct SeededGenerator: RandomNumberGenerator {
+  var state: UInt64
+
+  mutating func next() -> UInt64 {
+    state &+= 0x9E37_79B9_7F4A_7C15
+    var value = state
+    value = (value ^ (value >> 30)) &* 0xBF58_476D_1CE4_E5B9
+    value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
+    return value ^ (value >> 31)
+  }
+}

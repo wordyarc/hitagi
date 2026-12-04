@@ -1,0 +1,74 @@
+import HitagiCore
+import Testing
+
+struct CommandParserTests {
+  @Test func parsesBatchesWithFlags() throws {
+    let commands = try Command.parse(
+      "focus left; move-node-to-workspace web --focus-follows-window; layout tiles h_accordion")
+    #expect(
+      commands == [
+        .focus(.left),
+        .moveNodeToWorkspace(.name("web"), wrapsAround: false, focusFollowsWindow: true),
+        .layout([.tiles, .horizontalAccordion]),
+      ]
+    )
+  }
+
+  @Test func parsesResizeAmounts() throws {
+    #expect(try Command.parse("resize smart -50") == [.resize(.smart, .by(-50))])
+    #expect(try Command.parse("resize width +10") == [.resize(.width, .by(10))])
+    #expect(try Command.parse("resize height 300") == [.resize(.height, .to(300))])
+  }
+
+  @Test func keepsExecScriptVerbatim() throws {
+    #expect(
+      try Command.parse("exec open -a 'Visual Studio Code'") == [
+        .exec("open -a 'Visual Studio Code'")
+      ])
+    #expect(
+      try Command.parse(arguments: ["exec", "open", "-a", "Visual Studio Code"])
+        == .exec("open -a 'Visual Studio Code'"))
+  }
+
+  @Test func honoursQuotesInArguments() throws {
+    #expect(
+      try Command.parse("workspace \"my space\"") == [
+        .workspace(.name("my space"), wrapsAround: false, autoBackAndForth: false)
+      ])
+    #expect(try Command.parse("mode 'a;b'") == [.mode("a;b")])
+  }
+
+  @Test func parsesMonitorTargets() throws {
+    #expect(
+      try Command.parse("focus-monitor right") == [
+        .focusMonitor(.direction(.right), wrapsAround: false)
+      ])
+    #expect(
+      try Command.parse("move-workspace-to-monitor next --wrap-around") == [
+        .moveWorkspaceToMonitor(.next, wrapsAround: true)
+      ])
+    #expect(
+      try Command.parse("focus-monitor 2") == [
+        .focusMonitor(.pattern(.index(2)), wrapsAround: false)
+      ])
+    #expect(
+      try Command.parse("focus-monitor dell") == [
+        .focusMonitor(.pattern(.name("dell")), wrapsAround: false)
+      ])
+  }
+
+  @Test func reportsErrors() {
+    #expect(throws: CommandParseError.unknownCommand("jump")) { try Command.parse("jump") }
+    #expect(throws: CommandParseError.missingArgument(command: "move")) {
+      try Command.parse("move")
+    }
+    #expect(throws: CommandParseError.invalidArgument(command: "focus", argument: "west")) {
+      try Command.parse("focus west")
+    }
+    #expect(throws: CommandParseError.invalidArgument(command: "close", argument: "now")) {
+      try Command.parse("close now")
+    }
+    #expect(throws: CommandParseError.unterminatedQuote) { try Command.parse("workspace 'web") }
+    #expect(throws: CommandParseError.empty) { try Command.parse(" ; ") }
+  }
+}

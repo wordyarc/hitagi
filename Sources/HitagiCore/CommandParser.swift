@@ -1,0 +1,307 @@
+import Foundation
+
+public enum CommandParseError: Error, Hashable, Sendable {
+  case empty
+  case unterminatedQuote
+  case unknownCommand(String)
+  case missingArgument(command: String)
+  case invalidArgument(command: String, argument: String)
+}
+
+extension Command {
+  public static func parse(_ text: String) throws(CommandParseError) -> [Command] {
+    var commands: [Command] = []
+    for segment in try Tokenizer.segments(of: text) where !segment.tokens.isEmpty {
+      let tokens = segment.tokens
+      if tokens[0].value == "exec" {
+        guard tokens.count > 1 else { throw .missingArgument(command: "exec") }
+        let script = text[tokens[1].start..<segment.end].trimmingCharacters(in: .whitespaces)
+        commands.append(.exec(script))
+      } else {
+        commands.append(try parse(arguments: tokens.map(\.value)))
+      }
+    }
+    guard !commands.isEmpty else { throw .empty }
+    return commands
+  }
+
+  public static func parse(arguments: [String]) throws(CommandParseError) -> Command {
+    guard let name = arguments.first else { throw .empty }
+    var parser = ArgumentParser(command: name, arguments: Array(arguments.dropFirst()))
+    let command: Command
+    switch name {
+    case "focus":
+      if let id = try parser.option("--window-id") {
+        guard let raw = UInt32(id) else { throw .invalidArgument(command: name, argument: id) }
+        command = .focusWindow(WindowID(rawValue: raw))
+      } else {
+        command = .focus(try parser.direction())
+      }
+    case "move":
+      command = .move(try parser.direction())
+    case "swap":
+      command = .swap(try parser.direction())
+    case "join-with":
+      command = .joinWith(try parser.direction())
+    case "layout":
+      var descriptors: [LayoutDescriptor] = []
+      while let argument = parser.nextPositional() {
+        guard let descriptor = LayoutDescriptor(argument) else {
+          throw .invalidArgument(command: name, argument: argument)
+        }
+        descriptors.append(descriptor)
+      }
+      guard !descriptors.isEmpty else { throw .missingArgument(command: name) }
+      command = .layout(descriptors)
+    case "resize":
+      let dimensionText = try parser.positional()
+      let amountText = try parser.positional()
+      guard let dimension = ResizeDimension(dimensionText) else {
+        throw .invalidArgument(command: name, argument: dimensionText)
+      }
+      guard let amount = ResizeAmount(amountText) else {
+        throw .invalidArgument(command: name, argument: amountText)
+      }
+      command = .resize(dimension, amount)
+    case "balance-sizes":
+      command = .balanceSizes
+    case "flatten-workspace-tree":
+      command = .flattenWorkspaceTree
+    case "fullscreen":
+      let keepsOuterGaps = !parser.flag("--no-outer-gaps")
+      let toggle: Toggle
+      switch parser.nextPositional() {
+      case nil, "toggle": toggle = .toggle
+      case "on": toggle = .on
+      case "off": toggle = .off
+      case let argument?: throw .invalidArgument(command: name, argument: argument)
+      }
+      command = .fullscreen(toggle, keepsOuterGaps: keepsOuterGaps)
+    case "workspace":
+      let wrapsAround = parser.flag("--wrap-around")
+      let autoBackAndForth = parser.flag("--auto-back-and-forth")
+      command = .workspace(
+        try parser.workspaceTarget(), wrapsAround: wrapsAround, autoBackAndForth: autoBackAndForth)
+    case "workspace-back-and-forth":
+      command = .workspace(.backAndForth, wrapsAround: false, autoBackAndForth: false)
+    case "move-node-to-workspace":
+      let wrapsAround = parser.flag("--wrap-around")
+      let follows = parser.flag("--focus-follows-window")
+      command = .moveNodeToWorkspace(
+        try parser.workspaceTarget(), wrapsAround: wrapsAround, focusFollowsWindow: follows)
+    case "focus-monitor":
+      let wrapsAround = parser.flag("--wrap-around")
+      command = .focusMonitor(try parser.monitorTarget(), wrapsAround: wrapsAround)
+    case "move-workspace-to-monitor":
+      let wrapsAround = parser.flag("--wrap-around")
+      command = .moveWorkspaceToMonitor(try parser.monitorTarget(), wrapsAround: wrapsAround)
+    case "move-node-to-monitor":
+      let wrapsAround = parser.flag("--wrap-around")
+      let follows = parser.flag("--focus-follows-window")
+      command = .moveNodeToMonitor(
+        try parser.monitorTarget(), wrapsAround: wrapsAround, focusFollowsWindow: follows)
+    case "close":
+      command = .close
+    case "mode":
+      command = .mode(try parser.positional())
+    case "exec":
+      let words = parser.remaining()
+      guard !words.isEmpty else { throw .missingArgument(command: name) }
+      return .exec(words.map(shellQuoted).joined(separator: " "))
+    case "reload-config":
+      command = .reloadConfig
+    default:
+      throw .unknownCommand(name)
+    }
+    try parser.finish()
+    return command
+  }
+}
+
+private func shellQuoted(_ word: String) -> String {
+  let safe = word.allSatisfy { $0.isLetter || $0.isNumber || "-_./=:,@%+".contains($0) }
+  return safe && !word.isEmpty
+    ? word : "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'"
+}
+
+private struct ArgumentParser {
+  let command: String
+  var arguments: [String]
+
+  mutating func flag(_ name: String) -> Bool {
+    guard let index = arguments.firstIndex(of: name) else { return false }
+    arguments.remove(at: index)
+    return true
+  }
+
+  mutating func option(_ name: String) throws(CommandParseError) -> String? {
+    guard let index = arguments.firstIndex(of: name) else { return nil }
+    guard arguments.indices.contains(index + 1) else { throw .missingArgument(command: command) }
+    let value = arguments[index + 1]
+    arguments.removeSubrange(index...index + 1)
+    return value
+  }
+
+  mutating func nextPositional() -> String? {
+    arguments.isEmpty ? nil : arguments.removeFirst()
+  }
+
+  mutating func positional() throws(CommandParseError) -> String {
+    guard let argument = nextPositional() else { throw .missingArgument(command: command) }
+    return argument
+  }
+
+  mutating func remaining() -> [String] {
+    defer { arguments.removeAll() }
+    return arguments
+  }
+
+  mutating func direction() throws(CommandParseError) -> Direction {
+    let argument = try positional()
+    guard let direction = Direction(argument) else {
+      throw .invalidArgument(command: command, argument: argument)
+    }
+    return direction
+  }
+
+  mutating func workspaceTarget() throws(CommandParseError) -> WorkspaceTarget {
+    switch try positional() {
+    case "next": .next
+    case "prev": .previous
+    case let name: .name(name)
+    }
+  }
+
+  mutating func monitorTarget() throws(CommandParseError) -> MonitorTarget {
+    let argument = try positional()
+    if let direction = Direction(argument) { return .direction(direction) }
+    switch argument {
+    case "next": return .next
+    case "prev": return .previous
+    case "main": return .pattern(.main)
+    case "secondary": return .pattern(.secondary)
+    default:
+      if let index = Int(argument), index > 0 { return .pattern(.index(index)) }
+      return .pattern(.name(argument))
+    }
+  }
+
+  func finish() throws(CommandParseError) {
+    if let extra = arguments.first { throw .invalidArgument(command: command, argument: extra) }
+  }
+}
+
+extension Direction {
+  init?(_ text: String) {
+    switch text {
+    case "left": self = .left
+    case "right": self = .right
+    case "up": self = .up
+    case "down": self = .down
+    default: return nil
+    }
+  }
+}
+
+extension LayoutDescriptor {
+  init?(_ text: String) {
+    switch text {
+    case "tiles": self = .tiles
+    case "accordion": self = .accordion
+    case "horizontal": self = .horizontal
+    case "vertical": self = .vertical
+    case "h_tiles": self = .horizontalTiles
+    case "v_tiles": self = .verticalTiles
+    case "h_accordion": self = .horizontalAccordion
+    case "v_accordion": self = .verticalAccordion
+    case "tiling": self = .tiling
+    case "floating": self = .floating
+    default: return nil
+    }
+  }
+}
+
+extension ResizeDimension {
+  init?(_ text: String) {
+    switch text {
+    case "width": self = .width
+    case "height": self = .height
+    case "smart": self = .smart
+    case "smart-opposite": self = .smartOpposite
+    default: return nil
+    }
+  }
+}
+
+extension ResizeAmount {
+  init?(_ text: String) {
+    guard let value = Double(text), value.isFinite else { return nil }
+    self = text.hasPrefix("+") || text.hasPrefix("-") ? .by(value) : .to(value)
+  }
+}
+
+private enum Tokenizer {
+  struct Token {
+    var value: String
+    var start: String.Index
+  }
+
+  struct Segment {
+    var tokens: [Token]
+    var end: String.Index
+  }
+
+  static func segments(of text: String) throws(CommandParseError) -> [Segment] {
+    var segments: [Segment] = []
+    var tokens: [Token] = []
+    var current: Token?
+    var quote: Character?
+    var index = text.startIndex
+
+    func append(_ character: Character, at position: String.Index) {
+      if current == nil { current = Token(value: "", start: position) }
+      current?.value.append(character)
+    }
+    func flush() {
+      if let token = current { tokens.append(token) }
+      current = nil
+    }
+
+    while index < text.endIndex {
+      let character = text[index]
+      if let open = quote {
+        if character == open {
+          quote = nil
+        } else if character == "\\", open == "\"", text.index(after: index) < text.endIndex {
+          index = text.index(after: index)
+          append(text[index], at: index)
+        } else {
+          append(character, at: index)
+        }
+      } else if character == "\"" || character == "'" {
+        if current == nil { current = Token(value: "", start: index) }
+        quote = character
+      } else if character == "\\" {
+        let next = text.index(after: index)
+        if next < text.endIndex {
+          if current == nil { current = Token(value: "", start: index) }
+          index = next
+          current?.value.append(text[index])
+        }
+      } else if character.isWhitespace {
+        flush()
+      } else if character == ";" {
+        flush()
+        segments.append(Segment(tokens: tokens, end: index))
+        tokens = []
+      } else {
+        append(character, at: index)
+      }
+      index = text.index(after: index)
+    }
+    guard quote == nil else { throw .unterminatedQuote }
+    flush()
+    segments.append(Segment(tokens: tokens, end: text.endIndex))
+    return segments
+  }
+}

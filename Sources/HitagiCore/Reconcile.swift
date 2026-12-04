@@ -1,0 +1,106 @@
+extension CoreState {
+  mutating func updateMonitors(_ newMonitors: [Monitor]) {
+    let previousMonitors = monitors
+    monitors = newMonitors.sorted {
+      ($0.frame.minX, $0.frame.minY) < ($1.frame.minX, $1.frame.minY)
+    }
+    let connected = Set(monitors.map(\.id))
+    let fallback = (monitors.first(where: \.isMain) ?? monitors.first)?.id
+    for (monitor, name) in visibleWorkspaces where !connected.contains(monitor) {
+      detachedVisibleWorkspaces[monitor] = name
+      visibleWorkspaces[monitor] = nil
+    }
+    for name in sortedWorkspaceNames() {
+      guard let space = workspaces[name] else { continue }
+      if let home = space.homeMonitor, connected.contains(home) {
+        if space.monitor != home, !visibleWorkspaces.values.contains(name) {
+          relocate(name, to: home, rehoming: false, previousMonitors: previousMonitors)
+        } else {
+          relocate(name, to: space.monitor, rehoming: false, previousMonitors: previousMonitors)
+        }
+      } else if let monitor = space.monitor, connected.contains(monitor) {
+        relocate(name, to: monitor, rehoming: false, previousMonitors: previousMonitors)
+      } else {
+        relocate(
+          name, to: fallback, rehoming: space.homeMonitor == nil, previousMonitors: previousMonitors
+        )
+      }
+    }
+    for monitor in monitors where visibleWorkspaces[monitor.id] == nil {
+      if let name = detachedVisibleWorkspaces.removeValue(forKey: monitor.id),
+        workspaces[name]?.monitor == monitor.id, !visibleWorkspaces.values.contains(name)
+      {
+        visibleWorkspaces[monitor.id] = name
+      }
+    }
+    for monitor in monitors where visibleWorkspaces[monitor.id] == nil {
+      let name = replacementWorkspace(for: monitor.id)
+      ensureWorkspace(name, preferring: monitor.id)
+      relocate(name, to: monitor.id, rehoming: workspaces[name]?.homeMonitor == nil)
+      visibleWorkspaces[monitor.id] = name
+    }
+    if !isVisible(focusedWorkspace) {
+      let monitor = workspaces[focusedWorkspace]?.monitor ?? fallback
+      if let name = monitor.flatMap({ visibleWorkspaces[$0] }) {
+        focusWorkspace(name)
+      }
+    }
+    forgetRequests { _ in true }
+  }
+
+  mutating func reconcile() -> [Effect] {
+    var effects: [Effect] = []
+    if canManageWindows || isTerminating {
+      let placements = desiredPlacements()
+      for id in windows.keys.sorted() {
+        guard let placement = placements[id], let window = windows[id],
+          window.requested != placement
+        else { continue }
+        windows[id]?.requested = placement
+        windows[id]?.requestedRevision = revision
+        switch placement {
+        case .frame(let frame): windows[id]?.frame = frame
+        case .hidden(let origin): windows[id]?.frame = Rect(origin: origin, size: window.frame.size)
+        }
+        effects.append(.place(id, window.pid, placement, revision))
+      }
+    }
+    if canManageWindows {
+      let target = focusedWindow
+      if let target, target != requestedFocus, let pid = windows[target]?.pid {
+        pendingFocusRevision = revision
+        effects.append(.focus(target, pid, revision))
+      }
+      if target != nil || workspaces[focusedWorkspace]?.isEmpty == true {
+        requestedFocus = target
+      }
+    }
+    if announcedWorkspace != focusedWorkspace {
+      announcedWorkspace = focusedWorkspace
+      effects.append(.broadcast(.workspaceFocused(focusedWorkspace)))
+    }
+    if announcedWindow != focusedWindow {
+      announcedWindow = focusedWindow
+      effects.append(.broadcast(.windowFocused(focusedWindow)))
+    }
+    return effects
+  }
+
+  func desiredPlacements() -> [WindowID: Placement] {
+    var placements: [WindowID: Placement] = [:]
+    for name in sortedWorkspaceNames() {
+      guard let space = workspaces[name], let monitor = monitor(of: name) else { continue }
+      if isTerminating || isVisible(name) {
+        for (id, frame) in frames(of: name) {
+          placements[id] = .frame(frame)
+        }
+      } else {
+        for id in space.windows where isLaidOut(id) {
+          guard let window = windows[id] else { continue }
+          placements[id] = .hidden(window.frame.hiddenOrigin(on: monitor, among: monitors))
+        }
+      }
+    }
+    return placements
+  }
+}

@@ -1,0 +1,106 @@
+import Foundation
+
+public enum Command: Hashable, Sendable {
+  case focus(Direction)
+  case focusWindow(WindowID)
+  case move(Direction)
+  case swap(Direction)
+  case joinWith(Direction)
+  case layout([LayoutDescriptor])
+  case resize(ResizeDimension, ResizeAmount)
+  case balanceSizes
+  case flattenWorkspaceTree
+  case fullscreen(Toggle, keepsOuterGaps: Bool)
+  case workspace(WorkspaceTarget, wrapsAround: Bool, autoBackAndForth: Bool)
+  case moveNodeToWorkspace(WorkspaceTarget, wrapsAround: Bool, focusFollowsWindow: Bool)
+  case focusMonitor(MonitorTarget, wrapsAround: Bool)
+  case moveWorkspaceToMonitor(MonitorTarget, wrapsAround: Bool)
+  case moveNodeToMonitor(MonitorTarget, wrapsAround: Bool, focusFollowsWindow: Bool)
+  case close
+  case mode(String)
+  case exec(String)
+  case reloadConfig
+}
+
+public enum LayoutDescriptor: Hashable, Sendable {
+  case tiles
+  case accordion
+  case horizontal
+  case vertical
+  case horizontalTiles
+  case verticalTiles
+  case horizontalAccordion
+  case verticalAccordion
+  case tiling
+  case floating
+}
+
+public enum ResizeDimension: Hashable, Sendable {
+  case width
+  case height
+  case smart
+  case smartOpposite
+}
+
+public enum ResizeAmount: Hashable, Sendable {
+  case by(Double)
+  case to(Double)
+}
+
+public enum Toggle: Hashable, Sendable {
+  case on
+  case off
+  case toggle
+}
+
+public enum WorkspaceTarget: Hashable, Sendable {
+  case name(String)
+  case next
+  case previous
+  case backAndForth
+}
+
+public enum MonitorTarget: Hashable, Sendable {
+  case direction(Direction)
+  case next
+  case previous
+  case pattern(MonitorPattern)
+}
+
+public enum MonitorPattern: Hashable, Sendable {
+  case main
+  case secondary
+  case index(Int)
+  case name(String)
+
+  func resolve(in monitors: [Monitor]) -> Monitor? {
+    switch self {
+    case .main:
+      monitors.first(where: \.isMain) ?? monitors.first
+    case .secondary:
+      monitors.count > 1 ? monitors.first { !$0.isMain } : nil
+    case .index(let index):
+      monitors.indices.contains(index - 1) ? monitors[index - 1] : nil
+    case .name(let name):
+      monitors.first { $0.id.rawValue == name }
+        ?? monitors.first { $0.name.range(of: name, options: .caseInsensitive) != nil }
+    }
+  }
+}
+
+public struct CommandRequest: Hashable, Sendable {
+  public var id: RequestID?
+  public var commands: [Command]
+  public var window: WindowID?
+
+  public init(id: RequestID? = nil, commands: [Command], window: WindowID? = nil) {
+    self.id = id
+    self.commands = commands
+    self.window = window
+  }
+}
+
+public enum CommandResult: Hashable, Sendable {
+  case success
+  case failure(String)
+}

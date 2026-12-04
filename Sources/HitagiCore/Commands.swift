@@ -1,0 +1,551 @@
+extension CoreState {
+  mutating func run(_ commands: [Command], window: WindowID?, effects: inout [Effect])
+    -> CommandResult
+  {
+    for command in commands {
+      if case .failure(let message) = run(command, window: window, effects: &effects) {
+        return .failure(message)
+      }
+    }
+    return .success
+  }
+
+  private mutating func run(_ command: Command, window: WindowID?, effects: inout [Effect])
+    -> CommandResult
+  {
+    switch command {
+    case .mode(let name):
+      guard config.modes.contains(where: { $0.name == name }) else {
+        return .failure("Unknown mode '\(name)'")
+      }
+      if mode != name {
+        mode = name
+        effects.append(.registerHotkeys(config.bindings(in: name).map(\.hotkey)))
+        effects.append(.broadcast(.modeChanged(name)))
+      }
+      return .success
+    case .exec(let script):
+      effects.append(.spawn(script))
+      return .success
+    case .reloadConfig:
+      effects.append(.reloadConfig)
+      return .success
+    default:
+      break
+    }
+    guard canManageWindows else {
+      return .failure(
+        isAccessibilityGranted
+          ? "Window management is suspended" : "Accessibility permission is not granted")
+    }
+    switch command {
+    case .workspace(let target, let wrapsAround, let autoBackAndForth):
+      var target = target
+      if autoBackAndForth, target == .name(focusedWorkspace) { target = .backAndForth }
+      guard let name = resolve(target, wrapsAround: wrapsAround) else { return noWorkspace(target) }
+      focusWorkspace(name)
+      return .success
+    case .focusMonitor(let target, let wrapsAround):
+      guard let monitor = resolve(target, wrapsAround: wrapsAround) else {
+        return .failure("No such monitor")
+      }
+      if let name = visibleWorkspaces[monitor.id] { focusWorkspace(name) }
+      return .success
+    case .moveWorkspaceToMonitor(let target, let wrapsAround):
+      return moveFocusedWorkspace(to: target, wrapsAround: wrapsAround)
+    case .focusWindow(let target):
+      guard windows[target] != nil else { return .failure("No window with id \(target.rawValue)") }
+      focus(target)
+      return .success
+    case .focus(let direction) where (window ?? focusedWindow) == nil:
+      if let name = adjacentWorkspace(of: focusedWorkspace, direction) { focusWorkspace(name) }
+      return .success
+    default:
+      break
+    }
+    guard let id = window ?? focusedWindow, let current = windows[id] else {
+      return .failure("No window is focused")
+    }
+    switch command {
+    case .focus(let direction):
+      focus(from: id, direction)
+    case .move(let direction):
+      guard current.kind == .tiling else {
+        return .failure("Floating windows can't be moved in the tree")
+      }
+      move(id, direction)
+    case .swap(let direction):
+      if let other = neighbor(of: id, direction) ?? neighborAcrossMonitors(of: id, direction) {
+        exchange(id, other)
+      }
+    case .joinWith(let direction):
+      guard current.kind == .tiling else { return .failure("Floating windows can't be joined") }
+      join(id, direction)
+    case .layout(let descriptors):
+      return applyLayout(descriptors, to: id)
+    case .resize(let dimension, let amount):
+      guard current.kind == .tiling else {
+        return .failure("Floating windows can't be resized by weight")
+      }
+      resize(id, dimension, amount)
+    case .balanceSizes:
+      workspaces[current.workspace]?.root.balance()
+    case .flattenWorkspaceTree:
+      flatten(current.workspace)
+    case .fullscreen(let toggle, let keepsOuterGaps):
+      let isOn = workspaces[current.workspace]?.fullscreenWindow == id
+      switch (toggle, isOn) {
+      case (.on, _), (.toggle, false):
+        workspaces[current.workspace]?.fullscreenWindow = id
+        workspaces[current.workspace]?.fullscreenKeepsOuterGaps = keepsOuterGaps
+      case (.off, true), (.toggle, true):
+        workspaces[current.workspace]?.fullscreenWindow = nil
+      case (.off, false):
+        break
+      }
+    case .moveNodeToWorkspace(let target, let wrapsAround, let follows):
+      guard let name = resolve(target, wrapsAround: wrapsAround) else { return noWorkspace(target) }
+      transfer(id, to: name, follows: follows)
+    case .moveNodeToMonitor(let target, let wrapsAround, let follows):
+      guard let monitor = resolve(target, wrapsAround: wrapsAround),
+        let name = visibleWorkspaces[monitor.id]
+      else {
+        return .failure("No such monitor")
+      }
+      transfer(id, to: name, follows: follows)
+    case .close:
+      effects.append(.close(id, current.pid))
+    case .mode, .exec, .reloadConfig, .workspace, .focusMonitor, .moveWorkspaceToMonitor,
+      .focusWindow:
+      break
+    }
+    return .success
+  }
+
+  private func noWorkspace(_ target: WorkspaceTarget) -> CommandResult {
+    target == .backAndForth ? .failure("No previous workspace") : .success
+  }
+
+  func resolve(_ target: WorkspaceTarget, wrapsAround: Bool) -> String? {
+    switch target {
+    case .name(let name):
+      return name.isEmpty ? nil : name
+    case .backAndForth:
+      return previousWorkspace
+    case .next, .previous:
+      let names = sortedWorkspaceNames(on: workspaces[focusedWorkspace]?.monitor)
+      guard let index = names.firstIndex(of: focusedWorkspace) else { return nil }
+      return step(names, from: index, forward: target == .next, wrapsAround: wrapsAround)
+    }
+  }
+
+  func resolve(_ target: MonitorTarget, wrapsAround: Bool) -> Monitor? {
+    guard let current = focusedMonitor ?? monitors.first else { return nil }
+    switch target {
+    case .direction(let direction):
+      return monitors.filter { $0.id != current.id }.nearest(
+        from: current.frame, direction, frame: \.frame)
+    case .next, .previous:
+      guard let index = monitors.firstIndex(where: { $0.id == current.id }) else { return nil }
+      return step(monitors, from: index, forward: target == .next, wrapsAround: wrapsAround)
+    case .pattern(let pattern):
+      return pattern.resolve(in: monitors)
+    }
+  }
+
+  private mutating func moveFocusedWorkspace(to target: MonitorTarget, wrapsAround: Bool)
+    -> CommandResult
+  {
+    guard let source = focusedMonitor, let destination = resolve(target, wrapsAround: wrapsAround)
+    else {
+      return .failure("No such monitor")
+    }
+    guard destination.id != source.id else { return .success }
+    let name = focusedWorkspace
+    relocate(name, to: destination.id, rehoming: true)
+    visibleWorkspaces[destination.id] = name
+    let replacement = replacementWorkspace(for: source.id)
+    ensureWorkspace(replacement, preferring: source.id)
+    relocate(replacement, to: source.id, rehoming: workspaces[replacement]?.homeMonitor == nil)
+    visibleWorkspaces[source.id] = replacement
+    return .success
+  }
+
+  private mutating func focus(from id: WindowID, _ direction: Direction) {
+    if let target = neighbor(of: id, direction) ?? neighborAcrossMonitors(of: id, direction) {
+      focus(target)
+    } else if let name = windows[id].flatMap({ adjacentWorkspace(of: $0.workspace, direction) }) {
+      focusWorkspace(name)
+    }
+  }
+
+  func neighbor(of id: WindowID, _ direction: Direction) -> WindowID? {
+    guard let window = windows[id], let space = workspaces[window.workspace] else { return nil }
+    let context = layoutContext(for: space)
+    if window.kind == .tiling, var path = space.root.path(to: id) {
+      while let index = path.popLast() {
+        let parent = space.root.container(at: path)
+        guard parent.orientation == direction.orientation else { continue }
+        if let sibling = parent.sibling(of: index, direction, context: context) {
+          return parent.children[sibling].node.edgeWindow(facing: direction, context: context)
+        }
+      }
+      return nil
+    }
+    let frames = frames(of: window.workspace)
+    guard let origin = frames[id] else { return nil }
+    return frames.filter { $0.key != id }.sorted { $0.key < $1.key }.nearest(
+      from: origin, direction, frame: \.value)?.key
+  }
+
+  func neighborAcrossMonitors(of id: WindowID, _ direction: Direction) -> WindowID? {
+    guard let window = windows[id], let name = adjacentWorkspace(of: window.workspace, direction)
+    else { return nil }
+    let origin = frames(of: window.workspace)[id] ?? window.frame
+    return frames(of: name).sorted { $0.key < $1.key }.nearest(
+      from: origin, direction, frame: \.value)?.key
+      ?? frames(of: name).keys.sorted().first
+  }
+
+  private mutating func move(_ id: WindowID, _ direction: Direction) {
+    guard let name = windows[id]?.workspace, let space = workspaces[name],
+      let path = space.root.path(to: id)
+    else {
+      return
+    }
+    let context = layoutContext(for: space)
+    for depth in stride(from: path.count - 1, through: 0, by: -1) {
+      let parentPath = Array(path[..<depth])
+      let index = path[depth]
+      let parent = space.root.container(at: parentPath)
+      guard parent.orientation == direction.orientation else { continue }
+      if depth == path.count - 1 {
+        guard let sibling = parent.sibling(of: index, direction, context: context) else { continue }
+        switch parent.children[sibling].node {
+        case .window(let other):
+          exchange(id, other)
+        case .container(let container):
+          workspaces[name]?.root.removeChild(at: path)
+          let target = parentPath + [sibling > index ? sibling - 1 : sibling]
+          let position: Int
+          if container.orientation == direction.orientation {
+            position = direction.isForward ? 0 : container.children.count
+          } else {
+            position = context.activeChild(of: container).map { $0 + 1 } ?? container.children.count
+          }
+          workspaces[name]?.root.insert(.window(id), at: target + [position])
+        }
+      } else {
+        workspaces[name]?.root.removeChild(at: path)
+        workspaces[name]?.root.insert(
+          .window(id), at: parentPath + [direction.isForward ? index + 1 : index])
+      }
+      normalize(name)
+      return
+    }
+    let root = space.root
+    if root.orientation != direction.orientation,
+      root.windows.filter(context.tiled.contains).count > 1
+    {
+      workspaces[name]?.root.remove(id)
+      let rest = workspaces[name]!.root
+      let moved = Child(.window(id))
+      workspaces[name]?.root = Container(
+        orientation: direction.orientation,
+        children: direction.isForward
+          ? [Child(.container(rest)), moved] : [moved, Child(.container(rest))]
+      )
+      normalize(name)
+    } else if let target = adjacentWorkspace(of: name, direction) {
+      transfer(id, to: target, follows: true)
+    }
+  }
+
+  private func adjacentWorkspace(of name: String, _ direction: Direction) -> String? {
+    guard let monitor = monitor(of: name),
+      let next = monitors.filter({ $0.id != monitor.id }).nearest(
+        from: monitor.frame, direction, frame: \.frame)
+    else { return nil }
+    return visibleWorkspaces[next.id]
+  }
+
+  private mutating func exchange(_ first: WindowID, _ second: WindowID) {
+    guard let a = windows[first], let b = windows[second] else { return }
+    if a.workspace == b.workspace {
+      if a.kind == .tiling, b.kind == .tiling {
+        swapWindows(first, second, in: a.workspace)
+      }
+    } else if a.kind == .tiling, b.kind == .tiling,
+      let pathA = workspaces[a.workspace]?.root.path(to: first),
+      let pathB = workspaces[b.workspace]?.root.path(to: second)
+    {
+      workspaces[a.workspace]?.root.modifyContainer(at: pathA.dropLast()) {
+        $0.children[pathA[pathA.count - 1]].node = .window(second)
+      }
+      workspaces[b.workspace]?.root.modifyContainer(at: pathB.dropLast()) {
+        $0.children[pathB[pathB.count - 1]].node = .window(first)
+      }
+      workspaces[a.workspace]?.forgetRecency(of: first, replacingWith: second)
+      workspaces[b.workspace]?.forgetRecency(of: second, replacingWith: first)
+      windows[first]?.workspace = b.workspace
+      windows[second]?.workspace = a.workspace
+    }
+    focus(first)
+  }
+
+  private mutating func join(_ id: WindowID, _ direction: Direction) {
+    guard let name = windows[id]?.workspace, let space = workspaces[name],
+      let path = space.root.path(to: id)
+    else {
+      return
+    }
+    let parentPath = Array(path.dropLast())
+    let index = path[path.count - 1]
+    let parent = space.root.container(at: parentPath)
+    guard parent.orientation == direction.orientation,
+      let sibling = parent.sibling(of: index, direction, context: layoutContext(for: space))
+    else { return }
+    if case .container = parent.children[sibling].node {
+      move(id, direction)
+      return
+    }
+    workspaces[name]?.root.modifyContainer(at: parentPath) { container in
+      let low = min(index, sibling)
+      let high = max(index, sibling)
+      let joined = Container(
+        orientation: container.orientation.opposite,
+        children: [Child(container.children[low].node), Child(container.children[high].node)]
+      )
+      let weight = container.children[sibling].weight
+      container.children.remove(at: high)
+      container.children[low] = Child(.container(joined), weight: weight)
+    }
+    normalize(name)
+  }
+
+  private mutating func applyLayout(_ descriptors: [LayoutDescriptor], to id: WindowID)
+    -> CommandResult
+  {
+    guard let window = windows[id], let space = workspaces[window.workspace] else {
+      return .success
+    }
+    let path = space.root.path(to: id)
+    let parent = path.map { space.root.container(at: $0.dropLast()) }
+    let applicable = descriptors.filter { parent != nil || $0 == .tiling || $0 == .floating }
+    guard !applicable.isEmpty else { return .failure("The window isn't tiled") }
+    guard
+      let descriptor = applicable.first(where: { !$0.describes(kind: window.kind, parent: parent) })
+    else {
+      return .success
+    }
+    switch descriptor {
+    case .floating:
+      let frame = frames(of: window.workspace)[id] ?? window.frame
+      detach(id)
+      windows[id]?.kind = .floating
+      windows[id]?.floatingFrame = frame
+      workspaces[window.workspace]?.floating.append(id)
+      workspaces[window.workspace]?.markRecent(id)
+    case .tiling:
+      detach(id)
+      windows[id]?.kind = .tiling
+      insert(id, into: window.workspace)
+      workspaces[window.workspace]?.markRecent(id)
+    default:
+      guard let path else { return .success }
+      workspaces[window.workspace]?.root.modifyContainer(at: path.dropLast()) { container in
+        if let layout = descriptor.layout { container.layout = layout }
+        if let orientation = descriptor.orientation { container.orientation = orientation }
+      }
+      normalize(window.workspace)
+    }
+    return .success
+  }
+
+  private mutating func resize(_ id: WindowID, _ dimension: ResizeDimension, _ amount: ResizeAmount)
+  {
+    guard let name = windows[id]?.workspace, let space = workspaces[name],
+      let path = space.root.path(to: id)
+    else {
+      return
+    }
+    let parent = space.root.container(at: path.dropLast())
+    let axis: Orientation =
+      switch dimension {
+      case .width: .horizontal
+      case .height: .vertical
+      case .smart: parent.orientation
+      case .smartOpposite: parent.orientation.opposite
+      }
+    let context = layoutContext(for: space)
+    let frames = frames(of: name)
+    for depth in stride(from: path.count - 1, through: 0, by: -1) {
+      let containerPath = Array(path[..<depth])
+      let container = space.root.container(at: containerPath)
+      let visible = container.children.indices.filter {
+        context.participates(container.children[$0].node)
+      }
+      guard container.orientation == axis, container.layout == .tiles, visible.count > 1 else {
+        continue
+      }
+      let lengths = visible.map { container.children[$0].node.span(along: axis, frames: frames) }
+      let total = lengths.reduce(0, +)
+      let weights = visible.map { container.children[$0].weight }
+      let totalWeight = weights.reduce(0, +)
+      guard total > 0, totalWeight > 0, let position = visible.firstIndex(of: path[depth]) else {
+        return
+      }
+      let minimum = total * 0.05
+      let requested =
+        switch amount {
+        case .by(let delta): lengths[position] + delta
+        case .to(let length): length
+        }
+      let length = min(max(requested, minimum), total - minimum * Double(visible.count - 1))
+      let newWeight = totalWeight * length / total
+      let othersWeight = totalWeight - weights[position]
+      let scale = othersWeight > 0 ? (totalWeight - newWeight) / othersWeight : 1
+      workspaces[name]?.root.modifyContainer(at: containerPath) { container in
+        for (offset, index) in visible.enumerated() {
+          container.children[index].weight =
+            offset == position ? newWeight : weights[offset] * scale
+        }
+      }
+      return
+    }
+  }
+
+  private mutating func flatten(_ name: String) {
+    guard let root = workspaces[name]?.root else { return }
+    workspaces[name]?.root.children = root.windows.map { Child(.window($0)) }
+    normalize(name)
+  }
+
+  private mutating func transfer(_ id: WindowID, to name: String, follows: Bool) {
+    guard let window = windows[id], window.workspace != name else { return }
+    ensureWorkspace(name)
+    let source = monitor(of: window.workspace)
+    let target = monitor(of: name)
+    detach(id)
+    if window.kind == .floating, let source, let target {
+      windows[id]?.floatingFrame = window.floatingFrame.mapped(
+        from: source.visibleFrame, to: target.visibleFrame)
+    }
+    insert(id, into: name)
+    workspaces[name]?.markRecent(id)
+    if follows {
+      focus(id)
+    }
+  }
+}
+
+extension Workspace {
+  mutating func forgetRecency(of window: WindowID, replacingWith replacement: WindowID) {
+    recentWindows = recentWindows.map { $0 == window ? replacement : $0 }
+    if fullscreenWindow == window {
+      fullscreenWindow = nil
+    }
+  }
+}
+
+extension Container {
+  fileprivate func sibling(of index: Int, _ direction: Direction, context: LayoutContext) -> Int? {
+    let step = direction.isForward ? 1 : -1
+    var candidate = index + step
+    while children.indices.contains(candidate) {
+      if context.participates(children[candidate].node) { return candidate }
+      candidate += step
+    }
+    return nil
+  }
+}
+
+extension Node {
+  fileprivate func edgeWindow(facing direction: Direction, context: LayoutContext) -> WindowID? {
+    switch self {
+    case .window(let id):
+      return id
+    case .container(let container):
+      let visible = container.children.indices.filter {
+        context.participates(container.children[$0].node)
+      }
+      let index =
+        container.orientation == direction.orientation && container.layout == .tiles
+        ? (direction.isForward ? visible.first : visible.last)
+        : context.activeChild(of: container)
+      return index.flatMap {
+        container.children[$0].node.edgeWindow(facing: direction, context: context)
+      }
+    }
+  }
+
+  fileprivate func span(along axis: Orientation, frames: [WindowID: Rect]) -> Double {
+    let rects = windows.compactMap { frames[$0] }
+    guard let start = rects.map({ $0.start(along: axis) }).min(),
+      let end = rects.map({ $0.start(along: axis) + $0.length(along: axis) }).max()
+    else { return 0 }
+    return end - start
+  }
+}
+
+extension LayoutDescriptor {
+  var layout: ContainerLayout? {
+    switch self {
+    case .tiles, .horizontalTiles, .verticalTiles: .tiles
+    case .accordion, .horizontalAccordion, .verticalAccordion: .accordion
+    case .horizontal, .vertical, .tiling, .floating: nil
+    }
+  }
+
+  var orientation: Orientation? {
+    switch self {
+    case .horizontal, .horizontalTiles, .horizontalAccordion: .horizontal
+    case .vertical, .verticalTiles, .verticalAccordion: .vertical
+    case .tiles, .accordion, .tiling, .floating: nil
+    }
+  }
+
+  func describes(kind: WindowKind, parent: Container?) -> Bool {
+    switch self {
+    case .tiling: return kind == .tiling
+    case .floating: return kind == .floating
+    default:
+      guard let parent else { return false }
+      return (layout.map { $0 == parent.layout } ?? true)
+        && (orientation.map { $0 == parent.orientation } ?? true)
+    }
+  }
+}
+
+func step<Element>(_ elements: [Element], from index: Int, forward: Bool, wrapsAround: Bool)
+  -> Element?
+{
+  let next = index + (forward ? 1 : -1)
+  if elements.indices.contains(next) { return elements[next] }
+  guard wrapsAround, !elements.isEmpty else { return nil }
+  return elements[(next + elements.count) % elements.count]
+}
+
+extension Sequence {
+  func nearest(from origin: Rect, _ direction: Direction, frame: (Element) -> Rect) -> Element? {
+    let center = origin.center
+    var best: (element: Element, score: Double)?
+    for element in self {
+      let candidate = frame(element).center
+      let primary: Double
+      let secondary: Double
+      switch direction {
+      case .left: (primary, secondary) = (center.x - candidate.x, candidate.y - center.y)
+      case .right: (primary, secondary) = (candidate.x - center.x, candidate.y - center.y)
+      case .up: (primary, secondary) = (center.y - candidate.y, candidate.x - center.x)
+      case .down: (primary, secondary) = (candidate.y - center.y, candidate.x - center.x)
+      }
+      guard primary > 0.5 else { continue }
+      let score = primary + 2 * abs(secondary)
+      if best == nil || score < best!.score {
+        best = (element, score)
+      }
+    }
+    return best?.element
+  }
+}
