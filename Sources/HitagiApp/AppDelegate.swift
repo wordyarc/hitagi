@@ -69,7 +69,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     for number in [SIGINT, SIGTERM] {
       signal(number, SIG_IGN)
       let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
-      source.setEventHandler { MainActor.assumeIsolated { NSApp.terminate(nil) } }
+      source.setEventHandler {
+        RunLoop.main.perform { MainActor.assumeIsolated { NSApp.terminate(nil) } }
+      }
       source.resume()
       signalSources.append(source)
     }
