@@ -25,10 +25,10 @@ public final class CoreDriver {
   public var onStateChange: ((StateChange) -> Void)?
 
   private let options: Options
-  private let configFile: ConfigFile
   private let mailbox = MainMailbox()
   private let focusRevisions = FocusRevisions()
-  private let utility = DispatchQueue(label: "hitagi.utility", qos: .utility)
+  private let utility = DispatchSerialQueue(label: "hitagi.utility", qos: .utility)
+  private let configWatcher: ConfigWatcher
   private let snapshot: StateSnapshot
   private let accessibility: AccessibilityWatcher
   private var state = CoreState()
@@ -49,9 +49,10 @@ public final class CoreDriver {
 
   public init(options: Options = Options()) {
     self.options = options
-    configFile = ConfigFile(
-      url: options.configURL
-        ?? ConfigFile.defaultURL(environment: ProcessInfo.processInfo.environment))
+    let file = ConfigFile(
+      url: (options.configURL
+        ?? ConfigFile.defaultURL(environment: ProcessInfo.processInfo.environment)).absoluteURL)
+    configWatcher = ConfigWatcher(file: file, queue: utility) { [mailbox] in mailbox.post($0) }
     snapshot = StateSnapshot(state)
     accessibility = AccessibilityWatcher(mailbox: mailbox)
   }
@@ -73,7 +74,7 @@ public final class CoreDriver {
     self.system = system
 
     mailbox.post(.monitorsChanged(Screens.monitors()))
-    loadConfig()
+    configWatcher.start()
     for app in NSWorkspace.shared.runningApplications where isEligible(app, eagerly: true) {
       mailbox.post(.appLaunched(App(app)))
     }
@@ -107,6 +108,7 @@ public final class CoreDriver {
     hotkeys?.stop()
     system?.stop()
     server?.stop()
+    configWatcher.stop()
     for timer in timers {
       timer.cancel()
     }
@@ -132,10 +134,15 @@ public final class CoreDriver {
     mailbox.post(.command(CommandRequest(commands: [.reloadConfig])))
   }
 
-  private func loadConfig() {
-    let configFile = configFile
-    let mailbox = mailbox
-    utility.async { mailbox.post(configFile.load()) }
+  public var configEditor: URL {
+    configWatcher.file.editor
+  }
+
+  public nonisolated func openConfig() async throws {
+    let file = configWatcher.file
+    try file.createIfMissing()
+    _ = try await NSWorkspace.shared.open(
+      [file.url], withApplicationAt: file.editor, configuration: NSWorkspace.OpenConfiguration())
   }
 
   private func finishTermination() {
@@ -270,7 +277,7 @@ public final class CoreDriver {
       case .spawn(let script):
         utility.async { Shell.spawn(script) }
       case .reloadConfig:
-        loadConfig()
+        configWatcher.reload()
       case .reply(let id, let result):
         server?.reply(id, result)
       case .broadcast(let change):

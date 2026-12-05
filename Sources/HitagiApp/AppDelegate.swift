@@ -3,11 +3,12 @@ import HitagiCore
 import HitagiPlatform
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private let driver: CoreDriver
   private let observesOnly: Bool
   private var statusItem: NSStatusItem?
   private let configErrorItem = NSMenuItem()
+  private let openConfigItem = NSMenuItem()
   private var signalSources: [any DispatchSourceSignal] = []
   private var workspace = ""
   private var mode = Config.mainMode
@@ -26,9 +27,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         withTitle: "Observing only: windows are not moved", action: nil, keyEquivalent: "")
       menu.addItem(.separator())
     }
-    configErrorItem.isEnabled = false
     configErrorItem.isHidden = true
+    configErrorItem.image = NSImage(
+      systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil)
+    configErrorItem.action = #selector(openConfig)
+    configErrorItem.target = self
     menu.addItem(configErrorItem)
+    openConfigItem.action = #selector(openConfig)
+    openConfigItem.keyEquivalent = ","
+    openConfigItem.target = self
+    menu.addItem(openConfigItem)
     let reload = menu.addItem(
       withTitle: "Reload Config", action: #selector(reloadConfig), keyEquivalent: "r")
     reload.target = self
@@ -39,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       keyEquivalent: "q"
     )
     quit.target = NSApp
+    menu.delegate = self
     item.menu = menu
     statusItem = item
     updateTitle()
@@ -64,6 +73,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     case .windowFocused: return
     }
     updateTitle()
+  }
+
+  func menuNeedsUpdate(_ menu: NSMenu) {
+    let editor = FileManager.default.displayName(
+      atPath: driver.configEditor.path(percentEncoded: false))
+    openConfigItem.title = "Open Config in \(editor)"
+  }
+
+  @objc private func openConfig() {
+    Task {
+      do {
+        try await driver.openConfig()
+      } catch {
+        NSApp.activate()
+        NSAlert(error: error).runModal()
+      }
+    }
   }
 
   @objc private func reloadConfig() {

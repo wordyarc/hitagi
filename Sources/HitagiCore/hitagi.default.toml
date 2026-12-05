@@ -1,5 +1,5 @@
 # hitagi configuration. Keys left out keep the values shown here.
-# Apply changes with `hitagi-cli reload` or alt-shift-semicolon, then escape.
+# hitagi applies the file as soon as it is saved; errors show up in the menu bar.
 
 inner-gap = 8
 outer-gaps = 8  # or { top = 8, left = 8, bottom = 8, right = 8 }
