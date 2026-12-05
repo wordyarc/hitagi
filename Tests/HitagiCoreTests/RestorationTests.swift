@@ -6,8 +6,8 @@ import Testing
 struct RestorationTests {
   func arrangedState() throws -> CoreState {
     var state = CoreState.make(windows: [1, 2, 3, 4, 5, 6])
-    try state.run("move-node-to-workspace 2")
-    try state.run("move-node-to-workspace 2")
+    try state.run("move-to-workspace 2")
+    try state.run("move-to-workspace 2")
     try state.run("join-with left")
     try state.run("focus left")
     try state.run("float on")

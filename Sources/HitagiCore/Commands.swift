@@ -62,11 +62,33 @@ extension CoreState {
       if let name = adjacentWorkspace(of: focusedWorkspace, direction) { focusWorkspace(name) }
       return .success
     case .layout(let kinds):
-      let name = window.flatMap { windows[$0]?.workspace } ?? focusedWorkspace
-      ensureWorkspace(name)
+      let name = targetWorkspace(of: window)
       if let layout = workspaces[name]?.layout {
         switchLayout(of: name, to: kinds.cycled(after: layout))
       }
+      return .success
+    case .masterSize(let amount):
+      let name = targetWorkspace(of: window)
+      guard let space = workspaces[name] else { return .success }
+      guard space.layout == .master else {
+        return unsupported("master-size", needs: .master, in: space.layout)
+      }
+      arrangeMaster(name, share: amount.applied(to: masterOrder(of: space).share))
+      return .success
+    case .masterCount(let amount):
+      let name = targetWorkspace(of: window)
+      guard let space = workspaces[name] else { return .success }
+      guard space.layout == .master else {
+        return unsupported("master-count", needs: .master, in: space.layout)
+      }
+      let laidOut = max(space.root.windows.filter(isLaidOut).count, 1)
+      let current = min(space.masterCount ?? config.layout.master.count, laidOut)
+      workspaces[name]?.masterCount =
+        switch amount {
+        case .by(let delta): min(max(current + delta, 1), laidOut)
+        case .to(let count): max(count, 1)
+        }
+      arrangeMaster(name)
       return .success
     default:
       break
@@ -97,18 +119,15 @@ extension CoreState {
         exchange(id, other)
       }
     case .promote:
-      guard layout == .master else { return unsupported("promote", needs: .master, in: layout) }
       guard current.kind == .tiling else { return .failure("Floating windows can't be promoted") }
       promote(id)
     case .joinWith(let direction):
       guard layout == .tree else { return unsupported("join-with", needs: .tree, in: layout) }
       guard current.kind == .tiling else { return .failure("Floating windows can't be joined") }
       join(id, direction)
+    case .orientation(let orientations) where layout == .master:
+      turnMaster(current.workspace, to: orientations)
     case .orientation(let orientations):
-      guard layout != .master else {
-        return .failure(
-          "The master layout has no splits to turn; set master-position in [layout.master]")
-      }
       guard current.kind == .tiling else { return .failure("Floating windows have no split") }
       turn(id, to: orientations)
     case .float(let toggle):
@@ -134,10 +153,10 @@ extension CoreState {
       } else if isOn {
         workspaces[current.workspace]?.fullscreenWindow = nil
       }
-    case .moveNodeToWorkspace(let target, let wrapsAround, let follows):
+    case .moveToWorkspace(let target, let wrapsAround, let follows):
       guard let name = resolve(target, wrapsAround: wrapsAround) else { return noWorkspace(target) }
       transfer(id, to: name, follows: follows)
-    case .moveNodeToMonitor(let target, let wrapsAround, let follows):
+    case .moveToMonitor(let target, let wrapsAround, let follows):
       guard let monitor = resolve(target, wrapsAround: wrapsAround),
         let name = visibleWorkspaces[monitor.id]
       else {
@@ -147,7 +166,7 @@ extension CoreState {
     case .close:
       effects.append(.close(id, current.pid))
     case .mode, .exec, .reloadConfig, .enable, .workspace, .focusMonitor,
-      .moveWorkspaceToMonitor, .focusWindow, .focusKind, .layout:
+      .moveWorkspaceToMonitor, .focusWindow, .focusKind, .layout, .masterSize, .masterCount:
       break
     }
     return .success
@@ -158,6 +177,12 @@ extension CoreState {
   {
     .failure(
       "'\(command)' needs the \(kind.rawValue) layout; this workspace uses \(layout.rawValue)")
+  }
+
+  private mutating func targetWorkspace(of window: WindowID?) -> String {
+    let name = window.flatMap { windows[$0]?.workspace } ?? focusedWorkspace
+    ensureWorkspace(name)
+    return name
   }
 
   private func windowInOrder(from id: WindowID, _ order: Order, includingFloating: Bool)
@@ -176,6 +201,13 @@ extension CoreState {
     guard let first = order.first, let other = first == id ? order.dropFirst().first : first
     else { return }
     exchange(id, other)
+  }
+
+  private mutating func turnMaster(_ name: String, to orientations: [Orientation]) {
+    guard let space = workspaces[name] else { return }
+    workspaces[name]?.masterOrientation = orientations.cycled(
+      after: space.masterPosition.orientation)
+    arrangeMaster(name)
   }
 
   private mutating func turn(_ id: WindowID, to orientations: [Orientation]) {
@@ -485,8 +517,9 @@ extension CoreState {
     workspaces[window.workspace]?.markRecent(id)
   }
 
-  private mutating func resize(_ id: WindowID, _ dimension: ResizeDimension, _ amount: ResizeAmount)
-  {
+  private mutating func resize(
+    _ id: WindowID, _ dimension: ResizeDimension, _ amount: Adjustment<Double>
+  ) {
     guard let name = windows[id]?.workspace, let space = workspaces[name],
       let path = space.root.path(to: id)
     else {
@@ -517,12 +550,9 @@ extension CoreState {
         return
       }
       let minimum = total * 0.05
-      let requested =
-        switch amount {
-        case .by(let delta): lengths[position] + delta
-        case .to(let length): length
-        }
-      let length = min(max(requested, minimum), total - minimum * Double(visible.count - 1))
+      let length = min(
+        max(amount.applied(to: lengths[position]), minimum),
+        total - minimum * Double(visible.count - 1))
       let newWeight = totalWeight * length / total
       let othersWeight = totalWeight - weights[position]
       let scale = othersWeight > 0 ? (totalWeight - newWeight) / othersWeight : 1

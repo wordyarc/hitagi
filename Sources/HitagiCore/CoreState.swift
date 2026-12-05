@@ -16,7 +16,7 @@ public struct CoreState: Equatable, Sendable {
   public internal(set) var isAccessibilityGranted = true
   public internal(set) var isSecureInputEnabled = false
   public internal(set) var isTerminating = false
-  public internal(set) var configError: String?
+  public internal(set) var configErrors: [String] = []
   var hasLoadedConfig = false
   var pendingConfigReplies: [RequestID] = []
   var isMouseDown = false
@@ -60,7 +60,7 @@ public struct CoreState: Equatable, Sendable {
       isEnabled: isEnabled,
       isAccessibilityGranted: isAccessibilityGranted,
       isSecureInputEnabled: isSecureInputEnabled,
-      configError: configError
+      configErrors: configErrors
     )
   }
 

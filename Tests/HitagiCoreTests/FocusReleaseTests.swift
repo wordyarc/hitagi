@@ -20,7 +20,7 @@ struct FocusReleaseTests {
 
   @Test func movingTheLastWindowAwayReleasesTheFocus() throws {
     var state = CoreState.make(windows: [1])
-    #expect(releases(try state.run("move-node-to-workspace 3")))
+    #expect(releases(try state.run("move-to-workspace 3")))
     #expect(state.focusedWorkspace == "1")
   }
 
@@ -60,7 +60,7 @@ struct FocusReleaseTests {
 
   func stateWithNativeFullscreenWindowOnB() throws -> CoreState {
     var state = CoreState.make(windows: [1])
-    try state.run("move-node-to-workspace B --focus-follows-window")
+    try state.run("move-to-workspace B --focus-follows-window")
     state.send(.windowNativeFullscreenChanged(window(1), isFullscreen: true))
     try state.run("workspace T")
     state.send(.windowCreated(info(2)))

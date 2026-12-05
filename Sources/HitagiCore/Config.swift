@@ -131,6 +131,15 @@ public enum MasterPosition: String, Hashable, Sendable, Codable {
   }
 
   var isLast: Bool { self == .right || self == .bottom }
+
+  func turned(to orientation: Orientation) -> MasterPosition {
+    switch (orientation, isLast) {
+    case (.horizontal, false): .left
+    case (.horizontal, true): .right
+    case (.vertical, false): .top
+    case (.vertical, true): .bottom
+    }
+  }
 }
 
 public struct LayoutSettings: Hashable, Sendable, Codable {

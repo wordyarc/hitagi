@@ -23,9 +23,7 @@ struct ConfigFile: Sendable {
     return base.appending(components: "hitagi", "hitagi.toml", directoryHint: .notDirectory)
   }
 
-  var displayPath: String {
-    (url.path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath
-  }
+  var displayPath: String { display(url) }
 
   var presetsDirectory: URL {
     url.deletingLastPathComponent().appending(path: "presets", directoryHint: .isDirectory)
@@ -91,27 +89,73 @@ struct ConfigFile: Sendable {
     return presets
   }
 
-  func decode(_ snapshot: Snapshot) -> Event {
+  enum Outcome {
+    case missing
+    case failed(String)
+    case decoded(DecodedConfig, errors: [String])
+  }
+
+  func load(_ snapshot: Snapshot) -> Outcome {
     switch snapshot.contents {
+    case .missing:
+      return .missing
+    case .unreadable(let reason):
+      return .failed("\(displayPath): \(reason)")
+    case .data(let data):
+      guard let text = String(validating: data, as: UTF8.self) else {
+        return .failed("\(displayPath): The file is not valid UTF-8")
+      }
+      var presets: [String: String] = [:]
+      var errors: [String] = []
+      for (name, data) in snapshot.presets.sorted(by: { $0.key < $1.key }) {
+        if let text = String(validating: data, as: UTF8.self) {
+          presets[name] = text
+        } else {
+          errors.append("\(display(presetURL(named: name))): The file is not valid UTF-8")
+        }
+      }
+      do {
+        let decoded = try Config.decode(toml: text, presets: presets)
+        return .decoded(decoded, errors: errors + decoded.errors.map { describe($0, in: snapshot) })
+      } catch {
+        return .failed(describe(error, in: snapshot))
+      }
+    }
+  }
+
+  func decode(_ snapshot: Snapshot) -> Event {
+    switch load(snapshot) {
     case .missing:
       Diagnostics.config.notice("No config at \(displayPath, privacy: .public), using defaults")
       return .configLoaded(.default)
-    case .unreadable(let reason):
-      return failure("\(displayPath): \(reason)")
-    case .data(let data):
-      guard let text = String(validating: data, as: UTF8.self) else {
-        return failure("\(displayPath): The file is not valid UTF-8")
+    case .failed(let message):
+      Diagnostics.config.error("\(message, privacy: .public)")
+      return .configFailed(message)
+    case .decoded(let decoded, let errors):
+      for error in errors {
+        Diagnostics.config.error("\(error, privacy: .public)")
       }
-      do {
-        let config = try Config(
-          toml: text,
-          presets: snapshot.presets.compactMapValues { String(validating: $0, as: UTF8.self) })
-        Diagnostics.config.notice("Loaded \(displayPath, privacy: .public)")
-        return .configLoaded(config)
-      } catch {
-        return failure("\(displayPath):\(error)")
-      }
+      Diagnostics.config.notice("Loaded \(displayPath, privacy: .public)")
+      return .configLoaded(decoded.config, errors: errors)
     }
+  }
+
+  private func describe(_ error: ConfigError, in snapshot: Snapshot) -> String {
+    let file =
+      switch error.preset {
+      case nil: displayPath
+      case let name? where snapshot.presets[name] != nil: display(presetURL(named: name))
+      case let name?: "built-in preset '\(name)'"
+      }
+    return "\(file):\(error.line):\(error.column): \(error.message)"
+  }
+
+  private func presetURL(named name: String) -> URL {
+    presetsDirectory.appending(path: "\(name).toml", directoryHint: .notDirectory)
+  }
+
+  private func display(_ url: URL) -> String {
+    (url.path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath
   }
 
   func createIfMissing() throws {
@@ -123,10 +167,5 @@ struct ConfigFile: Sendable {
       Diagnostics.config.notice("Created \(displayPath, privacy: .public) from the template")
     } catch let error as CocoaError where error.code == .fileWriteFileExists {
     }
-  }
-
-  private func failure(_ message: String) -> Event {
-    Diagnostics.config.error("\(message, privacy: .public)")
-    return .configFailed(message)
   }
 }

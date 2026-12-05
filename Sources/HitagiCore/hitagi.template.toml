@@ -1,18 +1,29 @@
 # hitagi configuration
 #
 # hitagi has a default for every setting, so this file only needs the settings
-# you change. It applies as soon as you save it; errors show up in the menu bar.
-# `hitagi-cli config defaults` prints every setting with its default value.
+# you change. It applies as soon as you save it; errors show up in the menu bar,
+# and a setting with an error is skipped while the rest still apply.
 #
-# A preset is a ready-made set of settings that this file can still override.
-# `hitagi-cli config preset <name>` prints one.
+# `hitagi-cli config defaults` prints every setting with its default value.
+# Don't paste that output here: a copy pins every value, so later changes to the
+# defaults never reach you. `hitagi-cli config show` prints what this file and
+# its preset change, and where each value comes from.
+#
+# The layout of new workspaces: "dwindle" (the default), "master" or "tree".
+#
+# [layout]
+# default = "master"
+#
+# A preset is a layout together with the bindings that suit it; this file can
+# still override any of it. `hitagi-cli config preset <name>` prints one, and
+# your own go in presets/<name>.toml next to this file.
 #
 # preset = "aerospace"  # the tree layout, shaped with join-with, as in AeroSpace
-# preset = "dwm"        # a master area and a stack, as in dwm
+# preset = "dwm"        # the master layout with dwm's keys
 #
-# For example, wider gaps and one more binding:
-#
-# gaps = { inner = 12 }
+# Bindings add to the defaults. "unbind" gives a key back, for example a letter
+# you type with Option:
 #
 # [mode.main.binding]
+# alt-e = "unbind"
 # alt-enter = "exec open -a Terminal"

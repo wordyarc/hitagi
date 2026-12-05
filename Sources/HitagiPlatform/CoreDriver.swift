@@ -361,9 +361,8 @@ public final class CoreDriver {
           hotkeys?.register(list)
         }
       case .hotkeyFailed(let hotkey, let message):
-        Diagnostics.hotkeys.notice(
+        Diagnostics.hotkeys.info(
           "\(hotkey.description, privacy: .public): \(message, privacy: .public)")
-        NSSound.beep()
       case .spawn(let script):
         utility.async { Shell.spawn(script) }
       case .reloadConfig:

@@ -13,15 +13,17 @@ public enum Command: Hashable, Sendable, Codable {
   case layout([LayoutKind])
   case orientation([Orientation])
   case float(Toggle)
-  case resize(ResizeDimension, ResizeAmount)
+  case resize(ResizeDimension, Adjustment<Double>)
+  case masterSize(Adjustment<Double>)
+  case masterCount(Adjustment<Int>)
   case balanceSizes
   case flattenWorkspaceTree
   case fullscreen(Toggle, keepsOuterGaps: Bool)
   case workspace(WorkspaceTarget, wrapsAround: Bool, autoBackAndForth: Bool)
-  case moveNodeToWorkspace(WorkspaceTarget, wrapsAround: Bool, focusFollowsWindow: Bool)
+  case moveToWorkspace(WorkspaceTarget, wrapsAround: Bool, focusFollowsWindow: Bool)
   case focusMonitor(MonitorTarget, wrapsAround: Bool)
   case moveWorkspaceToMonitor(MonitorTarget, wrapsAround: Bool)
-  case moveNodeToMonitor(MonitorTarget, wrapsAround: Bool, focusFollowsWindow: Bool)
+  case moveToMonitor(MonitorTarget, wrapsAround: Bool, focusFollowsWindow: Bool)
   case close
   case mode(String)
   case exec(String)
@@ -47,9 +49,9 @@ public enum ResizeDimension: Hashable, Sendable, Codable {
   case smartOpposite
 }
 
-public enum ResizeAmount: Hashable, Sendable, Codable {
-  case by(Double)
-  case to(Double)
+public enum Adjustment<Value: Hashable & Sendable & Codable>: Hashable, Sendable, Codable {
+  case by(Value)
+  case to(Value)
 }
 
 public enum Toggle: Hashable, Sendable, Codable {
@@ -129,4 +131,13 @@ public struct CommandRequest: Hashable, Sendable, Codable {
 public enum CommandResult: Hashable, Sendable, Codable {
   case success
   case failure(String)
+}
+
+extension Adjustment where Value: AdditiveArithmetic {
+  func applied(to value: Value) -> Value {
+    switch self {
+    case .by(let delta): value + delta
+    case .to(let target): target
+    }
+  }
 }

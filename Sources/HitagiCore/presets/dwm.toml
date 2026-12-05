@@ -1,4 +1,6 @@
-# dwm: a master area and a stack; alt-j and alt-k walk the windows in order.
+# dwm: a master area and a stack. alt-j and alt-k walk the windows in order,
+# alt-h and alt-l size the master area, alt-i and alt-d change how many windows
+# it holds, and alt-enter swaps the focused window with the master.
 
 [layout]
 default = "master"
@@ -8,4 +10,8 @@ alt-j = "focus next"
 alt-k = "focus prev"
 alt-shift-j = "move next"
 alt-shift-k = "move prev"
+alt-h = "master-size -5%"
+alt-l = "master-size +5%"
+alt-i = "master-count +1"
+alt-d = "master-count -1"
 alt-enter = "promote"

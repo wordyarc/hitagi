@@ -56,12 +56,41 @@ struct ConfigFileTests {
     #expect(file.decode(file.read()) == .configLoaded(config(innerGap: 2)))
   }
 
-  @Test func errorsNameTheFileAndThePosition() {
+  @Test func badSettingsAreSkippedAndNamed() {
     let file = ConfigFile(url: URL(filePath: "/tmp/hitagi.toml"))
     #expect(
-      file.decode(ConfigFile.Snapshot(contents: .data(Data("gaps = true\n".utf8))))
-        == .configFailed(
-          "/tmp/hitagi.toml:1:8: 'gaps' must be a number or a table of inner and outer"))
+      file.decode(
+        ConfigFile.Snapshot(contents: .data(Data("gaps = true\n[layout]\ndefault = \"x\"\n".utf8))))
+        == .configLoaded(
+          .default,
+          errors: [
+            "/tmp/hitagi.toml:1:8: 'gaps' must be a number or a table of inner and outer",
+            "/tmp/hitagi.toml:3:11: 'layout.default' must be one of \"dwindle\", \"master\", \"tree\"",
+          ]))
+  }
+
+  @Test func brokenSyntaxRejectsTheFile() {
+    let file = ConfigFile(url: URL(filePath: "/tmp/hitagi.toml"))
+    #expect(
+      file.decode(ConfigFile.Snapshot(contents: .data(Data("gaps = \n".utf8))))
+        == .configFailed("/tmp/hitagi.toml:1:8: Expected a value"))
+  }
+
+  @Test func presetErrorsNameThePresetFile() {
+    let file = ConfigFile(url: URL(filePath: "/tmp/hitagi/hitagi.toml"))
+    var expected = config(innerGap: 1)
+    expected.outerGaps = Insets(all: 1)
+    let snapshot = ConfigFile.Snapshot(
+      contents: .data(Data("preset = \"mine\"\n".utf8)),
+      presets: ["mine": Data("gaps = 1\ninner-gap = 1\n".utf8), "broken": Data([0xFF])])
+    #expect(
+      file.decode(snapshot)
+        == .configLoaded(
+          expected,
+          errors: [
+            "/tmp/hitagi/presets/broken.toml: The file is not valid UTF-8",
+            "/tmp/hitagi/presets/mine.toml:2:1: Unknown key 'inner-gap'",
+          ]))
   }
 
   @Test func invalidUTF8IsReported() {
@@ -169,7 +198,7 @@ struct ConfigWatcherTests {
 
     try write("gaps = { inner = 1 }\n", to: url)
     try await Task.sleep(for: .milliseconds(600))
-    try write("gaps = true\n", to: url)
+    try write("gaps = \n", to: url)
     guard case .configFailed = await received.next() else {
       Issue.record("A broken file was not reported")
       return

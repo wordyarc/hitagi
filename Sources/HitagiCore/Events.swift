@@ -80,8 +80,10 @@ extension CoreState {
     case .hotkeyPressed(let hotkey):
       restoration = nil
       guard let binding = activeBindings.first(where: { $0.hotkey == hotkey }) else { return }
-      if case .failure(let message) = run(binding.commands, window: nil, effects: &effects) {
-        effects.append(.hotkeyFailed(hotkey, message))
+      for command in binding.commands {
+        if case .failure(let message) = run([command], window: nil, effects: &effects) {
+          effects.append(.hotkeyFailed(hotkey, message))
+        }
       }
     case .command(let request):
       restoration = nil
@@ -93,14 +95,14 @@ extension CoreState {
           effects.append(.reply(id, result))
         }
       }
-    case .configLoaded(let config):
+    case .configLoaded(let config, let errors):
       load(config, effects: &effects)
-      finishConfigReload(error: nil, effects: &effects)
+      finishConfigReload(errors: errors, effects: &effects)
     case .configFailed(let message):
       if !hasLoadedConfig {
         load(config, effects: &effects)
       }
-      finishConfigReload(error: message, effects: &effects)
+      finishConfigReload(errors: [message], effects: &effects)
     case .layoutRestored(let layout):
       restore(layout)
     case .terminationRequested:
@@ -252,11 +254,13 @@ extension CoreState {
     }
   }
 
-  mutating func finishConfigReload(error: String?, effects: inout [Effect]) {
-    configError = error
-    effects.append(.broadcast(.configReloaded(error: error)))
+  mutating func finishConfigReload(errors: [String], effects: inout [Effect]) {
+    configErrors = errors
+    effects.append(.broadcast(.configReloaded(errors: errors)))
+    let result =
+      errors.isEmpty ? CommandResult.success : .failure(errors.joined(separator: "\n"))
     for id in pendingConfigReplies {
-      effects.append(.reply(id, error.map(CommandResult.failure) ?? .success))
+      effects.append(.reply(id, result))
     }
     pendingConfigReplies = []
   }
@@ -277,7 +281,11 @@ extension CoreState {
     for name in config.persistentWorkspaces {
       ensureWorkspace(name)
     }
+    let (before, after) = (previous.layout.master, config.layout.master)
     for name in sortedWorkspaceNames() {
+      if before.position != after.position { workspaces[name]?.masterOrientation = nil }
+      if before.count != after.count { workspaces[name]?.masterCount = nil }
+      if before.size != after.size { arrangeMaster(name, share: after.size) }
       normalize(name)
     }
     for settings in config.workspaces where !isVisible(settings.name) {
@@ -287,7 +295,9 @@ extension CoreState {
     }
     if !hasLoadedConfig {
       hasLoadedConfig = true
-      _ = run(config.startupCommands, window: nil, effects: &effects)
+      for command in config.startupCommands {
+        _ = run([command], window: nil, effects: &effects)
+      }
     }
   }
 }

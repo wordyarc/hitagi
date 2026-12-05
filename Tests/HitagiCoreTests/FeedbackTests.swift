@@ -5,7 +5,7 @@ import Testing
 struct FeedbackTests {
   @Test func statusListsWorkspacesByMonitor() throws {
     var state = CoreState.make(monitors: [mainMonitor, rightMonitor], windows: [1, 2])
-    try state.run("move-node-to-workspace 3")
+    try state.run("move-to-workspace 3")
     #expect(
       state.status.monitors == [
         MonitorStatus(

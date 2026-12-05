@@ -11,6 +11,8 @@ public struct SavedLayout: Hashable, Sendable, Codable {
     var name: String
     var layout: LayoutKind
     var masterPosition: MasterPosition
+    var masterOrientation: Orientation?
+    var masterCount: Int?
     var root: Container
     var floating: [WindowID]
     var recentWindows: [WindowID]
@@ -47,6 +49,7 @@ extension CoreState {
             ? nil
             : SavedLayout.WorkspaceEntry(
               name: name, layout: space.layout, masterPosition: space.masterPosition,
+              masterOrientation: space.masterOrientation, masterCount: space.masterCount,
               root: space.root, floating: space.floating,
               recentWindows: space.recentWindows, monitor: space.monitor,
               homeMonitor: space.homeMonitor)
@@ -126,6 +129,8 @@ extension CoreState {
     let recent = template.recentWindows.filter(present.contains)
     workspaces[name]?.layout = template.layout
     workspaces[name]?.masterPosition = template.masterPosition
+    workspaces[name]?.masterOrientation = template.masterOrientation
+    workspaces[name]?.masterCount = template.masterCount
     workspaces[name]?.root = root
     workspaces[name]?.floating = floating + space.floating.filter { !floating.contains($0) }
     workspaces[name]?.recentWindows = recent + space.recentWindows.filter { !recent.contains($0) }

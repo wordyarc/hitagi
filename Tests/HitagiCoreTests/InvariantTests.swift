@@ -10,12 +10,12 @@ struct InvariantTests {
     "orientation horizontal vertical", "float toggle", "layout dwindle master tree", "promote",
     "focus next", "focus prev", "move next", "move prev",
     "resize smart +50", "resize smart-opposite -70", "balance-sizes", "flatten-workspace-tree",
-    "fullscreen",
+    "fullscreen", "master-size +10%", "master-size 20%", "master-count +1", "master-count -1",
     "workspace 1", "workspace 2", "workspace 3", "workspace next --wrap-around",
     "workspace-back-and-forth",
-    "move-node-to-workspace 2", "move-node-to-workspace 3 --focus-follows-window",
+    "move-to-workspace 2", "move-to-workspace 3 --focus-follows-window",
     "focus-monitor next --wrap-around", "move-workspace-to-monitor next --wrap-around",
-    "move-node-to-monitor next", "enable toggle",
+    "move-to-monitor next", "enable toggle",
   ]
 
   @Test(arguments: LayoutKind.allCases, 1...12)
@@ -123,6 +123,8 @@ struct InvariantTests {
       checkTree(space.root, isRoot: true, alternates: false, comment: comment)
     case .master:
       #expect(space.root.children.count == 2, comment)
+      #expect(space.root.orientation == space.masterPosition.orientation, comment)
+      #expect((space.masterCount ?? 1) >= 1, comment)
       for child in space.root.children {
         #expect(child.weight > 0, comment)
         guard case .container(let area) = child.node else {

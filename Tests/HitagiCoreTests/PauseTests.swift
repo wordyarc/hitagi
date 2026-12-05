@@ -86,7 +86,7 @@ struct PauseTests {
       state.status
         == Status(
           workspace: "1", monitors: workspaces, mode: Config.mainMode, isEnabled: true,
-          isAccessibilityGranted: true, isSecureInputEnabled: false, configError: nil))
+          isAccessibilityGranted: true, isSecureInputEnabled: false, configErrors: []))
     state.send(.accessibilityChanged(isGranted: false))
     state.send(.secureInputChanged(isEnabled: true))
     try state.run("enable off")
@@ -97,6 +97,6 @@ struct PauseTests {
         == Status(
           workspace: "1", monitors: workspaces, mode: "service", isEnabled: false,
           isAccessibilityGranted: false, isSecureInputEnabled: true,
-          configError: "hitagi.toml:1:1: Oops"))
+          configErrors: ["hitagi.toml:1:1: Oops"]))
   }
 }

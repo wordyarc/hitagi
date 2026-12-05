@@ -47,6 +47,16 @@ struct ConfigFileFormatTests {
     #expect(config.bindings(in: Config.mainMode).count >= Config.default.bindings(in: "main").count)
   }
 
+  @Test func theDwmPresetBindsDwmKeys() throws {
+    let main = try Config(toml: "preset = \"dwm\"").bindings(in: Config.mainMode)
+    let commands = { (key: Key) in main.first { $0.hotkey == Hotkey(.option, key) }?.commands }
+    #expect(commands(.h) == [.masterSize(.by(-0.05))])
+    #expect(commands(.l) == [.masterSize(.by(0.05))])
+    #expect(commands(.i) == [.masterCount(.by(1))])
+    #expect(commands(.d) == [.masterCount(.by(-1))])
+    #expect(commands(.enter) == [.promote])
+  }
+
   @Test func everyDigitAndLetterButHJKLSwitchesWorkspaces() {
     let main = Config.default.bindings(in: Config.mainMode)
     var switches: [Key: String] = [:]
@@ -55,7 +65,7 @@ struct ConfigFileFormatTests {
       switch (binding.hotkey.modifiers, binding.commands[0]) {
       case (.option, .workspace(.name(let name), _, _)):
         switches[binding.hotkey.key] = name
-      case ([.option, .shift], .moveNodeToWorkspace(.name(let name), _, _)):
+      case ([.option, .shift], .moveToWorkspace(.name(let name), _, _)):
         moves[binding.hotkey.key] = name
       default:
         break
@@ -231,6 +241,152 @@ struct ConfigFileFormatTests {
     }
   }
 
+  @Test func badEntriesAreSkippedWhileTheRestApplies() throws {
+    let decoded = try Config.decode(
+      toml: """
+        gaps = { inner = 2, outer = -1 }
+        [layout]
+        default = "spiral"
+        [layout.master]
+        master-size = "60%"
+        master-count = 0
+        [mode.main.binding]
+        alt-e = "unbind"
+        alt-h = "focuss left"
+        alt-x = "mode nowhere"
+        alt-r = "mode resize"
+        [mode.resize.binding]
+        escape = "mode main"
+        [[rule]]
+        app-name = "A"
+        titel = "x"
+        action = "float"
+        [[rule]]
+        app-name = "B"
+        action = "float"
+        """)
+    let config = decoded.config
+    #expect(config.innerGap == 2)
+    #expect(config.outerGaps == Config.default.outerGaps)
+    #expect(config.layout.defaultKind == .dwindle)
+    #expect(config.layout.master.size == 0.6)
+    #expect(config.layout.master.count == 1)
+    let main = config.bindings(in: Config.mainMode)
+    #expect(!main.contains { $0.hotkey == Hotkey(.option, .e) })
+    #expect(
+      main.first { $0.hotkey == Hotkey(.option, .x) }?.commands
+        == Config.default.bindings(in: Config.mainMode).first { $0.hotkey == Hotkey(.option, .x) }?
+        .commands)
+    #expect(main.first { $0.hotkey == Hotkey(.option, .h) }?.commands == [.focus(.left)])
+    #expect(main.first { $0.hotkey == Hotkey(.option, .r) }?.commands == [.mode("resize")])
+    #expect(config.windowRules.map(\.appName) == ["B"])
+    #expect(
+      decoded.errors.map(\.description) == [
+        "1:29: 'gaps.outer' must not be negative",
+        "3:11: 'layout.default' must be one of \"dwindle\", \"master\", \"tree\"",
+        "6:16: 'layout.master.master-count' must be a whole number from 1",
+        "9:9: Unknown command 'focuss' in 'mode.main.binding.alt-h'",
+        "10:9: Unknown mode 'nowhere' in 'mode.main.binding.alt-x'",
+        "16:1: Unknown key 'rule.titel'",
+      ])
+  }
+
+  @Test func anUnknownPresetIsSkipped() throws {
+    let decoded = try Config.decode(toml: "preset = \"nope\"\ngaps = 3")
+    #expect(decoded.config.innerGap == 3)
+    #expect(
+      decoded.errors.map(\.description) == [
+        "1:10: Unknown preset 'nope'; the presets are aerospace, dwm"
+      ])
+  }
+
+  @Test func changesNameTheLayerOfEachValue() throws {
+    let preset = """
+      gaps = 4
+      startup-commands = ["workspace 1"]
+      [layout]
+      default = "master"
+      [mode.main.binding]
+      alt-enter = "promote"
+      [mode.service]
+      clear-bindings = true
+      [mode.service.binding]
+      escape = "mode main"
+      [[rule]]
+      app-name = "A"
+      action = "float"
+      """
+    let decoded = try Config.decode(
+      toml: """
+        preset = "mine"
+        startup-commands = []
+        gaps = { inner = 2, outer = { top = 30 } }
+        [layout.dwindle]
+        new-window = "after"
+        [mode.main.binding]
+        opt-e = "unbind"
+        alt-q = "unbind"
+        alt-h = "focus left"
+        alt-enter = "exec open -a \\"Visual Studio Code\\""
+        [mode.service.binding]
+        b = ["balance-sizes", "mode main"]
+        [workspace."web dev"]
+        layout = "tree"
+        [layout.master]
+        master-size = "60%"
+        [[rule]]
+        app-name = "B"
+        action = ["float", "workspace 9"]
+        """,
+      presets: ["mine": preset])
+    #expect(
+      decoded.renderChanges(fileName: "hitagi.toml") == """
+        # What your config changes, and where each value comes from. Everything else
+        # is a default: `hitagi-cli config defaults` prints those.
+
+        preset = "mine"  # hitagi.toml
+
+        [gaps]
+        inner = 2  # hitagi.toml
+        outer = { top = 30, left = 4, bottom = 4, right = 4 }  # hitagi.toml
+
+        [layout]
+        default = "master"  # preset mine
+
+        [layout.master]
+        master-size = "60%"  # hitagi.toml
+
+        [workspace."web dev"]
+        layout = "tree"  # hitagi.toml
+
+        [mode.main.binding]
+        alt-enter = "exec open -a \\"Visual Studio Code\\""  # hitagi.toml
+        alt-e = "unbind"  # hitagi.toml
+        alt-q = "unbind"  # hitagi.toml
+
+        [mode.service]
+        clear-bindings = true  # preset mine
+
+        [mode.service.binding]
+        escape = "mode main"  # preset mine
+        b = ["balance-sizes", "mode main"]  # hitagi.toml
+
+        [[rule]]  # preset mine
+        app-name = "A"
+        action = "float"
+
+        [[rule]]  # hitagi.toml
+        app-name = "B"
+        action = ["float", "workspace 9"]
+
+        """)
+    for text in [Config.templateTOML, Config.defaultTOML] {
+      #expect(
+        try Config.decode(toml: text).renderChanges(fileName: "hitagi.toml")
+          == "# Your config changes nothing: hitagi runs on its defaults.\n")
+    }
+  }
+
   @Test func modesStartEmptyWhenNew() throws {
     let config = try Config(toml: "[mode.resize]\nclear-bindings = true")
     #expect(config.modes.last == BindingMode(name: "resize", bindings: []))
@@ -388,19 +544,30 @@ struct ConfigReloadTests {
     #expect(!requested.contains { if case .reply = $0 { true } else { false } })
     let loaded = state.send(.configLoaded(gaplessConfig))
     #expect(loaded.contains(.reply(request, .success)))
-    #expect(loaded.contains(.broadcast(.configReloaded(error: nil))))
+    #expect(loaded.contains(.broadcast(.configReloaded(errors: []))))
   }
 
   @Test func failedReloadKeepsTheConfigAndReportsTheError() {
     var state = CoreState.make()
     state.send(.command(CommandRequest(id: request, commands: [.reloadConfig])))
-    let failed = state.send(.configFailed("hitagi.toml:1:1: Unknown key 'x'"))
-    #expect(failed.contains(.reply(request, .failure("hitagi.toml:1:1: Unknown key 'x'"))))
-    #expect(failed.contains(.broadcast(.configReloaded(error: "hitagi.toml:1:1: Unknown key 'x'"))))
+    let failed = state.send(.configFailed("hitagi.toml:1:1: Expected a value"))
+    #expect(failed.contains(.reply(request, .failure("hitagi.toml:1:1: Expected a value"))))
+    #expect(
+      failed.contains(.broadcast(.configReloaded(errors: ["hitagi.toml:1:1: Expected a value"]))))
     #expect(state.config == gaplessConfig)
-    #expect(state.configError == "hitagi.toml:1:1: Unknown key 'x'")
+    #expect(state.configErrors == ["hitagi.toml:1:1: Expected a value"])
     state.send(.configLoaded(gaplessConfig))
-    #expect(state.configError == nil)
+    #expect(state.configErrors.isEmpty)
+  }
+
+  @Test func skippedSettingsApplyTheRestAndReportEachError() {
+    var state = CoreState.make()
+    state.send(.command(CommandRequest(id: request, commands: [.reloadConfig])))
+    let config = gaplessConfig.with { $0.innerGap = 3 }
+    let loaded = state.send(.configLoaded(config, errors: ["a:1:1: x", "a:2:1: y"]))
+    #expect(loaded.contains(.reply(request, .failure("a:1:1: x\na:2:1: y"))))
+    #expect(state.config == config)
+    #expect(state.configErrors == ["a:1:1: x", "a:2:1: y"])
   }
 
   @Test func failingCommandsReplyAtOnce() {

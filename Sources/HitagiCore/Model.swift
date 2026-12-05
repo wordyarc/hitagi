@@ -117,7 +117,7 @@ public struct Status: Hashable, Sendable {
   public var isEnabled: Bool
   public var isAccessibilityGranted: Bool
   public var isSecureInputEnabled: Bool
-  public var configError: String?
+  public var configErrors: [String]
 }
 
 public struct MonitorStatus: Hashable, Sendable {
@@ -143,6 +143,8 @@ public struct Workspace: Hashable, Sendable {
   public internal(set) var monitor: MonitorID?
   var homeMonitor: MonitorID?
   var masterPosition = MasterPosition.left
+  var masterOrientation: Orientation?
+  var masterCount: Int?
 
   init(name: String, layout: LayoutKind, orientation: Orientation, monitor: MonitorID?) {
     self.name = name

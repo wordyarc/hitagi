@@ -14,7 +14,8 @@ struct CodingTests {
       CommandRequest(
         id: RequestID(rawValue: 3),
         commands: try! Command.parse(
-          "workspace --wrap-around next; orientation vertical; layout master; exec open .")
+          "workspace --wrap-around next; orientation vertical; layout master; master-size +5%;"
+            + " master-count 2; exec open .")
       )),
     .mouseButtonChanged(isPressed: true, location: Point(x: 5, y: 6)),
     .secureInputChanged(isEnabled: true),

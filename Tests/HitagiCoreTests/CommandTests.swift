@@ -167,14 +167,14 @@ struct WorkspaceCommandTests {
     #expect(state.focusedWorkspace == "1")
   }
 
-  @Test func moveNodeToWorkspaceWithAndWithoutFollowing() throws {
+  @Test func moveToWorkspaceWithAndWithoutFollowing() throws {
     var state = CoreState.make(windows: [1, 2])
-    let effects = try state.run("move-node-to-workspace 3")
+    let effects = try state.run("move-to-workspace 3")
     #expect(state.windows[window(2)]?.workspace == "3")
     #expect(state.focusedWorkspace == "1")
     #expect(state.focusedWindow == window(1))
     #expect(placements(in: effects)[window(2)] == .hidden(Point(x: 999, y: 599)))
-    try state.run("move-node-to-workspace 3 --focus-follows-window")
+    try state.run("move-to-workspace 3 --focus-follows-window")
     #expect(state.focusedWorkspace == "3")
     #expect(state.tree("3") == "h[2 1]")
   }
@@ -246,7 +246,7 @@ struct MonitorTests {
       .windowCreated(
         info(1, frame: Rect(x: 700, y: 400, width: 300, height: 200), subrole: "AXDialog")))
     state.send(.focusObserved(pid, window(1), afterRevision: state.revision))
-    try state.run("move-node-to-monitor right")
+    try state.run("move-to-monitor right")
     #expect(
       state.windows[window(1)]?.floatingFrame == Rect(x: 1500, y: 400, width: 300, height: 200))
   }

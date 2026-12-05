@@ -10,6 +10,7 @@ enum Query: String, CaseIterable, Sendable {
 }
 
 enum ConfigOutput: Hashable, Sendable {
+  case show
   case defaults
   case preset(String)
 }
@@ -37,6 +38,7 @@ enum IPCAction: Hashable, Sendable {
       events [--json]              stream workspace, window, mode and pause changes
       debug latency [--json]       print latency percentiles; --reset clears them afterwards
       reload                       reload the config
+      config show                  print what your config changes and where each value comes from
       config defaults              print every setting with its default value
       config preset <name>         print a preset: \(Config.builtInPresets.keys.sorted().joined(separator: ", ")) or one of yours
       version                      print the protocol version
@@ -73,9 +75,11 @@ enum IPCAction: Hashable, Sendable {
       self = .latency(json: try Self.jsonFlag(in: flags[...]), resets: resets)
     case "config":
       switch (rest.first, rest.count) {
+      case ("show"?, 1): self = .config(.show)
       case ("defaults"?, 1): self = .config(.defaults)
       case ("preset"?, 2): self = .config(.preset(rest[1]))
-      default: throw UsageError(message: "Usage: config defaults | config preset <name>")
+      default:
+        throw UsageError(message: "Usage: config show | config defaults | config preset <name>")
       }
     case "reload":
       guard rest.isEmpty else { throw UsageError(message: "reload takes no arguments") }

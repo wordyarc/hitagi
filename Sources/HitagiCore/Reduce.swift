@@ -18,7 +18,7 @@ public enum Event: Hashable, Sendable, Codable {
   case mouseButtonChanged(isPressed: Bool, location: Point)
   case hotkeyPressed(Hotkey)
   case command(CommandRequest)
-  case configLoaded(Config)
+  case configLoaded(Config, errors: [String] = [])
   case configFailed(String)
   case layoutRestored(SavedLayout)
   case terminationRequested
@@ -43,7 +43,7 @@ public enum StateChange: Hashable, Sendable, Codable {
   case windowFocused(WindowID?)
   case modeChanged(String)
   case enabledChanged(Bool)
-  case configReloaded(error: String?)
+  case configReloaded(errors: [String])
 }
 
 public func reduce(_ state: inout CoreState, _ event: Event) -> [Effect] {

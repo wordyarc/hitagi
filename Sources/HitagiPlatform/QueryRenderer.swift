@@ -136,17 +136,19 @@ enum QueryRenderer {
     }
   }
 
-  static func line(for change: StateChange, json: Bool) -> String {
-    let (event, value): (String, String) =
+  static func lines(for change: StateChange, json: Bool) -> String {
+    let events: [(String, String)] =
       switch change {
-      case .workspaceFocused(let name): ("workspace", name)
-      case .windowFocused(let window): ("window", window.map { String($0.rawValue) } ?? "")
-      case .modeChanged(let mode): ("mode", mode)
-      case .enabledChanged(let isEnabled): ("enabled", String(isEnabled))
-      case .configReloaded(let error): error.map { ("config-error", $0) } ?? ("config", "loaded")
+      case .workspaceFocused(let name): [("workspace", name)]
+      case .windowFocused(let window): [("window", window.map { String($0.rawValue) } ?? "")]
+      case .modeChanged(let mode): [("mode", mode)]
+      case .enabledChanged(let isEnabled): [("enabled", String(isEnabled))]
+      case .configReloaded(let errors):
+        errors.isEmpty ? [("config", "loaded")] : errors.map { ("config-error", $0) }
       }
-    return json
-      ? encode(EventView(event: event, value: value), pretty: false) : "\(event)>>\(value)\n"
+    return events.map { event, value in
+      json ? encode(EventView(event: event, value: value), pretty: false) : "\(event)>>\(value)\n"
+    }.joined()
   }
 
   static func render(_ summaries: [LatencySummary], json: Bool) -> String {

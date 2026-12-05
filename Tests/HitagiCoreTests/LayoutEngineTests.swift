@@ -86,14 +86,39 @@ struct DwindleTests {
     #expect(state.tree() == "h[1 h[2 3]]")
   }
 
-  @Test func treeCommandsExplainWhichLayoutTheyNeed() throws {
+  @Test func layoutSpecificCommandsExplainWhichLayoutTheyNeed() throws {
     var state = CoreState.make(config: config(.dwindle), windows: [1, 2])
     #expect(
       try state.result(of: "join-with left")
         == .failure("'join-with' needs the tree layout; this workspace uses dwindle"))
     #expect(
-      try state.result(of: "promote")
-        == .failure("'promote' needs the master layout; this workspace uses dwindle"))
+      try state.result(of: "master-count +1")
+        == .failure("'master-count' needs the master layout; this workspace uses dwindle"))
+  }
+
+  @Test func promoteSwapsWithTheFirstWindow() throws {
+    var state = CoreState.make(config: config(.dwindle), windows: [1, 2, 3])
+    try state.run("promote")
+    #expect(state.tree() == "h[3 v[2 1]]")
+    #expect(state.focusedWindow == window(3))
+  }
+
+  @Test func hotkeysRunTheRestOfTheirCommandsAfterOneDoesNothing() {
+    let hotkey = Hotkey([.option, .shift], .h)
+    var state = CoreState.make(
+      config: config(.dwindle) {
+        $0.modes = [
+          BindingMode(
+            name: Config.mainMode, bindings: [Keybinding(hotkey, [.joinWith(.left), .mode("x")])]),
+          BindingMode(name: "x", bindings: []),
+        ]
+      },
+      windows: [1, 2])
+    let effects = state.send(.hotkeyPressed(hotkey))
+    #expect(state.mode == "x")
+    #expect(
+      effects.contains(
+        .hotkeyFailed(hotkey, "'join-with' needs the tree layout; this workspace uses dwindle")))
   }
 
   @Test func droppingAWindowSplitsTheTileUnderThePointer() throws {
@@ -197,12 +222,66 @@ struct MasterTests {
     #expect(state.focusedWindow == window(1))
   }
 
-  @Test func splitsCannotBeTurned() throws {
-    var state = CoreState.make(config: config(.master), windows: [1, 2])
-    #expect(
-      try state.result(of: "orientation vertical")
-        == .failure(
-          "The master layout has no splits to turn; set master-position in [layout.master]"))
+  @Test func orientationTurnsTheMasterAreaUntilItsPositionChanges() throws {
+    var state = CoreState.make(
+      config: config(.master) { $0.layout.master.position = .right }, windows: [1, 2, 3])
+    try state.run("orientation horizontal vertical")
+    #expect(state.tree() == "v[h[2 3] h[1]]")
+    #expect(state.frame(of: 1) == Rect(x: 0, y: 270, width: 1000, height: 330))
+    state.send(.configLoaded(config(.master) { $0.layout.master.position = .right }))
+    #expect(state.tree() == "v[h[2 3] h[1]]")
+    try state.run("orientation horizontal vertical")
+    #expect(state.tree() == "h[v[2 3] v[1]]")
+    try state.run("orientation vertical")
+    state.send(.configLoaded(config(.master) { $0.layout.master.position = .left }))
+    #expect(state.tree() == "h[v[1] v[2 3]]")
+  }
+
+  @Test func masterSizeAndCountChangeOneWorkspace() throws {
+    var state = CoreState.make(config: config(.master), windows: [1, 2, 3])
+    try state.run("master-size +5%")
+    #expect(state.frame(of: 1)?.width == 600)
+    try state.run("master-size 30%")
+    #expect(state.frame(of: 1)?.width == 300)
+    try state.run("master-count +1")
+    #expect(state.tree() == "h[v[1 2] v[3]]")
+    try state.run("master-count +5")
+    #expect(state.tree() == "h[v[1 2 3] v[]]")
+    try state.run("master-count -1")
+    #expect(state.tree() == "h[v[1 2] v[3]]")
+    try state.run("master-count -9")
+    #expect(state.tree() == "h[v[1] v[2 3]]")
+    try state.run("master-count 2")
+    try state.run("workspace 2")
+    state.send(.windowCreated(info(4)))
+    state.send(.windowCreated(info(5)))
+    #expect(state.tree("2") == "h[v[4] v[5]]")
+  }
+
+  @Test func editingAMasterSettingResetsWhatTheCommandsChanged() throws {
+    var state = CoreState.make(config: config(.master), windows: [1, 2, 3])
+    try state.run("master-size 30%")
+    try state.run("master-count 2")
+    state.send(.configLoaded(config(.master) { $0.innerGap = 0 }))
+    #expect(state.frame(of: 1)?.width == 300)
+    #expect(state.tree() == "h[v[1 2] v[3]]")
+    state.send(.configLoaded(config(.master) { $0.layout.master.size = 0.4 }))
+    #expect(state.frame(of: 1)?.width == 400)
+    #expect(state.tree() == "h[v[1 2] v[3]]")
+    state.send(
+      .configLoaded(
+        config(.master) {
+          $0.layout.master.size = 0.4
+          $0.layout.master.count = 1
+        }))
+    #expect(state.tree() == "h[v[1 2] v[3]]")
+    state.send(
+      .configLoaded(
+        config(.master) {
+          $0.layout.master.size = 0.4
+          $0.layout.master.count = 3
+        }))
+    #expect(state.tree() == "h[v[1 2 3] v[]]")
   }
 }
 
@@ -238,7 +317,7 @@ struct LayoutSwitchTests {
 
   @Test func reloadingSwitchesOnlyWorkspacesWhoseConfiguredLayoutChanged() throws {
     var state = CoreState.make(config: config(.dwindle), windows: [1, 2])
-    try state.run("move-node-to-workspace 2")
+    try state.run("move-to-workspace 2")
     try state.run("layout master")
     state.send(.configLoaded(config(.tree)))
     #expect(state.workspaces["1"]?.layout == .tree)
@@ -252,6 +331,8 @@ struct LayoutSwitchTests {
     var before = CoreState.make(config: config(.dwindle), windows: [1, 2, 3])
     try before.run("layout master")
     try before.run("promote")
+    try before.run("orientation vertical")
+    try before.run("master-count 2")
     let layout = try #require(before.savedLayout)
     var after = CoreState.make(config: config(.dwindle))
     after.send(.layoutRestored(layout))

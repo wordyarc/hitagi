@@ -61,6 +61,7 @@ struct IPCActionTests {
       try IPCAction(arguments: ["query", "monitors", "--json"]) == .query(.monitors, json: true))
     #expect(try IPCAction(arguments: ["events", "-j"]) == .subscribe(json: true))
     #expect(try IPCAction(arguments: ["reload"]) == .commands([.reloadConfig]))
+    #expect(try IPCAction(arguments: ["config", "show"]) == .config(.show))
     #expect(try IPCAction(arguments: ["config", "defaults"]) == .config(.defaults))
     #expect(try IPCAction(arguments: ["config", "preset", "dwm"]) == .config(.preset("dwm")))
     #expect(throws: IPCAction.UsageError.self) { try IPCAction(arguments: ["config"]) }
@@ -143,15 +144,16 @@ struct QueryRendererTests {
   }
 
   @Test func eventLines() {
-    #expect(QueryRenderer.line(for: .workspaceFocused("2"), json: false) == "workspace>>2\n")
-    #expect(QueryRenderer.line(for: .windowFocused(nil), json: false) == "window>>\n")
-    #expect(QueryRenderer.line(for: .configReloaded(error: nil), json: false) == "config>>loaded\n")
+    #expect(QueryRenderer.lines(for: .workspaceFocused("2"), json: false) == "workspace>>2\n")
+    #expect(QueryRenderer.lines(for: .windowFocused(nil), json: false) == "window>>\n")
     #expect(
-      QueryRenderer.line(for: .configReloaded(error: "a.toml:1:1: Oops"), json: false)
-        == "config-error>>a.toml:1:1: Oops\n")
-    #expect(QueryRenderer.line(for: .enabledChanged(false), json: false) == "enabled>>false\n")
+      QueryRenderer.lines(for: .configReloaded(errors: []), json: false) == "config>>loaded\n")
     #expect(
-      QueryRenderer.line(for: .modeChanged("service"), json: true)
+      QueryRenderer.lines(for: .configReloaded(errors: ["a.toml:1:1: Oops", "b"]), json: false)
+        == "config-error>>a.toml:1:1: Oops\nconfig-error>>b\n")
+    #expect(QueryRenderer.lines(for: .enabledChanged(false), json: false) == "enabled>>false\n")
+    #expect(
+      QueryRenderer.lines(for: .modeChanged("service"), json: true)
         == "{\"event\":\"mode\",\"value\":\"service\"}\n")
   }
 }

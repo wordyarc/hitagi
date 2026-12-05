@@ -96,6 +96,8 @@ extension CoreState {
     let order = layoutOrder(of: space)
     let orientation = rootOrientation(for: kind, on: monitor(of: workspace))
     workspaces[workspace]?.layout = kind
+    workspaces[workspace]?.masterOrientation = nil
+    workspaces[workspace]?.masterCount = nil
     workspaces[workspace]?.root = Container(orientation: orientation)
     switch kind {
     case .tree, .master:
@@ -138,14 +140,16 @@ extension CoreState {
     let current = masterOrder(of: space)
     let order = order ?? current.order
     let share = min(max(share ?? current.share, 0.05), 0.95)
-    let position =
+    let configured =
       config.layout.master.position
       ?? (monitor(of: workspace)?.visibleFrame.longAxis == .vertical ? .top : .left)
+    let position = space.masterOrientation.map(configured.turned(to:)) ?? configured
+    let count = space.masterCount ?? config.layout.master.count
     var split = order.count
     var masters = 0
     for (index, child) in order.enumerated() where child.node.windows.contains(where: isLaidOut) {
       masters += 1
-      if masters == config.layout.master.count {
+      if masters == count {
         split = index + 1
         break
       }

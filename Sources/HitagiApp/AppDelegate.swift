@@ -145,7 +145,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   private func render() {
-    let needsAttention = status.map { !$0.isAccessibilityGranted || $0.configError != nil } ?? false
+    let configErrors = status?.configErrors ?? []
+    let needsAttention = status?.isAccessibilityGranted == false || !configErrors.isEmpty
     let blocksHotkeys = !observesOnly && status?.isSecureInputEnabled == true
     let isPaused = status.map { !$0.isEnabled } ?? false
     if let button = statusItem?.button {
@@ -160,8 +161,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       button.imagePosition = .imageLeading
     }
     accessibilityItem.isHidden = status?.isAccessibilityGranted ?? true
-    configErrorItem.title = status?.configError ?? ""
-    configErrorItem.isHidden = status?.configError == nil
+    configErrorItem.title = configErrors.first ?? ""
+    configErrorItem.subtitle =
+      configErrors.count > 1
+      ? "and \(configErrors.count - 1) more; hitagi-cli config show lists them all" : nil
+    configErrorItem.isHidden = configErrors.isEmpty
     secureInputItem.isHidden = !blocksHotkeys
     pauseItem.title = isPaused ? "Resume hitagi" : "Pause hitagi"
     renderWorkspaceItems()

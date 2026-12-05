@@ -93,10 +93,22 @@ extension Command {
       guard let dimension = ResizeDimension(dimensionText) else {
         throw .invalidArgument(command: name, argument: dimensionText)
       }
-      guard let amount = ResizeAmount(amountText) else {
+      guard let amount = Adjustment<Double>(amountText) else {
         throw .invalidArgument(command: name, argument: amountText)
       }
       command = .resize(dimension, amount)
+    case "master-size":
+      let argument = try parser.positional()
+      guard let amount = Adjustment<Double>(percentage: argument) else {
+        throw .invalidArgument(command: name, argument: argument)
+      }
+      command = .masterSize(amount)
+    case "master-count":
+      let argument = try parser.positional()
+      guard let amount = Adjustment<Int>(argument) else {
+        throw .invalidArgument(command: name, argument: argument)
+      }
+      command = .masterCount(amount)
     case "balance-sizes":
       command = .balanceSizes
     case "flatten-workspace-tree":
@@ -111,10 +123,10 @@ extension Command {
         try parser.workspaceTarget(), wrapsAround: wrapsAround, autoBackAndForth: autoBackAndForth)
     case "workspace-back-and-forth":
       command = .workspace(.backAndForth, wrapsAround: false, autoBackAndForth: false)
-    case "move-node-to-workspace":
+    case "move-to-workspace":
       let wrapsAround = parser.flag("--wrap-around")
       let follows = parser.flag("--focus-follows-window")
-      command = .moveNodeToWorkspace(
+      command = .moveToWorkspace(
         try parser.workspaceTarget(), wrapsAround: wrapsAround, focusFollowsWindow: follows)
     case "focus-monitor":
       let wrapsAround = parser.flag("--wrap-around")
@@ -122,10 +134,10 @@ extension Command {
     case "move-workspace-to-monitor":
       let wrapsAround = parser.flag("--wrap-around")
       command = .moveWorkspaceToMonitor(try parser.monitorTarget(), wrapsAround: wrapsAround)
-    case "move-node-to-monitor":
+    case "move-to-monitor":
       let wrapsAround = parser.flag("--wrap-around")
       let follows = parser.flag("--focus-follows-window")
-      command = .moveNodeToMonitor(
+      command = .moveToMonitor(
         try parser.monitorTarget(), wrapsAround: wrapsAround, focusFollowsWindow: follows)
     case "close":
       command = .close
@@ -304,10 +316,28 @@ extension ResizeDimension {
   }
 }
 
-extension ResizeAmount {
+extension Adjustment where Value == Double {
   init?(_ text: String) {
-    guard let value = Double(text), value.isFinite else { return nil }
-    self = text.hasPrefix("+") || text.hasPrefix("-") ? .by(value) : .to(value)
+    guard let number = Double(text), number.isFinite else { return nil }
+    self = text.hasPrefix("+") || text.hasPrefix("-") ? .by(number) : .to(number)
+  }
+
+  init?(percentage text: String) {
+    guard text.hasSuffix("%"), let amount = Adjustment(String(text.dropLast())) else {
+      return nil
+    }
+    self =
+      switch amount {
+      case .by(let percent): .by(percent / 100)
+      case .to(let percent): .to(percent / 100)
+      }
+  }
+}
+
+extension Adjustment where Value == Int {
+  init?(_ text: String) {
+    guard let number = Int(text) else { return nil }
+    self = text.hasPrefix("+") || text.hasPrefix("-") ? .by(number) : .to(number)
   }
 }
 

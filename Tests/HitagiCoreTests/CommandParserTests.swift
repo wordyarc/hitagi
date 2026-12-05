@@ -4,11 +4,11 @@ import Testing
 struct CommandParserTests {
   @Test func parsesBatchesWithFlags() throws {
     let commands = try Command.parse(
-      "focus left; move-node-to-workspace web --focus-follows-window; layout master dwindle")
+      "focus left; move-to-workspace web --focus-follows-window; layout master dwindle")
     #expect(
       commands == [
         .focus(.left),
-        .moveNodeToWorkspace(.name("web"), wrapsAround: false, focusFollowsWindow: true),
+        .moveToWorkspace(.name("web"), wrapsAround: false, focusFollowsWindow: true),
         .layout([.master, .dwindle]),
       ]
     )
@@ -46,6 +46,19 @@ struct CommandParserTests {
     #expect(try Command.parse("resize smart -50") == [.resize(.smart, .by(-50))])
     #expect(try Command.parse("resize width +10") == [.resize(.width, .by(10))])
     #expect(try Command.parse("resize height 300") == [.resize(.height, .to(300))])
+  }
+
+  @Test func parsesMasterAdjustments() throws {
+    #expect(try Command.parse("master-size +5%") == [.masterSize(.by(0.05))])
+    #expect(try Command.parse("master-size 60%") == [.masterSize(.to(0.6))])
+    #expect(try Command.parse("master-count -1") == [.masterCount(.by(-1))])
+    #expect(try Command.parse("master-count 2") == [.masterCount(.to(2))])
+    #expect(throws: CommandParseError.invalidArgument(command: "master-size", argument: "0.6")) {
+      try Command.parse("master-size 0.6")
+    }
+    #expect(throws: CommandParseError.invalidArgument(command: "master-count", argument: "1.5")) {
+      try Command.parse("master-count 1.5")
+    }
   }
 
   @Test func keepsExecScriptVerbatim() throws {

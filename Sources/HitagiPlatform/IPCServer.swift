@@ -226,6 +226,8 @@ actor IPCServer {
       finish(id, IPCResponse(stdout: output, exitCode: 0))
     case .subscribe(let json):
       connections[id]?.subscription = json
+    case .config(.show):
+      finish(id, configChanges())
     case .config(.defaults):
       finish(id, IPCResponse(stdout: Config.defaultTOML, exitCode: 0))
     case .config(.preset(let name)):
@@ -238,6 +240,21 @@ actor IPCServer {
       finish(id, IPCResponse(stdout: IPCAction.usage, exitCode: 0))
     case .version:
       finish(id, IPCResponse(stdout: "protocol \(IPC.protocolVersion)\n", exitCode: 0))
+    }
+  }
+
+  private func configChanges() -> IPCResponse {
+    switch configFile.load(configFile.read()) {
+    case .missing:
+      IPCResponse(
+        stdout: "# There is no \(configFile.displayPath): hitagi runs on its defaults.\n",
+        exitCode: 0)
+    case .failed(let message):
+      IPCResponse(stderr: message + "\n", exitCode: 1)
+    case .decoded(let decoded, let errors):
+      IPCResponse(
+        stdout: decoded.renderChanges(fileName: configFile.url.lastPathComponent),
+        stderr: errors.map { $0 + "\n" }.joined(), exitCode: errors.isEmpty ? 0 : 1)
     }
   }
 
@@ -258,7 +275,7 @@ actor IPCServer {
         close(id)
         continue
       }
-      send(IPCResponse(stdout: QueryRenderer.line(for: change, json: json)), to: id)
+      send(IPCResponse(stdout: QueryRenderer.lines(for: change, json: json)), to: id)
     }
   }
 
