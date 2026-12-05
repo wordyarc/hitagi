@@ -147,7 +147,7 @@ struct ConfigFileFormatTests {
       config.windowRules == [
         WindowRule(bundleID: "com.apple.systempreferences", actions: [.float]),
         WindowRule(
-          appName: "Slack", titlePattern: "^Huddle", subrole: "AXStandardWindow",
+          appName: "Slack", titlePattern: try TitlePattern("^Huddle"), subrole: "AXStandardWindow",
           actions: [.tile, .moveToWorkspace("9")]),
       ])
   }
@@ -214,6 +214,16 @@ struct ConfigFileFormatTests {
     #expect(error?.line == 2)
     #expect(error?.column == 9)
     #expect(error?.message.hasPrefix("Invalid regular expression in 'rule.title'") == true)
+  }
+
+  @Test func titlePatternsMatchAnywhereUnlessAnchored() throws {
+    let anywhere = try TitlePattern("Huddle")
+    let anchored = try TitlePattern("^Pre(ferences|fs)$")
+    #expect(anywhere.matches("Slack | Huddle with team"))
+    #expect(!anywhere.matches("Slack | general"))
+    #expect(anchored.matches("Preferences"))
+    #expect(!anchored.matches("App Preferences"))
+    #expect(try TitlePattern("(?i)huddle").matches("HUDDLE"))
   }
 
   @Test func errorsDescribeThemselvesLikeCompilers() {

@@ -234,12 +234,12 @@ private struct ConfigDecoder {
         case "title":
           let pattern = try entry.item.string(field)
           do {
-            _ = try Regex(pattern)
+            rule.titlePattern = try TitlePattern(pattern)
           } catch {
             throw ConfigError(
-              "Invalid regular expression in '\(field)': \(error)", at: entry.item.position)
+              "Invalid regular expression in '\(field)': \(error.localizedDescription)",
+              at: entry.item.position)
           }
-          rule.titlePattern = pattern
         case "subrole":
           rule.subrole = try entry.item.string(field)
         case "action":

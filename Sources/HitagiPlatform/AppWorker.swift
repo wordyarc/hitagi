@@ -378,27 +378,37 @@ actor AppWorker {
       note(error)
       return
     }
-    var infos: [WindowID: WindowInfo] = [:]
-    do {
-      for window in listed {
-        guard let id = window.windowID, infos[id] == nil else { continue }
-        infos[id] = try refresh(window, id: id)
+    var elements: [WindowID: AXUIElement] = [:]
+    for window in listed {
+      if let id = window.windowID, elements[id] == nil {
+        elements[id] = window
       }
-      for (id, window) in windows.sorted(by: { $0.key < $1.key }) where infos[id] == nil {
-        infos[id] = try refresh(window.element, id: id)
+    }
+    for (id, window) in windows where elements[id] == nil {
+      elements[id] = window.element
+    }
+    let levels = WindowList.levels(of: Array(elements.keys))
+    var infos: [WindowInfo] = []
+    do {
+      for (id, window) in elements.sorted(by: { $0.key < $1.key }) {
+        if let info = try refresh(window, id: id, level: levels[id] ?? 0) {
+          infos.append(info)
+        }
       }
     } catch {
       note(error)
       return
     }
     guard health == .healthy else { return }
-    events.post(.appSnapshot(pid, infos.values.sorted { $0.id < $1.id }))
+    events.post(.appSnapshot(pid, infos))
   }
 
-  private func refresh(_ window: AXUIElement, id: WindowID) throws(AXFailure) -> WindowInfo? {
+  private func refresh(
+    _ window: AXUIElement, id: WindowID, level: Int
+  ) throws(AXFailure) -> WindowInfo? {
     let info: WindowInfo
     do {
-      info = try readInfo(of: window, id: id)
+      info = try readInfo(of: window, id: id, level: level)
     } catch  where error.isGone {
       forget(id)
       return nil
@@ -416,7 +426,7 @@ actor AppWorker {
   private func discover(_ window: AXUIElement, id: WindowID) -> WindowInfo? {
     guard windows[id] == nil else { return nil }
     do {
-      let info = try readInfo(of: window, id: id)
+      let info = try readInfo(of: window, id: id, level: WindowList.levels(of: [id])[id] ?? 0)
       track(window, info: info)
       return info
     } catch {
@@ -425,7 +435,9 @@ actor AppWorker {
     }
   }
 
-  private func readInfo(of window: AXUIElement, id: WindowID) throws(AXFailure) -> WindowInfo {
+  private func readInfo(
+    of window: AXUIElement, id: WindowID, level: Int
+  ) throws(AXFailure) -> WindowInfo {
     let values = try window.values(of: Self.windowAttributes)
     let origin = AX.point(values[3]).map(Point.init) ?? Point(x: 0, y: 0)
     let size = AX.size(values[4]).map(Size.init) ?? Size(width: 0, height: 0)
@@ -436,7 +448,7 @@ actor AppWorker {
       role: AX.string(values[0]) ?? "",
       subrole: AX.string(values[1]) ?? "",
       frame: Rect(origin: origin, size: size),
-      level: WindowList.level(of: id) ?? 0,
+      level: level,
       isMinimized: AX.bool(values[5]) ?? false,
       isFullscreen: AX.bool(values[6]) ?? false,
       isModal: AX.bool(values[7]) ?? false,

@@ -30,11 +30,12 @@ struct WindowLifecycleTests {
     #expect(state.windows.isEmpty)
   }
 
-  @Test func rulesOverrideClassification() {
+  @Test func rulesOverrideClassification() throws {
+    let pattern = try TitlePattern("^Window 2$")
     let config = gaplessConfig.with {
       $0.windowRules = [
         WindowRule(
-          bundleID: "com.example.app", titlePattern: "^Window 2$",
+          bundleID: "com.example.app", titlePattern: pattern,
           actions: [.float, .moveToWorkspace("chat")])
       ]
     }

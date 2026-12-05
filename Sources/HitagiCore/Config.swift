@@ -1,3 +1,5 @@
+import Foundation
+
 public struct Modifiers: OptionSet, Hashable, Sendable, Codable {
   public let rawValue: UInt8
 
@@ -51,14 +53,14 @@ public struct WindowRule: Hashable, Sendable, Codable {
 
   public var bundleID: String?
   public var appName: String?
-  public var titlePattern: String?
+  public var titlePattern: TitlePattern?
   public var subrole: String?
   public var actions: [Action]
 
   public init(
     bundleID: String? = nil,
     appName: String? = nil,
-    titlePattern: String? = nil,
+    titlePattern: TitlePattern? = nil,
     subrole: String? = nil,
     actions: [Action]
   ) {
@@ -73,10 +75,39 @@ public struct WindowRule: Hashable, Sendable, Codable {
     if let bundleID, app?.bundleID != bundleID { return false }
     if let appName, app?.name != appName { return false }
     if let subrole, info.subrole != subrole { return false }
-    if let titlePattern {
-      guard let regex = try? Regex(titlePattern), info.title.contains(regex) else { return false }
-    }
+    if let titlePattern, !titlePattern.matches(info.title) { return false }
     return true
+  }
+}
+
+public struct TitlePattern: Hashable, Sendable, Codable {
+  public let source: String
+  private let expression: NSRegularExpression
+
+  public init(_ source: String) throws {
+    self.source = source
+    expression = try NSRegularExpression(pattern: source)
+  }
+
+  public init(from decoder: any Decoder) throws {
+    try self.init(decoder.singleValueContainer().decode(String.self))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(source)
+  }
+
+  public static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.source == rhs.source
+  }
+
+  public func hash(into hasher: inout Hasher) {
+    hasher.combine(source)
+  }
+
+  func matches(_ text: String) -> Bool {
+    expression.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
   }
 }
 

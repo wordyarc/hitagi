@@ -18,9 +18,12 @@ enum WindowList {
     return list.compactMap(entry)
   }
 
-  static func level(of window: WindowID) -> Int? {
-    let list = CGWindowListCopyWindowInfo(.optionIncludingWindow, window.rawValue)
-    return ((list as? [[String: Any]])?.first).flatMap(entry)?.layer
+  static func levels(of windows: [WindowID]) -> [WindowID: Int] {
+    guard !windows.isEmpty else { return [:] }
+    var values = windows.map { UnsafeRawPointer(bitPattern: UInt($0.rawValue)) }
+    let array = CFArrayCreate(nil, &values, values.count, nil)
+    let list = CGWindowListCreateDescriptionFromArray(array) as? [[String: Any]] ?? []
+    return Dictionary(list.compactMap(entry).map { ($0.id, $0.layer) }) { first, _ in first }
   }
 
   static func entry(_ info: [String: Any]) -> WindowListEntry? {
@@ -34,5 +37,26 @@ enum WindowList {
       layer: layer.intValue,
       isOnScreen: (info[kCGWindowIsOnscreen as String] as? NSNumber)?.boolValue ?? false
     )
+  }
+}
+
+struct WindowListSchedule {
+  static let idleInterval: UInt64 = 30_000_000_000
+
+  private var lastRequest: UInt64?
+  private var isActive = true
+
+  func isDue(at now: UInt64) -> Bool {
+    guard !isActive, let lastRequest else { return true }
+    return now >= lastRequest + Self.idleInterval
+  }
+
+  mutating func noteActivity() {
+    isActive = true
+  }
+
+  mutating func noteRequest(at now: UInt64) {
+    lastRequest = now
+    isActive = false
   }
 }

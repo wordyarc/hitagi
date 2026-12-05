@@ -42,6 +42,7 @@ public final class CoreDriver {
   private var workers: [ProcessID: AppWorker] = [:]
   private var seenWindows: Set<WindowID> = []
   private var pendingReconcile: DispatchWorkItem?
+  private var windowListSchedule = WindowListSchedule()
   private var terminationHandler: (@MainActor () -> Void)?
   private var hasAccessibility = false
   private var adoptsSystemFocus = true
@@ -89,7 +90,7 @@ public final class CoreDriver {
     }
     schedule(every: Self.accessibilityPollInterval, on: utility) { accessibility.check() }
     schedule(every: Self.reconcileInterval, on: .main) { [weak self] in
-      MainActor.assumeIsolated { self?.requestWindowList() }
+      MainActor.assumeIsolated { self?.requestWindowListIfDue() }
     }
 
     let server = IPCServer(
@@ -221,6 +222,9 @@ public final class CoreDriver {
       }
     }
     effects = coalesce(effects)
+    if !admitted.isEmpty {
+      windowListSchedule.noteActivity()
+    }
     recorder?.record(batch: batchCount, events: admitted)
     snapshot.publish(state)
     perform(effects, trace: trace)
@@ -381,9 +385,15 @@ public final class CoreDriver {
     DispatchQueue.main.asyncAfter(deadline: .now() + Self.reconcileQuietPeriod, execute: work)
   }
 
+  private func requestWindowListIfDue() {
+    guard windowListSchedule.isDue(at: uptimeNanoseconds()) else { return }
+    requestWindowList()
+  }
+
   private func requestWindowList() {
     pendingReconcile = nil
     guard hasAccessibility, state.isSessionActive, !isTerminating else { return }
+    windowListSchedule.noteRequest(at: uptimeNanoseconds())
     let known = Set(state.windows.keys)
     let mailbox = mailbox
     utility.async {

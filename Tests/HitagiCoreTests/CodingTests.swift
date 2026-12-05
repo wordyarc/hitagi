@@ -24,16 +24,27 @@ struct CodingTests {
   }
 
   @Test func configSurvivesJSON() throws {
+    let pattern = try TitlePattern("^Prefs")
     let config = Config.default.with {
       $0.persistentWorkspaces = ["web"]
       $0.workspaceAssignments = [WorkspaceAssignment(workspace: "web", monitor: .secondary)]
       $0.windowRules = [
-        WindowRule(bundleID: "com.example", titlePattern: "^Prefs", actions: [.float])
+        WindowRule(bundleID: "com.example", titlePattern: pattern, actions: [.float])
       ]
       $0.startupCommands = [.exec("open -a Notes")]
     }
     let data = try JSONEncoder().encode(Event.configLoaded(config))
     #expect(try JSONDecoder().decode(Event.self, from: data) == .configLoaded(config))
+  }
+
+  @Test func titlePatternsEncodeAsTheirSource() throws {
+    let pattern = try TitlePattern("^Prefs")
+    let data = try JSONEncoder().encode([pattern])
+    #expect(String(decoding: data, as: UTF8.self) == #"["^Prefs"]"#)
+    #expect(try JSONDecoder().decode([TitlePattern].self, from: data) == [pattern])
+    #expect(throws: (any Error).self) {
+      try JSONDecoder().decode([TitlePattern].self, from: Data(#"["("]"#.utf8))
+    }
   }
 
   @Test func effectsSurviveJSON() throws {
