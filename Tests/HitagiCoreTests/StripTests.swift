@@ -6,7 +6,7 @@ private let area = Rect(x: 0, y: 0, width: 1000, height: 600)
 
 private func context(_ laidOut: [UInt32], recent: [UInt32] = []) -> LayoutContext {
   LayoutContext(
-    innerGap: 10, tiled: Set(laidOut.map(window)),
+    area: area, innerGap: 10, tiled: Set(laidOut.map(window)),
     recency: Dictionary(uniqueKeysWithValues: recent.enumerated().map { (window($1), $0) }),
     settings: Config.default.layout)
 }
@@ -16,24 +16,28 @@ private func strip(_ columns: [[UInt32]], width: Double = 0.5) -> StripLayout {
 }
 
 private func xs(_ strip: StripLayout, _ context: LayoutContext) -> [Double?] {
-  let frames = strip.frames(in: area, context: context)
+  let frames = strip.frames(context)
   return strip.windows.map { frames[$0]?.minX }
+}
+
+private func ids(_ strip: StripLayout) -> [[UInt32]] {
+  strip.columns.map { $0.windows.map(\.rawValue) }
 }
 
 struct StripTests {
   @Test func columnsTakeTheirShareOfTheViewWithGapsBetween() {
     let all = context([1, 2, 3])
-    let frames = strip([[1], [2], [3]]).frames(in: area, context: all)
+    let frames = strip([[1], [2], [3]]).frames(all)
     #expect(frames[window(1)] == Rect(x: 0, y: 0, width: 495, height: 600))
     #expect(frames[window(2)] == Rect(x: 505, y: 0, width: 495, height: 600))
     #expect(frames[window(3)] == Rect(x: 1010, y: 0, width: 495, height: 600))
     let thirds = StripLayout(
       columns: [Column([window(1)], width: 1 / 3.0), Column([window(2)], width: 2 / 3.0)])
-    #expect(thirds.frames(in: area, context: all)[window(2)]?.maxX == 1000)
+    #expect(thirds.frames(all)[window(2)]?.maxX == 1000)
   }
 
   @Test func windowsOfAColumnShareItsHeight() {
-    let frames = strip([[1, 2, 3]]).frames(in: area, context: context([1, 3]))
+    let frames = strip([[1, 2, 3]]).frames(context([1, 3]))
     #expect(frames[window(1)] == Rect(x: 0, y: 0, width: 495, height: 295))
     #expect(frames[window(3)] == Rect(x: 0, y: 305, width: 495, height: 295))
     #expect(frames[window(2)] == nil)
@@ -43,83 +47,210 @@ struct StripTests {
     #expect(xs(strip([[1], [2], [3]]), context([1, 3])) == [0, nil, 505])
   }
 
-  @Test func aNewColumnGoesRightOfTheActiveOne() {
+  @Test func aNewColumnGoesRightOfTheActiveOneAndComesIntoView() {
     var layout = strip([[1], [2], [3]])
-    layout.insert(
-      window(4), beside: nil, before: false, width: 0.5, context: context([1, 2, 3], recent: [2]))
-    #expect(layout.windows == [1, 2, 4, 3].map(window))
-    layout.insert(window(5), beside: window(1), before: true, width: 0.5, context: context([]))
-    #expect(layout.windows == [5, 1, 2, 4, 3].map(window))
+    layout.insert(window(4), beside: nil, before: nil, context: context([1, 2, 3, 4], recent: [2]))
+    #expect(ids(layout) == [[1], [2], [4], [3]])
+    #expect(xs(layout, context([1, 2, 3, 4])) == [-505, 0, 505, 1010])
+    layout.insert(window(5), beside: window(1), before: true, context: context([]))
+    #expect(ids(layout) == [[5], [1], [2], [4], [3]])
     var empty = StripLayout()
-    empty.insert(window(1), beside: nil, before: false, width: 0.5, context: context([]))
-    #expect(empty.windows == [window(1)])
+    empty.insert(window(1), beside: nil, before: nil, context: context([1]))
+    #expect(ids(empty) == [[1]])
+    #expect(xs(empty, context([1])) == [0])
   }
 
   @Test func theViewScrollsOnlyAsFarAsTheActiveColumnNeeds() {
-    let all = context([1, 2, 3, 4])
+    let all = [UInt32](1...4)
     var layout = strip([[1], [2], [3], [4]])
-    layout.reveal(window(3), along: area.width, context: all)
-    #expect(xs(layout, all) == [-505, 0, 505, 1010])
-    layout.reveal(window(2), along: area.width, context: all)
-    #expect(xs(layout, all) == [-505, 0, 505, 1010])
-    layout.reveal(window(1), along: area.width, context: all)
-    #expect(xs(layout, all) == [0, 505, 1010, 1515])
+    layout.arrange(context(all, recent: [3]))
+    #expect(xs(layout, context(all)) == [-505, 0, 505, 1010])
+    layout.arrange(context(all, recent: [2]))
+    #expect(xs(layout, context(all)) == [-505, 0, 505, 1010])
+    layout.arrange(context(all, recent: [1]))
+    #expect(xs(layout, context(all)) == [0, 505, 1010, 1515])
+    layout.arrange(context(all, recent: [4]))
+    #expect(xs(layout, context(all)) == [-1010, -505, 0, 505])
   }
 
   @Test func theActiveColumnIsTheMostRecentLaidOutWindow() {
     var layout = strip([[1], [2], [3]])
-    layout.revealActiveColumn(along: area.width, context: context([1, 2], recent: [3, 1]))
+    layout.arrange(context([1, 2], recent: [3, 1]))
     #expect(layout.anchor == window(1))
-    layout.revealActiveColumn(along: area.width, context: context([1, 2, 3], recent: [3, 1]))
+    layout.arrange(context([1, 2, 3], recent: [3, 1]))
     #expect(xs(layout, context([1, 2, 3])) == [-505, 0, 505])
   }
 
-  @Test func aFullWidthColumnFillsTheView() {
-    let all = context([1, 2])
+  @Test func aColumnWiderThanTheViewAlignsToItsLeftEdge() {
     var layout = StripLayout(
       columns: [Column([window(1)], width: 0.5), Column([window(2)], width: 1)])
-    layout.reveal(window(2), along: area.width, context: all)
-    #expect(layout.frames(in: area, context: all)[window(2)] == area)
+    layout.arrange(context([1, 2], recent: [2]))
+    #expect(layout.frames(context([1, 2]))[window(2)] == area)
   }
 
-  @Test func centeringPutsTheColumnInTheMiddle() {
-    let all = context([1, 2])
-    var layout = strip([[1], [2]])
-    layout.center(window(1), along: area.width, context: all)
-    #expect(
-      layout.frames(in: area, context: all)[window(1)]
-        == Rect(x: 253, y: 0, width: 495, height: 600))
+  @Test func centeringHoldsUntilAnotherColumnNeedsTheView() {
+    let all = context([1, 2, 3], recent: [1])
+    var layout = strip([[1], [2], [3]])
+    #expect(layout.apply(.centerColumn, to: window(1), context: all) == .done)
+    layout.arrange(all)
+    #expect(layout.frames(all)[window(1)] == Rect(x: 253, y: 0, width: 495, height: 600))
+    layout.arrange(context([1, 2, 3], recent: [2]))
+    #expect(xs(layout, all) == [0, 505, 1010])
+    layout.arrange(context([1, 2, 3], recent: [3]))
+    #expect(xs(layout, all) == [-505, 0, 505])
   }
 
   @Test func removingAnotherColumnKeepsTheActiveOneInPlace() {
-    let all = context([1, 2, 3])
+    let all = context([1, 2, 3], recent: [3])
     var layout = strip([[1], [2], [3]])
-    layout.reveal(window(3), along: area.width, context: all)
-    layout.remove(window(2), along: area.width, context: all)
+    layout.arrange(all)
+    layout.remove(window(2), context: all)
     #expect(xs(layout, all) == [0, 505])
   }
 
   @Test func removingTheActiveColumnLetsItsRightNeighbourTakeItsPlace() {
     let all = context([1, 2, 3])
     var layout = strip([[1], [2], [3]])
-    layout.reveal(window(2), along: area.width, context: all)
-    layout.remove(window(2), along: area.width, context: all)
+    layout.arrange(context([1, 2, 3], recent: [2]))
+    layout.remove(window(2), context: all)
     #expect(layout.anchor == window(3))
     #expect(xs(layout, all) == [0, 505])
-    layout.remove(window(3), along: area.width, context: all)
+    layout.remove(window(3), context: all)
     #expect(layout.anchor == window(1))
     #expect(xs(layout, all) == [0])
-    layout.remove(window(1), along: area.width, context: all)
+    layout.remove(window(1), context: all)
     #expect(layout == StripLayout())
   }
 
   @Test func removingAWindowKeepsItsColumnWhileOthersRemain() {
     let all = context([1, 2, 3])
     var layout = strip([[1], [2, 3]])
-    layout.reveal(window(2), along: area.width, context: all)
-    layout.remove(window(2), along: area.width, context: all)
-    #expect(layout.columns.map(\.windows) == [[window(1)], [window(3)]])
+    layout.arrange(context([1, 2, 3], recent: [2]))
+    layout.remove(window(2), context: all)
+    #expect(ids(layout) == [[1], [3]])
     #expect(layout.anchor == window(3))
     #expect(xs(layout, all) == [0, 505])
+  }
+
+  @Test func focusGoesToTheRecentWindowOfTheNextLaidOutColumnOrAlongTheColumn() {
+    let layout = strip([[1], [2, 3], [4], [5]])
+    let all = context([1, 2, 3, 5], recent: [3, 2])
+    #expect(layout.neighbor(of: window(1), .right, context: all) == window(3))
+    #expect(layout.neighbor(of: window(3), .right, context: all) == window(5))
+    #expect(layout.neighbor(of: window(1), .left, context: all) == nil)
+    #expect(layout.neighbor(of: window(2), .down, context: all) == window(3))
+    #expect(layout.neighbor(of: window(3), .down, context: all) == nil)
+  }
+
+  @Test func movingSidewaysCarriesTheWholeColumnPastHiddenOnes() {
+    let all = context([1, 2, 3, 5], recent: [2])
+    var layout = strip([[1], [2, 3], [4], [5]])
+    layout.arrange(all)
+    #expect(layout.apply(.move(.right), to: window(2), context: all) == .done)
+    #expect(ids(layout) == [[1], [4], [5], [2, 3]])
+    #expect(layout.apply(.move(.right), to: window(2), context: all) == .atEdge(.right))
+    #expect(layout.apply(.move(.left), to: window(3), context: all) == .done)
+    #expect(ids(layout) == [[1], [4], [2, 3], [5]])
+  }
+
+  @Test func movingSidewaysKeepsTheViewSoTheColumnVisiblyMoves() {
+    let all = context([1, 2, 3], recent: [2])
+    var layout = strip([[1], [2], [3]])
+    layout.arrange(all)
+    #expect(xs(layout, all) == [0, 505, 1010])
+    _ = layout.apply(.move(.left), to: window(2), context: all)
+    layout.arrange(all)
+    #expect(xs(layout, all) == [0, 505, 1010])
+    #expect(ids(layout) == [[2], [1], [3]])
+  }
+
+  @Test func movingUpAndDownReordersTheColumn() {
+    let all = context([1, 2, 3])
+    var layout = strip([[1, 2, 3]])
+    #expect(layout.apply(.move(.up), to: window(3), context: context([1, 3])) == .done)
+    #expect(ids(layout) == [[3, 2, 1]])
+    #expect(layout.apply(.move(.up), to: window(3), context: all) == .atEdge(.up))
+  }
+
+  @Test func consumeOrExpelJoinsALoneWindowToTheNeighbourAndExpelsOtherwise() {
+    let all = context([1, 2, 3], recent: [2])
+    var layout = strip([[1], [2], [3]])
+    _ = layout.apply(.consumeOrExpel(.left), to: window(2), context: all)
+    #expect(ids(layout) == [[1, 2], [3]])
+    _ = layout.apply(.consumeOrExpel(.right), to: window(2), context: all)
+    #expect(ids(layout) == [[1], [2], [3]])
+    _ = layout.apply(.consumeOrExpel(.right), to: window(3), context: all)
+    #expect(ids(layout) == [[1], [2], [3]])
+    _ = layout.apply(.consumeOrExpel(.left), to: window(3), context: all)
+    _ = layout.apply(.consumeOrExpel(.left), to: window(2), context: all)
+    #expect(ids(layout) == [[1], [2], [3]])
+  }
+
+  @Test func aWindowWithOnlyHiddenColumnmatesIsAlone() {
+    var layout = strip([[1], [2, 3]])
+    _ = layout.apply(.consumeOrExpel(.left), to: window(2), context: context([1, 2]))
+    #expect(ids(layout) == [[1, 2], [3]])
+  }
+
+  @Test func columnWidthsStepThroughSortedPresetsAndShares() {
+    let all = context([1])
+    let presets = all.settings.scroll.presetColumnWidths.sorted()
+    var layout = strip([[1]])
+    func width(after change: ColumnWidth) -> Double {
+      _ = layout.apply(.columnWidth(change), to: window(1), context: all)
+      return layout.columns[0].width
+    }
+    #expect(presets.count == 3)
+    #expect(width(after: .preset(.next)) == presets[2])
+    #expect(width(after: .preset(.next)) == presets[0])
+    #expect(width(after: .preset(.previous)) == presets[2])
+    #expect(width(after: .share(.to(0.9))) == 0.9)
+    #expect(width(after: .preset(.previous)) == presets[2])
+    #expect(width(after: .share(.by(0.5))) == 1)
+    #expect(width(after: .share(.to(0))) == 0.05)
+  }
+
+  @Test func resizingTheWidthChangesTheColumnByPoints() {
+    let all = context([1, 2])
+    var layout = strip([[1], [2]])
+    #expect(layout.apply(.resize(.smart, .by(100)), to: window(1), context: all) == .done)
+    #expect(layout.frames(all)[window(1)]?.width == 595)
+    #expect(layout.apply(.resize(.height, .by(100)), to: window(1), context: all) == .unsupported)
+    #expect(layout.apply(.balanceSizes, to: window(1), context: all) == .done)
+    #expect(layout.frames(all)[window(1)]?.width == 495)
+  }
+
+  @Test func treeOnlyCommandsNameTheLayoutTheyNeed() {
+    var layout = strip([[1]])
+    let all = context([1])
+    #expect(layout.apply(.joinWith(.left), to: window(1), context: all) == .needsLayout(.tree))
+    #expect(layout.apply(.masterCount(.by(1)), to: nil, context: all) == .needsLayout(.master))
+    #expect(layout.apply(.orientation([.vertical]), to: window(1), context: all) == .unsupported)
+    #expect(layout.apply(.centerColumn, to: nil, context: all) == .needsTiledWindow)
+  }
+
+  @Test func draggingTheLeftEdgeKeepsTheRightEdgeInPlace() {
+    let all = context([1, 2], recent: [2])
+    var layout = strip([[1], [2]])
+    layout.arrange(all)
+    let laidOut = Rect(x: 505, y: 0, width: 495, height: 600)
+    layout.resize(
+      window(2), from: laidOut, to: Rect(x: 405, y: 0, width: 595, height: 600),
+      laidOutAt: laidOut, context: all)
+    layout.arrange(all)
+    #expect(layout.frames(all)[window(2)] == Rect(x: 405, y: 0, width: 595, height: 600))
+    #expect(layout.frames(all)[window(1)]?.maxX == 395)
+  }
+
+  @Test func swappingAndPruningKeepTheViewOnItsColumn() {
+    let all = context([1, 2, 3], recent: [3])
+    var layout = strip([[1], [2], [3]])
+    layout.arrange(all)
+    layout.swap(window(3), window(2))
+    #expect(ids(layout) == [[1], [3], [2]])
+    #expect(layout.anchor == window(2))
+    let pruned = layout.pruned(keeping: [window(1), window(3)])
+    #expect(ids(pruned) == [[1], [3]])
+    #expect(pruned.anchor == nil)
   }
 }

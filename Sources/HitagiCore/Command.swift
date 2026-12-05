@@ -16,6 +16,9 @@ public enum Command: Hashable, Sendable, Codable {
   case resize(ResizeDimension, Adjustment<Double>)
   case masterSize(Adjustment<Double>)
   case masterCount(Adjustment<Int>)
+  case consumeOrExpel(Direction)
+  case columnWidth(ColumnWidth)
+  case centerColumn
   case balanceSizes
   case flattenWorkspaceTree
   case fullscreen(Toggle, keepsOuterGaps: Bool)
@@ -47,6 +50,11 @@ public enum ResizeDimension: Hashable, Sendable, Codable {
   case height
   case smart
   case smartOpposite
+}
+
+public enum ColumnWidth: Hashable, Sendable, Codable {
+  case preset(Order)
+  case share(Adjustment<Double>)
 }
 
 public enum Adjustment<Value: Hashable & Sendable & Codable>: Hashable, Sendable, Codable {

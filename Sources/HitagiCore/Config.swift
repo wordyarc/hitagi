@@ -115,6 +115,7 @@ public enum LayoutKind: String, Hashable, Sendable, Codable, CaseIterable {
   case dwindle
   case master
   case tree
+  case scroll
 }
 
 public enum MasterPosition: String, Hashable, Sendable, Codable {
@@ -158,10 +159,16 @@ public struct LayoutSettings: Hashable, Sendable, Codable {
     public var orientation: Orientation?
   }
 
+  public struct Scroll: Hashable, Sendable, Codable {
+    public var columnWidth: Double
+    public var presetColumnWidths: [Double]
+  }
+
   public var defaultKind: LayoutKind
   public var dwindle: Dwindle
   public var master: Master
   public var tree: Tree
+  public var scroll: Scroll
 }
 
 public struct WorkspaceSettings: Hashable, Sendable, Codable {

@@ -48,6 +48,22 @@ struct CommandParserTests {
     #expect(try Command.parse("resize height 300") == [.resize(.height, .to(300))])
   }
 
+  @Test func parsesColumnCommands() throws {
+    #expect(try Command.parse("consume-or-expel left") == [.consumeOrExpel(.left)])
+    #expect(try Command.parse("column-width next") == [.columnWidth(.preset(.next))])
+    #expect(try Command.parse("column-width prev") == [.columnWidth(.preset(.previous))])
+    #expect(try Command.parse("column-width -10%") == [.columnWidth(.share(.by(-0.1)))])
+    #expect(try Command.parse("column-width 50%") == [.columnWidth(.share(.to(0.5)))])
+    #expect(try Command.parse("center-column") == [.centerColumn])
+    #expect(throws: CommandParseError.invalidArgument(command: "consume-or-expel", argument: "up"))
+    {
+      try Command.parse("consume-or-expel up")
+    }
+    #expect(throws: CommandParseError.invalidArgument(command: "column-width", argument: "500")) {
+      try Command.parse("column-width 500")
+    }
+  }
+
   @Test func parsesMasterAdjustments() throws {
     #expect(try Command.parse("master-size +5%") == [.masterSize(.by(0.05))])
     #expect(try Command.parse("master-size 60%") == [.masterSize(.to(0.6))])

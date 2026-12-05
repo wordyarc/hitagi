@@ -1,0 +1,148 @@
+import Testing
+
+@testable import HitagiCore
+
+private let scrollConfig = gaplessConfig.with { $0.layout.defaultKind = .scroll }
+
+private func drag(
+  _ raw: UInt32, to frame: Rect, droppingAt location: Point? = nil, in state: inout CoreState
+) {
+  state.send(.mouseButtonChanged(isPressed: true, location: frame.center))
+  state.send(.windowFrameObserved(window(raw), frame, afterRevision: state.revision))
+  state.send(.mouseButtonChanged(isPressed: false, location: location ?? frame.center))
+}
+
+struct ScrollLayoutTests {
+  @Test func newWindowsOpenRightOfTheFocusedColumnAndColumnsOutOfViewAreParked() {
+    let state = CoreState.make(config: scrollConfig, windows: [1, 2, 3])
+    #expect(state.tree() == "s[1 | 2 | 3]")
+    #expect(state.frame(of: 1) == nil)
+    #expect(state.windows[window(1)]?.requested == .hidden(Point(x: 999, y: 599)))
+    #expect(state.frame(of: 2) == Rect(x: 0, y: 0, width: 500, height: 600))
+    #expect(state.frame(of: 3) == Rect(x: 500, y: 0, width: 500, height: 600))
+  }
+
+  @Test func focusingAParkedWindowScrollsItsColumnIntoView() throws {
+    var state = CoreState.make(config: scrollConfig, windows: [1, 2, 3])
+    try state.run("focus left")
+    #expect(state.frame(of: 2) == Rect(x: 0, y: 0, width: 500, height: 600))
+    let effects = try state.run("focus left")
+    #expect(
+      placements(in: effects) == [
+        window(1): .frame(Rect(x: 0, y: 0, width: 500, height: 600)),
+        window(2): .frame(Rect(x: 500, y: 0, width: 500, height: 600)),
+        window(3): .hidden(Point(x: 999, y: 599)),
+      ])
+    state.send(.focusObserved(pid, window(3), afterRevision: state.revision))
+    #expect(state.frame(of: 3) == Rect(x: 500, y: 0, width: 500, height: 600))
+    #expect(state.frame(of: 1) == nil)
+  }
+
+  @Test func partlyVisibleColumnsStayUnlessTheyWouldReachAnotherMonitor() throws {
+    let wide = scrollConfig.with { $0.layout.scroll.columnWidth = 0.6 }
+    var alone = CoreState.make(config: wide, windows: [1, 2])
+    #expect(alone.frame(of: 1) == Rect(x: -200, y: 0, width: 600, height: 600))
+    try alone.run("focus left")
+    #expect(alone.frame(of: 2) == Rect(x: 600, y: 0, width: 600, height: 600))
+
+    var beside = CoreState.make(
+      config: wide, monitors: [mainMonitor, rightMonitor], windows: [1, 2])
+    try beside.run("focus left")
+    #expect(beside.frame(of: 1) == Rect(x: 0, y: 0, width: 600, height: 600))
+    #expect(beside.frame(of: 2) == nil)
+    #expect(beside.windows[window(2)]?.requested == .hidden(Point(x: -599, y: 599)))
+  }
+
+  @Test func pausingBringsEveryColumnInsideItsMonitor() throws {
+    var state = CoreState.make(config: scrollConfig, windows: [1, 2, 3])
+    let paused = try state.run("enable off")
+    #expect(
+      placements(in: paused) == [window(1): .frame(Rect(x: 0, y: 0, width: 500, height: 600))])
+  }
+
+  @Test func consumeOrExpelAndColumnWidthWorkOnTheFocusedWindow() throws {
+    var state = CoreState.make(config: scrollConfig, windows: [1, 2, 3])
+    try state.run("consume-or-expel left")
+    #expect(state.tree() == "s[1 | 2 3]")
+    #expect(state.focusedWindow == window(3))
+    #expect(state.frame(of: 2) == Rect(x: 0, y: 0, width: 500, height: 300))
+    #expect(state.frame(of: 3) == Rect(x: 0, y: 300, width: 500, height: 300))
+    try state.run("column-width 100%")
+    #expect(state.frame(of: 3) == Rect(x: 0, y: 300, width: 1000, height: 300))
+    #expect(state.frame(of: 1) == nil)
+    try state.run("consume-or-expel right")
+    #expect(state.tree() == "s[1 | 2 | 3]")
+    try state.run("move left")
+    #expect(state.tree() == "s[1 | 3 | 2]")
+    try state.run("center-column")
+    #expect(state.frame(of: 3) == Rect(x: 250, y: 0, width: 500, height: 600))
+  }
+
+  @Test func commandsOfOtherLayoutsExplainWhyTheyFail() throws {
+    var scroll = CoreState.make(config: scrollConfig, windows: [1, 2])
+    #expect(
+      try scroll.result(of: "orientation horizontal")
+        == .failure("The scroll layout has no 'orientation'"))
+    #expect(
+      try scroll.result(of: "resize height +10")
+        == .failure("The scroll layout has no 'resize height'"))
+    #expect(
+      try scroll.result(of: "join-with left")
+        == .failure("'join-with' needs the tree layout; this workspace uses scroll"))
+    try scroll.run("float on")
+    #expect(
+      try scroll.result(of: "center-column") == .failure("Floating windows aren't in a column"))
+
+    var dwindle = CoreState.make(windows: [1])
+    #expect(
+      try dwindle.result(of: "consume-or-expel left")
+        == .failure("'consume-or-expel' needs the scroll layout; this workspace uses tree"))
+  }
+
+  @Test func switchingLayoutsKeepsTheOrderOfWindows() throws {
+    var state = CoreState.make(windows: [1, 2, 3])
+    try state.run("layout scroll")
+    #expect(state.tree() == "s[1 | 2 | 3]")
+    #expect(state.frame(of: 3) == Rect(x: 500, y: 0, width: 500, height: 600))
+    try state.run("layout tree")
+    #expect(state.tree() == "h[1 2 3]")
+  }
+
+  @Test func draggingAnEdgeSetsTheColumnWidthAndKeepsTheOtherEdge() {
+    var state = CoreState.make(config: scrollConfig, windows: [1, 2])
+    drag(2, to: Rect(x: 400, y: 0, width: 600, height: 600), in: &state)
+    #expect(state.frame(of: 2) == Rect(x: 400, y: 0, width: 600, height: 600))
+    #expect(state.frame(of: 1) == Rect(x: -100, y: 0, width: 500, height: 600))
+    drag(2, to: Rect(x: 400, y: 0, width: 300, height: 500), in: &state)
+    #expect(state.frame(of: 2) == Rect(x: 400, y: 0, width: 300, height: 600))
+  }
+
+  @Test func tilesDroppedFromAnotherMonitorBecomeAColumnBesideTheTarget() throws {
+    var state = CoreState.make(
+      config: scrollConfig, monitors: [mainMonitor, rightMonitor], windows: [1, 2])
+    try state.run("focus-monitor right")
+    state.send(.windowCreated(info(3)))
+    state.send(.focusObserved(pid, window(2), afterRevision: state.revision))
+    drag(
+      2, to: Rect(x: 1050, y: 0, width: 500, height: 600), droppingAt: Point(x: 1100, y: 300),
+      in: &state)
+    #expect(state.tree("1") == "s[1]")
+    #expect(state.tree("2") == "s[2 | 3]")
+    #expect(state.focusedWindow == window(2))
+    #expect(state.frame(of: 2) == Rect(x: 1000, y: 0, width: 400, height: 600))
+    #expect(state.frame(of: 3) == Rect(x: 1400, y: 0, width: 400, height: 600))
+  }
+
+  @Test func restartsRestoreColumnsWidthsAndTheView() throws {
+    var before = CoreState.make(config: scrollConfig, windows: [1, 2, 3, 4])
+    try before.run("consume-or-expel left")
+    try before.run("column-width 30%")
+    try before.run("focus left")
+    var after = CoreState.make(config: scrollConfig)
+    after.send(.layoutRestored(try #require(before.savedLayout)))
+    after.send(.appSnapshot(pid, [1, 2, 3, 4].map { info($0) }))
+    #expect(after.restoration == nil)
+    #expect(after.workspaces["1"]?.tiling == before.workspaces["1"]?.tiling)
+    #expect(after.frames(of: "1") == before.frames(of: "1"))
+  }
+}

@@ -17,17 +17,6 @@ private func config(_ layout: LayoutKind, _ change: (inout Config) -> Void = { _
   }
 }
 
-extension CoreState {
-  fileprivate mutating func result(of text: String) throws -> CommandResult? {
-    let id = RequestID(rawValue: 1)
-    let effects = send(.command(CommandRequest(id: id, commands: try Command.parse(text))))
-    for case .reply(id, let result) in effects {
-      return result
-    }
-    return nil
-  }
-}
-
 struct DwindleTests {
   @Test func eachWindowSplitsTheFocusedOneAlongItsLongerSide() {
     let state = CoreState.make(config: config(.dwindle), windows: [1, 2, 3, 4])

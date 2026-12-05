@@ -65,7 +65,7 @@ struct ConfigFileTests {
           .default,
           errors: [
             "/tmp/hitagi.toml:1:8: 'gaps' must be a number or a table of inner and outer",
-            "/tmp/hitagi.toml:3:11: 'layout.default' must be one of \"dwindle\", \"master\", \"tree\"",
+            "/tmp/hitagi.toml:3:11: 'layout.default' must be one of \"dwindle\", \"master\", \"tree\", \"scroll\"",
           ]))
   }
 

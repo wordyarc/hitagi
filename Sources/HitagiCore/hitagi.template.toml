@@ -18,8 +18,8 @@
 # preset = "aerospace"  # the tree layout, shaped with join-with, as in AeroSpace
 # preset = "i3"         # the tree layout with i3's keys, still without split
 #
-# The layout alone: "dwindle", "master" or "tree". It changes new workspaces
-# and keeps the bindings of the defaults or of your preset.
+# The layout alone: "dwindle", "master", "tree" or "scroll". It changes new
+# workspaces and keeps the bindings of the defaults or of your preset.
 #
 # [layout]
 # default = "master"

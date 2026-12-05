@@ -8,7 +8,7 @@ startup-commands = []  # for example ["exec open -a Terminal"]
 # The layout, master-size and master-count commands, and orientation in the
 # master layout, change one workspace until you edit the matching setting here.
 [layout]
-default = "dwindle"  # "dwindle", "master" or "tree"
+default = "dwindle"  # "dwindle", "master", "tree" or "scroll"
 
 [layout.dwindle]
 new-window = "after"  # after or before the focused window, along its longer side
@@ -21,6 +21,12 @@ new-window = "stack"  # "stack" or "master"
 
 [layout.tree]
 orientation = "auto"  # of a new workspace: "auto", "horizontal" or "vertical"
+
+# A strip of columns that scrolls sideways, as in niri. Widths are shares of the
+# monitor; column-width next and prev step through the presets.
+[layout.scroll]
+column-width = "50%"  # of a new column
+preset-column-widths = ["33.333%", "50%", "66.667%"]
 
 # Settings of one workspace. A monitor is "main", "secondary", a number from 1
 # or a part of its name. A persistent workspace exists even when it is empty.
@@ -131,6 +137,7 @@ escape = ["reload-config", "mode main"]
 d = ["layout dwindle", "mode main"]
 m = ["layout master", "mode main"]
 t = ["layout tree", "mode main"]
+s = ["layout scroll", "mode main"]
 f = ["fullscreen", "mode main"]
 b = ["balance-sizes", "mode main"]
 backspace = ["close", "mode main"]

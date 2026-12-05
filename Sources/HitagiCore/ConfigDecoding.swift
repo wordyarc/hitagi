@@ -269,6 +269,18 @@ private struct ConfigDecoder {
             default: throw ConfigError("Unknown key '\(path.dotted)'", at: field.position)
             }
           }
+        case "scroll":
+          try fields(of: entry.item, at: path) { (decoder, field, path) throws(ConfigError) in
+            switch field.key {
+            case "column-width":
+              decoder.config.layout.scroll.columnWidth = try field.item.share(
+                path.dotted, within: columnWidths)
+            case "preset-column-widths":
+              decoder.config.layout.scroll.presetColumnWidths = try field.item.shares(
+                path.dotted, within: columnWidths)
+            default: throw ConfigError("Unknown key '\(path.dotted)'", at: field.position)
+            }
+          }
         default:
           throw ConfigError("Unknown key '\(path.dotted)'", at: entry.position)
         }
@@ -492,6 +504,8 @@ extension [String] {
   fileprivate var dotted: String { joined(separator: ".") }
 }
 
+private let columnWidths = 5...100
+
 extension TOMLItem {
   fileprivate func length(_ name: String) throws(ConfigError) -> Double {
     let number: Double
@@ -504,14 +518,33 @@ extension TOMLItem {
     return number
   }
 
-  fileprivate func share(_ name: String) throws(ConfigError) -> Double {
+  fileprivate func share(_ name: String, within range: ClosedRange<Int> = 5...95)
+    throws(ConfigError) -> Double
+  {
     if case .string(let text) = value, text.hasSuffix("%"),
-      let percent = Double(text.dropLast()), (5...95).contains(percent)
+      let percent = Double(text.dropLast()),
+      (Double(range.lowerBound)...Double(range.upperBound)).contains(percent)
     {
       return percent / 100
     }
     throw ConfigError(
-      "'\(name)' must be a percentage from 5% to 95%, such as \"55%\"", at: position)
+      "'\(name)' must be a percentage from \(range.lowerBound)% to \(range.upperBound)%, such as \"55%\"",
+      at: position)
+  }
+
+  fileprivate func shares(_ name: String, within range: ClosedRange<Int>) throws(ConfigError)
+    -> [Double]
+  {
+    guard case .array(let items) = value, !items.isEmpty else {
+      throw ConfigError(
+        "'\(name)' must be a non-empty array of percentages, such as [\"50%\", \"100%\"]",
+        at: position)
+    }
+    var shares: [Double] = []
+    for item in items {
+      shares.append(try item.share(name, within: range))
+    }
+    return shares
   }
 
   fileprivate func count(_ name: String) throws(ConfigError) -> Int {

@@ -109,6 +109,23 @@ extension Command {
         throw .invalidArgument(command: name, argument: argument)
       }
       command = .masterCount(amount)
+    case "consume-or-expel":
+      let argument = try parser.positional()
+      guard let direction = Direction(argument), direction.orientation == .horizontal else {
+        throw .invalidArgument(command: name, argument: argument)
+      }
+      command = .consumeOrExpel(direction)
+    case "column-width":
+      let argument = try parser.positional()
+      if let order = Order(argument) {
+        command = .columnWidth(.preset(order))
+      } else if let amount = Adjustment<Double>(percentage: argument) {
+        command = .columnWidth(.share(amount))
+      } else {
+        throw .invalidArgument(command: name, argument: argument)
+      }
+    case "center-column":
+      command = .centerColumn
     case "balance-sizes":
       command = .balanceSizes
     case "flatten-workspace-tree":

@@ -147,19 +147,19 @@ extension TreeLayout {
       guard let window else { return .needsTiledWindow }
       turn(window, to: orientations, context: context)
     case .joinWith(let direction):
-      guard style == .tree else { return .unsupported(needs: .tree) }
+      guard style == .tree else { return .needsLayout(.tree) }
       guard let window else { return .needsTiledWindow }
       return join(window, direction, context: context)
     case .flatten:
-      guard style == .tree else { return .unsupported(needs: .tree) }
+      guard style == .tree else { return .needsLayout(.tree) }
       root.children = root.windows.map { Child(.window($0)) }
       normalize(context)
     case .masterSize(let amount):
-      guard style == .master else { return .unsupported(needs: .master) }
+      guard style == .master else { return .needsLayout(.master) }
       let share = masterOrder().share ?? context.settings.master.size
       arrangeMaster(share: amount.applied(to: share), context: context)
     case .masterCount(let amount):
-      guard style == .master else { return .unsupported(needs: .master) }
+      guard style == .master else { return .needsLayout(.master) }
       let laidOut = max(root.windows.filter(context.tiled.contains).count, 1)
       let current = min(master.count ?? context.settings.master.count, laidOut)
       master.count =
@@ -168,6 +168,8 @@ extension TreeLayout {
         case .to(let count): max(count, 1)
         }
       arrangeMaster(context: context)
+    case .consumeOrExpel, .columnWidth, .centerColumn:
+      return .needsLayout(.scroll)
     }
     return .done
   }

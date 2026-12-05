@@ -111,6 +111,12 @@ extension CoreState {
       return edit(.balanceSizes, in: current.workspace, window: tiled)
     case .flattenWorkspaceTree:
       return edit(.flatten, in: current.workspace, window: tiled)
+    case .consumeOrExpel(let direction):
+      return edit(.consumeOrExpel(direction), in: current.workspace, window: tiled)
+    case .columnWidth(let width):
+      return edit(.columnWidth(width), in: current.workspace, window: tiled)
+    case .centerColumn:
+      return edit(.centerColumn, in: current.workspace, window: tiled)
     case .fullscreen(let toggle, let keepsOuterGaps):
       let isOn = workspaces[current.workspace]?.fullscreenWindow == id
       if toggle.resolve(isOn) {
@@ -153,10 +159,12 @@ extension CoreState {
       if let window, let target = adjacentWorkspace(of: name, direction) {
         transfer(window, to: target, follows: true)
       }
-    case .unsupported(let kind):
+    case .needsLayout(let kind):
       return .failure(
         "'\(edit.name)' needs the \(kind.rawValue) layout; this workspace uses \(tiling.kind.rawValue)"
       )
+    case .unsupported:
+      return .failure("The \(tiling.kind.rawValue) layout has no '\(edit.name)'")
     case .needsTiledWindow:
       return .failure(edit.floatingFailure)
     }
@@ -388,13 +396,19 @@ extension LayoutEdit {
   fileprivate var name: String {
     switch self {
     case .move: "move"
-    case .resize: "resize"
+    case .resize(.width, _): "resize width"
+    case .resize(.height, _): "resize height"
+    case .resize(.smart, _): "resize smart"
+    case .resize(.smartOpposite, _): "resize smart-opposite"
     case .balanceSizes: "balance-sizes"
     case .orientation: "orientation"
     case .joinWith: "join-with"
     case .flatten: "flatten-workspace-tree"
     case .masterSize: "master-size"
     case .masterCount: "master-count"
+    case .consumeOrExpel: "consume-or-expel"
+    case .columnWidth: "column-width"
+    case .centerColumn: "center-column"
     }
   }
 
@@ -404,6 +418,7 @@ extension LayoutEdit {
     case .resize: "Floating windows can't be resized by weight"
     case .orientation: "Floating windows have no split"
     case .joinWith: "Floating windows can't be joined"
+    case .consumeOrExpel, .columnWidth, .centerColumn: "Floating windows aren't in a column"
     case .balanceSizes, .flatten, .masterSize, .masterCount: "Floating windows aren't tiled"
     }
   }

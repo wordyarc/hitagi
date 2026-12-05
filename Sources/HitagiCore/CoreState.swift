@@ -100,10 +100,22 @@ public struct CoreState: Equatable, Sendable {
   }
 
   public func frames(of workspace: String) -> [WindowID: Rect] {
+    frames(of: workspace, revealing: false)
+  }
+
+  func frames(of workspace: String, revealing: Bool) -> [WindowID: Rect] {
     guard let space = workspaces[workspace], let monitor = monitor(of: workspace) else {
       return [:]
     }
-    var frames = tileFrames(of: workspace)
+    let area = tilingArea(of: monitor)
+    var frames: [WindowID: Rect] = [:]
+    for (id, frame) in tileFrames(of: workspace) {
+      if revealing {
+        frames[id] = frame.centered(on: frame.center, within: area)
+      } else if isShown(frame, in: area, on: monitor) {
+        frames[id] = frame
+      }
+    }
     for id in space.floating where isLaidOut(id) {
       frames[id] = windows[id]?.floatingFrame
     }
@@ -112,6 +124,12 @@ public struct CoreState: Equatable, Sendable {
         space.fullscreenKeepsOuterGaps ? tilingArea(of: monitor) : monitor.visibleFrame.rounded()
     }
     return frames
+  }
+
+  private func isShown(_ frame: Rect, in area: Rect, on monitor: Monitor) -> Bool {
+    if frame.minX >= area.minX, frame.maxX <= area.maxX { return true }
+    return frame.maxX > area.minX && frame.minX < area.maxX
+      && !monitors.contains { $0.id != monitor.id && $0.frame.intersects(frame) }
   }
 
   func monitor(withID id: MonitorID) -> Monitor? {

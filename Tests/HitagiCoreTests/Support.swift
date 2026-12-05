@@ -71,6 +71,15 @@ extension CoreState {
     send(.command(CommandRequest(commands: try Command.parse(text))))
   }
 
+  mutating func result(of text: String) throws -> CommandResult? {
+    let id = RequestID(rawValue: 1)
+    let effects = send(.command(CommandRequest(id: id, commands: try Command.parse(text))))
+    for case .reply(id, let result) in effects {
+      return result
+    }
+    return nil
+  }
+
   func frame(of raw: UInt32) -> Rect? {
     guard let window = windows[window(raw)] else { return nil }
     return frames(of: window.workspace)[window.id]
@@ -89,6 +98,10 @@ extension CoreState {
 func describe(_ tiling: Tiling) -> String {
   switch tiling {
   case .tree(let tree): describe(.container(tree.root))
+  case .strip(let strip):
+    "s["
+      + strip.columns.map { $0.windows.map { String($0.rawValue) }.joined(separator: " ") }
+      .joined(separator: " | ") + "]"
   }
 }
 

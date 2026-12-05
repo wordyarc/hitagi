@@ -16,7 +16,8 @@ struct ConfigFileFormatTests {
         dwindle: LayoutSettings.Dwindle(placesNewWindowFirst: true),
         master: LayoutSettings.Master(
           position: .bottom, size: 0.3, count: 3, placesNewWindowInMaster: true),
-        tree: LayoutSettings.Tree(orientation: .vertical)
+        tree: LayoutSettings.Tree(orientation: .vertical),
+        scroll: LayoutSettings.Scroll(columnWidth: 0.9, presetColumnWidths: [0.2])
       )
       $0.modes = [BindingMode(name: Config.mainMode, bindings: [])]
       $0.startupCommands = [.close]
@@ -121,6 +122,10 @@ struct ConfigFileFormatTests {
         [layout.tree]
         orientation = "vertical"
 
+        [layout.scroll]
+        column-width = "100%"
+        preset-column-widths = ["25%", "100%", "62.5%"]
+
         [workspace.web]
         monitor = "secondary"
         persistent = true
@@ -141,7 +146,8 @@ struct ConfigFileFormatTests {
       dwindle: LayoutSettings.Dwindle(placesNewWindowFirst: true),
       master: LayoutSettings.Master(
         position: .right, size: 0.6, count: 2, placesNewWindowInMaster: true),
-      tree: LayoutSettings.Tree(orientation: .vertical)
+      tree: LayoutSettings.Tree(orientation: .vertical),
+      scroll: LayoutSettings.Scroll(columnWidth: 1, presetColumnWidths: [0.25, 1, 0.625])
     )
     expected.startupCommands = [
       .exec("open -a Terminal"),
@@ -303,7 +309,7 @@ struct ConfigFileFormatTests {
     #expect(
       decoded.errors.map(\.description) == [
         "1:29: 'gaps.outer' must not be negative",
-        "3:11: 'layout.default' must be one of \"dwindle\", \"master\", \"tree\"",
+        "3:11: 'layout.default' must be one of \"dwindle\", \"master\", \"tree\", \"scroll\"",
         "6:16: 'layout.master.master-count' must be a whole number from 1",
         "9:9: Unknown command 'focuss' in 'mode.main.binding.alt-h'",
         "10:9: Unknown mode 'nowhere' in 'mode.main.binding.alt-x'",
@@ -444,7 +450,7 @@ struct ConfigFileFormatTests {
     ("min-tile-width = 400", 1, 1, "Unknown key 'min-tile-width'"),
     (
       "[layout]\ndefault = \"spiral\"", 2, 11,
-      "'layout.default' must be one of \"dwindle\", \"master\", \"tree\""
+      "'layout.default' must be one of \"dwindle\", \"master\", \"tree\", \"scroll\""
     ),
     (
       "[layout.tree]\norientation = \"diagonal\"", 2, 15,
@@ -458,7 +464,19 @@ struct ConfigFileFormatTests {
       "[layout.master]\nmaster-count = 0", 2, 16,
       "'layout.master.master-count' must be a whole number from 1"
     ),
-    ("[layout.scroll]", 1, 9, "Unknown key 'layout.scroll'"),
+    ("[layout.spiral]", 1, 9, "Unknown key 'layout.spiral'"),
+    (
+      "[layout.scroll]\ncolumn-width = \"120%\"", 2, 16,
+      "'layout.scroll.column-width' must be a percentage from 5% to 100%, such as \"55%\""
+    ),
+    (
+      "[layout.scroll]\npreset-column-widths = []", 2, 24,
+      "'layout.scroll.preset-column-widths' must be a non-empty array of percentages, such as [\"50%\", \"100%\"]"
+    ),
+    (
+      "[layout.scroll]\npreset-column-widths = [\"50%\", \"4%\"]", 2, 32,
+      "'layout.scroll.preset-column-widths' must be a percentage from 5% to 100%, such as \"55%\""
+    ),
     (
       "[workspace.1]\nmonitor = 0", 2, 11,
       "'workspace.1.monitor' must be \"main\", \"secondary\", a monitor name or a number from 1"

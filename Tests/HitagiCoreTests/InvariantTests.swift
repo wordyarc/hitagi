@@ -15,7 +15,8 @@ struct InvariantTests {
     "workspace-back-and-forth",
     "move-to-workspace 2", "move-to-workspace 3 --focus-follows-window",
     "focus-monitor next --wrap-around", "move-workspace-to-monitor next --wrap-around",
-    "move-to-monitor next", "enable toggle",
+    "move-to-monitor next", "enable toggle", "layout scroll tree", "consume-or-expel left",
+    "consume-or-expel right", "column-width next", "column-width -20%", "center-column",
   ]
 
   @Test(arguments: LayoutKind.allCases, 1...12)
@@ -93,7 +94,14 @@ struct InvariantTests {
           $0.key < $1.key
         }
         for (offset, entry) in frames.enumerated() {
-          #expect(entry.value.minX >= area.minX && entry.value.maxX <= area.maxX, comment)
+          if space.layout == .scroll {
+            #expect(entry.value.maxX > area.minX && entry.value.minX < area.maxX, comment)
+            #expect(
+              !state.monitors.contains { $0.id != monitor.id && $0.frame.intersects(entry.value) },
+              comment)
+          } else {
+            #expect(entry.value.minX >= area.minX && entry.value.maxX <= area.maxX, comment)
+          }
           #expect(entry.value.minY >= area.minY && entry.value.maxY <= area.maxY, comment)
           for other in frames[(offset + 1)...] {
             #expect(!entry.value.intersects(other.value), comment)
@@ -104,6 +112,11 @@ struct InvariantTests {
     #expect(Set(seen.keys) == Set(state.windows.keys), comment)
     if let focused = state.focusedWindow {
       #expect(state.windows[focused]?.workspace == state.focusedWorkspace, comment)
+      if state.windows[focused]?.kind == .tiling, state.isLaidOut(focused),
+        state.workspaces[state.focusedWorkspace]?.fullscreenWindow == nil
+      {
+        #expect(state.frames(of: state.focusedWorkspace)[focused] != nil, comment)
+      }
     }
     for monitor in state.monitors {
       let name = state.visibleWorkspaces[monitor.id]
@@ -119,6 +132,10 @@ struct InvariantTests {
     switch space.tiling {
     case .tree(let tree):
       checkStructure(of: tree, comment: comment)
+    case .strip(let strip):
+      #expect(strip.columns.allSatisfy { !$0.windows.isEmpty }, comment)
+      #expect(strip.columns.allSatisfy { (0.05...1).contains($0.width) }, comment)
+      #expect(strip.anchor.map { strip.column(of: $0) != nil } ?? true, comment)
     }
   }
 
