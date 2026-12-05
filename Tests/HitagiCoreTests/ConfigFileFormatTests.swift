@@ -41,7 +41,9 @@ struct ConfigFileFormatTests {
     #expect(try Config(toml: Config.templateTOML) == .default)
   }
 
-  @Test(arguments: [("aerospace", LayoutKind.tree), ("dwm", .master), ("i3", .tree)])
+  @Test(arguments: [
+    ("aerospace", LayoutKind.tree), ("dwm", .master), ("i3", .tree), ("niri", .scroll),
+  ])
   func builtInPresetsChooseTheirLayout(_ name: String, _ layout: LayoutKind) throws {
     let config = try Config(toml: "preset = \"\(name)\"")
     #expect(config.layout.defaultKind == layout)
@@ -60,6 +62,19 @@ struct ConfigFileFormatTests {
     #expect(commands(.period) == [.focusMonitor(.next, wrapsAround: true)])
     let send = main.first { $0.hotkey == Hotkey([.option, .shift], .period) }?.commands
     #expect(send == [.moveToMonitor(.next, wrapsAround: true, focusFollowsWindow: false)])
+  }
+
+  @Test func theNiriPresetBindsColumnKeysAndKeepsSharedOnes() throws {
+    let main = try Config(toml: "preset = \"niri\"").bindings(in: Config.mainMode)
+    let commands = { (key: Key) in main.first { $0.hotkey == Hotkey(.option, key) }?.commands }
+    #expect(commands(.leftSquareBracket) == [.consumeOrExpel(.left)])
+    #expect(commands(.rightSquareBracket) == [.consumeOrExpel(.right)])
+    #expect(commands(.r) == [.columnWidth(.preset(.next))])
+    #expect(commands(.c) == [.centerColumn])
+    let defaults = Config.default.bindings(in: Config.mainMode)
+    for key in [Key.h, .j, .k, .l, .minus, .equal, .slash] {
+      #expect(commands(key) == defaults.first { $0.hotkey == Hotkey(.option, key) }?.commands)
+    }
   }
 
   @Test func theI3PresetBindsI3Keys() throws {
@@ -322,7 +337,7 @@ struct ConfigFileFormatTests {
     #expect(decoded.config.innerGap == 3)
     #expect(
       decoded.errors.map(\.description) == [
-        "1:10: Unknown preset 'nope'; the presets are aerospace, dwm, i3"
+        "1:10: Unknown preset 'nope'; the presets are aerospace, dwm, i3, niri"
       ])
   }
 
@@ -482,7 +497,7 @@ struct ConfigFileFormatTests {
       "'workspace.1.monitor' must be \"main\", \"secondary\", a monitor name or a number from 1"
     ),
     ("[workspace.web]\npersistent = 1", 2, 14, "'workspace.web.persistent' must be true or false"),
-    ("preset = \"nope\"", 1, 10, "Unknown preset 'nope'; the presets are aerospace, dwm, i3"),
+    ("preset = \"nope\"", 1, 10, "Unknown preset 'nope'; the presets are aerospace, dwm, i3, niri"),
     (
       "[mode.main]\nclear-bindings = \"yes\"", 2, 18,
       "'mode.main.clear-bindings' must be true or false"

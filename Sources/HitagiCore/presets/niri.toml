@@ -1,0 +1,15 @@
+# niri: the scroll layout, a strip of columns that scrolls sideways. hjkl focus
+# and move columns and the windows of a column, as in niri. alt-[ and alt-] take
+# a window into the column beside it or give it a column of its own, alt-r steps
+# through the preset column widths and alt-c centers the column. alt-minus and
+# alt-equal keep resizing, which here changes the width of the column. alt-r and
+# alt-c replace the keys of workspaces R and C.
+
+[layout]
+default = "scroll"
+
+[mode.main.binding]
+alt-leftSquareBracket = "consume-or-expel left"
+alt-rightSquareBracket = "consume-or-expel right"
+alt-r = "column-width next"
+alt-c = "center-column"
