@@ -77,4 +77,9 @@ enum Displays {
     else { return nil }
     return display
   }
+
+  static func isOffscreen(_ rect: Rect) -> Bool {
+    var count: UInt32 = 0
+    return CGGetDisplaysWithRect(CGRect(rect), 0, nil, &count) == .success && count == 0
+  }
 }

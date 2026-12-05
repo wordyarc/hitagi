@@ -103,9 +103,20 @@ struct InvariantTests {
             #expect(entry.value.minX >= area.minX && entry.value.maxX <= area.maxX, comment)
           }
           #expect(entry.value.minY >= area.minY && entry.value.maxY <= area.maxY, comment)
-          for other in frames[(offset + 1)...] {
-            #expect(!entry.value.intersects(other.value), comment)
+          if space.layout != .scroll || state.monitors.count == 1 {
+            for other in frames[(offset + 1)...] {
+              #expect(!entry.value.intersects(other.value), comment)
+            }
           }
+        }
+      }
+      if state.canManageWindows, state.isVisible(name), let monitor = state.monitor(of: name) {
+        for id in space.tiling.windows where state.isLaidOut(id) {
+          guard case .frame(let placed)? = state.windows[id]?.requested else { continue }
+          #expect(placed.intersects(monitor.frame), comment)
+          #expect(
+            !state.monitors.contains { $0.id != monitor.id && $0.frame.intersects(placed) },
+            comment)
         }
       }
     }

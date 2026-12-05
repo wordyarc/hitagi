@@ -642,7 +642,9 @@ actor AppWorker {
     case (false, true):
       try window.set(kAXSizeAttribute, to: size)
     case (true, true):
-      if Displays.display(containing: known.center) != Displays.display(containing: target.center) {
+      if Displays.display(containing: known.center) != Displays.display(containing: target.center)
+        || Displays.isOffscreen(Rect(origin: target.origin, size: known.size))
+      {
         try window.set(kAXSizeAttribute, to: size)
         try window.set(kAXPositionAttribute, to: position)
         try window.set(kAXSizeAttribute, to: size)

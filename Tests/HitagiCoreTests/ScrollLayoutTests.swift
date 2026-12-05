@@ -17,7 +17,8 @@ struct ScrollLayoutTests {
     let state = CoreState.make(config: scrollConfig, windows: [1, 2, 3])
     #expect(state.tree() == "s[1 | 2 | 3]")
     #expect(state.frame(of: 1) == nil)
-    #expect(state.windows[window(1)]?.requested == .hidden(Point(x: 999, y: 599)))
+    #expect(
+      state.windows[window(1)]?.requested == .frame(Rect(x: -499, y: 0, width: 500, height: 600)))
     #expect(state.frame(of: 2) == Rect(x: 0, y: 0, width: 500, height: 600))
     #expect(state.frame(of: 3) == Rect(x: 500, y: 0, width: 500, height: 600))
   }
@@ -31,26 +32,38 @@ struct ScrollLayoutTests {
       placements(in: effects) == [
         window(1): .frame(Rect(x: 0, y: 0, width: 500, height: 600)),
         window(2): .frame(Rect(x: 500, y: 0, width: 500, height: 600)),
-        window(3): .hidden(Point(x: 999, y: 599)),
+        window(3): .frame(Rect(x: 999, y: 0, width: 500, height: 600)),
       ])
     state.send(.focusObserved(pid, window(3), afterRevision: state.revision))
     #expect(state.frame(of: 3) == Rect(x: 500, y: 0, width: 500, height: 600))
     #expect(state.frame(of: 1) == nil)
   }
 
-  @Test func partlyVisibleColumnsStayUnlessTheyWouldReachAnotherMonitor() throws {
-    let wide = scrollConfig.with { $0.layout.scroll.columnWidth = 0.6 }
-    var alone = CoreState.make(config: wide, windows: [1, 2])
-    #expect(alone.frame(of: 1) == Rect(x: -200, y: 0, width: 600, height: 600))
-    try alone.run("focus left")
-    #expect(alone.frame(of: 2) == Rect(x: 600, y: 0, width: 600, height: 600))
+  @Test func partlyVisibleColumnsStayWhereTheStripPutsThem() throws {
+    var state = CoreState.make(
+      config: scrollConfig.with { $0.layout.scroll.columnWidth = 0.6 }, windows: [1, 2])
+    #expect(state.frame(of: 1) == Rect(x: -200, y: 0, width: 600, height: 600))
+    try state.run("focus left")
+    #expect(state.frame(of: 2) == Rect(x: 600, y: 0, width: 600, height: 600))
+  }
 
-    var beside = CoreState.make(
-      config: wide, monitors: [mainMonitor, rightMonitor], windows: [1, 2])
-    try beside.run("focus left")
-    #expect(beside.frame(of: 1) == Rect(x: 0, y: 0, width: 600, height: 600))
-    #expect(beside.frame(of: 2) == nil)
-    #expect(beside.windows[window(2)]?.requested == .hidden(Point(x: -599, y: 599)))
+  @Test func columnsFacingAnotherMonitorStayInsideTheirOwn() throws {
+    var partly = CoreState.make(
+      config: scrollConfig.with { $0.layout.scroll.columnWidth = 0.6 },
+      monitors: [mainMonitor, rightMonitor], windows: [1, 2])
+    try partly.run("focus left")
+    #expect(partly.frame(of: 1) == Rect(x: 0, y: 0, width: 600, height: 600))
+    #expect(partly.frame(of: 2) == Rect(x: 400, y: 0, width: 600, height: 600))
+
+    var parked = CoreState.make(
+      config: scrollConfig, monitors: [mainMonitor, rightMonitor], windows: [1, 2, 3])
+    #expect(
+      parked.windows[window(1)]?.requested == .frame(Rect(x: -499, y: 0, width: 500, height: 600)))
+    try parked.run("focus left")
+    try parked.run("focus left")
+    #expect(parked.frame(of: 3) == nil)
+    #expect(
+      parked.windows[window(3)]?.requested == .frame(Rect(x: 500, y: 0, width: 500, height: 600)))
   }
 
   @Test func pausingBringsEveryColumnInsideItsMonitor() throws {

@@ -112,8 +112,8 @@ public struct CoreState: Equatable, Sendable {
     for (id, frame) in tileFrames(of: workspace) {
       if revealing {
         frames[id] = frame.centered(on: frame.center, within: area)
-      } else if isShown(frame, in: area, on: monitor) {
-        frames[id] = frame
+      } else if !frame.isBeside(area) {
+        frames[id] = frame.placed(in: area, on: monitor, among: monitors)
       }
     }
     for id in space.floating where isLaidOut(id) {
@@ -126,10 +126,12 @@ public struct CoreState: Equatable, Sendable {
     return frames
   }
 
-  private func isShown(_ frame: Rect, in area: Rect, on monitor: Monitor) -> Bool {
-    if frame.minX >= area.minX, frame.maxX <= area.maxX { return true }
-    return frame.maxX > area.minX && frame.minX < area.maxX
-      && !monitors.contains { $0.id != monitor.id && $0.frame.intersects(frame) }
+  func parkedFrames(of workspace: String) -> [WindowID: Rect] {
+    guard let monitor = monitor(of: workspace) else { return [:] }
+    let area = tilingArea(of: monitor)
+    return tileFrames(of: workspace).filter { $0.value.isBeside(area) }.mapValues {
+      $0.placed(in: area, on: monitor, among: monitors)
+    }
   }
 
   func monitor(withID id: MonitorID) -> Monitor? {

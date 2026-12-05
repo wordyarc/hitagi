@@ -183,4 +183,19 @@ extension Rect {
       !others.contains { Rect(origin: origin, size: size).intersects($0.frame) }
     } ?? candidates[0]
   }
+
+  func isBeside(_ area: Rect) -> Bool {
+    (minX < area.minX && maxX <= area.minX) || (maxX > area.maxX && minX >= area.maxX)
+  }
+
+  func placed(in area: Rect, on monitor: Monitor, among monitors: [Monitor]) -> Rect {
+    var placed = self
+    if isBeside(area) {
+      placed.x = maxX <= area.minX ? monitor.frame.minX - width + 1 : monitor.frame.maxX - 1
+    }
+    if monitors.contains(where: { $0.id != monitor.id && $0.frame.intersects(placed) }) {
+      placed.x = min(max(placed.x, area.minX), area.maxX - width)
+    }
+    return placed
+  }
 }

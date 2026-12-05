@@ -106,11 +106,16 @@ extension CoreState {
     var placements: [WindowID: Placement] = [:]
     for name in sortedWorkspaceNames() {
       guard let space = workspaces[name], let monitor = monitor(of: name) else { continue }
-      let shown = revealingAll || isVisible(name) ? frames(of: name, revealing: revealingAll) : [:]
-      for (id, frame) in shown {
+      var placed: [WindowID: Rect] = [:]
+      if revealingAll {
+        placed = frames(of: name, revealing: true)
+      } else if isVisible(name) {
+        placed = parkedFrames(of: name).merging(frames(of: name)) { _, shown in shown }
+      }
+      for (id, frame) in placed {
         placements[id] = .frame(frame)
       }
-      for id in space.windows where shown[id] == nil && isLaidOut(id) {
+      for id in space.windows where placed[id] == nil && isLaidOut(id) {
         guard let window = windows[id] else { continue }
         placements[id] = .hidden(window.frame.hiddenOrigin(on: monitor, among: monitors))
       }
