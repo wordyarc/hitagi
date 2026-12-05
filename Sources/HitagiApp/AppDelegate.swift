@@ -1,6 +1,7 @@
 import AppKit
 import HitagiCore
 import HitagiPlatform
+import ServiceManagement
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -9,6 +10,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private var statusItem: NSStatusItem?
   private let configErrorItem = NSMenuItem()
   private let openConfigItem = NSMenuItem()
+  private let launchAtLoginItem = NSMenuItem(
+    title: "Launch at Login", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
   private var signalSources: [any DispatchSourceSignal] = []
   private var workspace = ""
   private var mode = Config.mainMode
@@ -40,6 +43,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let reload = menu.addItem(
       withTitle: "Reload Config", action: #selector(reloadConfig), keyEquivalent: "r")
     reload.target = self
+    if Bundle.main.bundleIdentifier != nil {
+      menu.addItem(.separator())
+      launchAtLoginItem.target = self
+      menu.addItem(launchAtLoginItem)
+    }
     menu.addItem(.separator())
     let quit = menu.addItem(
       withTitle: "Quit hitagi",
@@ -79,6 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let editor = FileManager.default.displayName(
       atPath: driver.configEditor.path(percentEncoded: false))
     openConfigItem.title = "Open Config in \(editor)"
+    launchAtLoginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
   }
 
   @objc private func openConfig() {
@@ -89,6 +98,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.activate()
         NSAlert(error: error).runModal()
       }
+    }
+  }
+
+  @objc private func toggleLaunchAtLogin() {
+    let service = SMAppService.mainApp
+    do {
+      if service.status == .enabled {
+        try service.unregister()
+      } else {
+        try service.register()
+      }
+    } catch {
+      NSApp.activate()
+      NSAlert(error: error).runModal()
+    }
+    if service.status == .requiresApproval {
+      SMAppService.openSystemSettingsLoginItems()
     }
   }
 
