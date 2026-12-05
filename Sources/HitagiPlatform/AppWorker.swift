@@ -613,8 +613,7 @@ actor AppWorker {
     do {
       switch pending.placement {
       case .frame(let target):
-        try write(target, to: window.element, from: window.frame)
-        windows[pending.window]?.frame = target
+        windows[pending.window]?.frame = try write(target, to: window.element, from: window.frame)
       case .hidden(let origin):
         if !window.frame.origin.isClose(to: origin) {
           try window.element.set(kAXPositionAttribute, to: AX.value(origin))
@@ -629,22 +628,25 @@ actor AppWorker {
     }
   }
 
-  private func write(_ target: Rect, to window: AXUIElement, from known: Rect) throws(AXFailure) {
+  private func write(_ target: Rect, to window: AXUIElement, from known: Rect) throws(AXFailure)
+    -> Rect
+  {
+    if Displays.display(containing: Point(x: target.minX, y: target.center.y)) == nil {
+      return try writeKeepingRightEdge(target, to: window, from: known)
+    }
     let moves = !known.origin.isClose(to: target.origin)
     let resizes = !known.size.isClose(to: target.size)
     let position = AX.value(target.origin)
     let size = AX.value(target.size)
     switch (moves, resizes) {
     case (false, false):
-      return
+      break
     case (true, false):
       try window.set(kAXPositionAttribute, to: position)
     case (false, true):
       try window.set(kAXSizeAttribute, to: size)
     case (true, true):
-      if Displays.display(containing: known.center) != Displays.display(containing: target.center)
-        || Displays.isOffscreen(Rect(origin: target.origin, size: known.size))
-      {
+      if Displays.display(containing: known.center) != Displays.display(containing: target.center) {
         try window.set(kAXSizeAttribute, to: size)
         try window.set(kAXPositionAttribute, to: position)
         try window.set(kAXSizeAttribute, to: size)
@@ -653,6 +655,23 @@ actor AppWorker {
         try window.set(kAXSizeAttribute, to: size)
       }
     }
+    return target
+  }
+
+  private func writeKeepingRightEdge(_ target: Rect, to window: AXUIElement, from known: Rect)
+    throws(AXFailure) -> Rect
+  {
+    let resizes = !known.size.isClose(to: target.size)
+    var size = known.size
+    if resizes {
+      try window.set(kAXSizeAttribute, to: AX.value(target.size))
+      size = AX.size(try window.value(of: kAXSizeAttribute)).map(Size.init) ?? target.size
+    }
+    let frame = Rect(origin: Point(x: target.maxX - size.width, y: target.minY), size: size)
+    if resizes || !known.origin.isClose(to: frame.origin) {
+      try window.set(kAXPositionAttribute, to: AX.value(frame.origin))
+    }
+    return frame
   }
 
   private func focusWindow(_ focus: PendingFocus) {
