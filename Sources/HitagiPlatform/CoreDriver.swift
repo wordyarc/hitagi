@@ -7,10 +7,12 @@ public final class CoreDriver {
   public struct Options: Sendable {
     public var observesOnly: Bool
     public var recordingURL: URL?
+    public var configURL: URL?
 
-    public init(observesOnly: Bool = false, recordingURL: URL? = nil) {
+    public init(observesOnly: Bool = false, recordingURL: URL? = nil, configURL: URL? = nil) {
       self.observesOnly = observesOnly
       self.recordingURL = recordingURL
+      self.configURL = configURL
     }
   }
 
@@ -23,6 +25,7 @@ public final class CoreDriver {
   public var onStateChange: ((StateChange) -> Void)?
 
   private let options: Options
+  private let configFile: ConfigFile
   private let mailbox = MainMailbox()
   private let focusRevisions = FocusRevisions()
   private let utility = DispatchQueue(label: "hitagi.utility", qos: .utility)
@@ -46,6 +49,9 @@ public final class CoreDriver {
 
   public init(options: Options = Options()) {
     self.options = options
+    configFile = ConfigFile(
+      url: options.configURL
+        ?? ConfigFile.defaultURL(environment: ProcessInfo.processInfo.environment))
     snapshot = StateSnapshot(state)
     accessibility = AccessibilityWatcher(mailbox: mailbox)
   }
@@ -67,7 +73,7 @@ public final class CoreDriver {
     self.system = system
 
     mailbox.post(.monitorsChanged(Screens.monitors()))
-    mailbox.post(.configLoaded(.default))
+    loadConfig()
     for app in NSWorkspace.shared.runningApplications where isEligible(app, eagerly: true) {
       mailbox.post(.appLaunched(App(app)))
     }
@@ -120,6 +126,16 @@ public final class CoreDriver {
     DispatchQueue.main.asyncAfter(deadline: .now() + Self.terminationTimeout) { [weak self] in
       MainActor.assumeIsolated { self?.finishTermination() }
     }
+  }
+
+  public func reloadConfig() {
+    mailbox.post(.command(CommandRequest(commands: [.reloadConfig])))
+  }
+
+  private func loadConfig() {
+    let configFile = configFile
+    let mailbox = mailbox
+    utility.async { mailbox.post(configFile.load()) }
   }
 
   private func finishTermination() {
@@ -254,7 +270,7 @@ public final class CoreDriver {
       case .spawn(let script):
         utility.async { Shell.spawn(script) }
       case .reloadConfig:
-        mailbox.post(.configLoaded(.default))
+        loadConfig()
       case .reply(let id, let result):
         server?.reply(id, result)
       case .broadcast(let change):

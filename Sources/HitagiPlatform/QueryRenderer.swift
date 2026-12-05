@@ -123,6 +123,7 @@ enum QueryRenderer {
       case .workspaceFocused(let name): ("workspace", name)
       case .windowFocused(let window): ("window", window.map { String($0.rawValue) } ?? "")
       case .modeChanged(let mode): ("mode", mode)
+      case .configReloaded(let error): error.map { ("config-error", $0) } ?? ("config", "loaded")
       }
     return json
       ? encode(EventView(event: event, value: value), pretty: false) : "\(event)>>\(value)\n"

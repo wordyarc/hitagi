@@ -18,6 +18,7 @@ public enum Event: Hashable, Sendable, Codable {
   case hotkeyPressed(Hotkey)
   case command(CommandRequest)
   case configLoaded(Config)
+  case configFailed(String)
   case terminationRequested
 }
 
@@ -37,6 +38,7 @@ public enum StateChange: Hashable, Sendable, Codable {
   case workspaceFocused(String)
   case windowFocused(WindowID?)
   case modeChanged(String)
+  case configReloaded(error: String?)
 }
 
 public func reduce(_ state: inout CoreState, _ event: Event) -> [Effect] {

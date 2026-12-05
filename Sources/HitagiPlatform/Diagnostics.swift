@@ -7,6 +7,7 @@ enum Diagnostics {
   static let worker = Logger(subsystem: subsystem, category: "worker")
   static let ipc = Logger(subsystem: subsystem, category: "ipc")
   static let hotkeys = Logger(subsystem: subsystem, category: "hotkeys")
+  static let config = Logger(subsystem: subsystem, category: "config")
   static let signposts = OSSignposter(subsystem: subsystem, category: .pointsOfInterest)
   static let axSignposts = OSSignposter(subsystem: subsystem, category: "ax")
 }

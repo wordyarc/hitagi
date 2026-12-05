@@ -23,14 +23,10 @@ final class HotkeyCenter {
     guard !hotkeys.isEmpty, installHandler() else { return }
     var seen: Set<Hotkey> = []
     for hotkey in hotkeys where seen.insert(hotkey).inserted {
-      guard let code = KeyCodes.code(for: hotkey.key) else {
-        Diagnostics.hotkeys.error("Unknown key '\(hotkey.key, privacy: .public)'")
-        continue
-      }
       let id = UInt32(registrations.count + 1)
       var reference: EventHotKeyRef?
       let status = RegisterEventHotKey(
-        code,
+        KeyCodes.code(for: hotkey.key),
         KeyCodes.carbonModifiers(hotkey.modifiers),
         EventHotKeyID(signature: hotkeySignature, id: id),
         GetEventDispatcherTarget(),
@@ -39,7 +35,7 @@ final class HotkeyCenter {
       )
       guard status == noErr, let reference else {
         Diagnostics.hotkeys.error(
-          "Cannot register '\(String(describing: hotkey), privacy: .public)': OSStatus \(status)")
+          "Cannot register '\(hotkey.description, privacy: .public)': OSStatus \(status)")
         continue
       }
       registrations[id] = Registration(reference: reference, hotkey: hotkey)

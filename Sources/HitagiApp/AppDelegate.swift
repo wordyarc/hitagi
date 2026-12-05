@@ -7,9 +7,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private let driver: CoreDriver
   private let observesOnly: Bool
   private var statusItem: NSStatusItem?
+  private let configErrorItem = NSMenuItem()
   private var signalSources: [any DispatchSourceSignal] = []
   private var workspace = ""
   private var mode = Config.mainMode
+  private var configError: String?
 
   init(options: CoreDriver.Options) {
     driver = CoreDriver(options: options)
@@ -24,6 +26,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         withTitle: "Observing only: windows are not moved", action: nil, keyEquivalent: "")
       menu.addItem(.separator())
     }
+    configErrorItem.isEnabled = false
+    configErrorItem.isHidden = true
+    menu.addItem(configErrorItem)
+    let reload = menu.addItem(
+      withTitle: "Reload Config", action: #selector(reloadConfig), keyEquivalent: "r")
+    reload.target = self
+    menu.addItem(.separator())
     let quit = menu.addItem(
       withTitle: "Quit hitagi",
       action: #selector(NSApplication.terminate(_:)),
@@ -48,13 +57,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     switch change {
     case .workspaceFocused(let name): workspace = name
     case .modeChanged(let name): mode = name
+    case .configReloaded(let error):
+      configError = error
+      configErrorItem.title = error ?? ""
+      configErrorItem.isHidden = error == nil
     case .windowFocused: return
     }
     updateTitle()
   }
 
+  @objc private func reloadConfig() {
+    driver.reloadConfig()
+  }
+
   private func updateTitle() {
     var title = workspace.isEmpty ? "hitagi" : workspace
+    if configError != nil {
+      title = "⚠︎ " + title
+    }
     if mode != Config.mainMode {
       title += " · \(mode)"
     }

@@ -122,6 +122,10 @@ struct QueryRendererTests {
   @Test func eventLines() {
     #expect(QueryRenderer.line(for: .workspaceFocused("2"), json: false) == "workspace>>2\n")
     #expect(QueryRenderer.line(for: .windowFocused(nil), json: false) == "window>>\n")
+    #expect(QueryRenderer.line(for: .configReloaded(error: nil), json: false) == "config>>loaded\n")
+    #expect(
+      QueryRenderer.line(for: .configReloaded(error: "a.toml:1:1: Oops"), json: false)
+        == "config-error>>a.toml:1:1: Oops\n")
     #expect(
       QueryRenderer.line(for: .modeChanged("service"), json: true)
         == "{\"event\":\"mode\",\"value\":\"service\"}\n")

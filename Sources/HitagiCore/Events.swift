@@ -76,10 +76,20 @@ extension CoreState {
     case .command(let request):
       let result = run(request.commands, window: request.window, effects: &effects)
       if let id = request.id {
-        effects.append(.reply(id, result))
+        if result == .success, request.commands.contains(.reloadConfig) {
+          pendingConfigReplies.append(id)
+        } else {
+          effects.append(.reply(id, result))
+        }
       }
     case .configLoaded(let config):
       load(config, effects: &effects)
+      finishConfigReload(error: nil, effects: &effects)
+    case .configFailed(let message):
+      if !hasLoadedConfig {
+        load(config, effects: &effects)
+      }
+      finishConfigReload(error: message, effects: &effects)
     case .terminationRequested:
       isTerminating = true
     }
@@ -232,6 +242,15 @@ extension CoreState {
     for pid in apps.keys.sorted() {
       effects.append(.requestSnapshot(pid))
     }
+  }
+
+  mutating func finishConfigReload(error: String?, effects: inout [Effect]) {
+    configError = error
+    effects.append(.broadcast(.configReloaded(error: error)))
+    for id in pendingConfigReplies {
+      effects.append(.reply(id, error.map(CommandResult.failure) ?? .success))
+    }
+    pendingConfigReplies = []
   }
 
   mutating func load(_ newConfig: Config, effects: inout [Effect]) {

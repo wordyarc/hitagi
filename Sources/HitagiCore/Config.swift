@@ -13,9 +13,9 @@ public struct Modifiers: OptionSet, Hashable, Sendable, Codable {
 
 public struct Hotkey: Hashable, Sendable, Codable {
   public var modifiers: Modifiers
-  public var key: String
+  public var key: Key
 
-  public init(_ modifiers: Modifiers, _ key: String) {
+  public init(_ modifiers: Modifiers, _ key: Key) {
     self.modifiers = modifiers
     self.key = key
   }
@@ -141,45 +141,43 @@ public struct Config: Hashable, Sendable, Codable {
   }
 
   public static let defaultModes: [BindingMode] = {
-    let directions: [(String, Direction)] = [("h", .left), ("j", .down), ("k", .up), ("l", .right)]
+    let directions: [(Key, Direction)] = [(.h, .left), (.j, .down), (.k, .up), (.l, .right)]
+    let digits: [Key] = [
+      .digit1, .digit2, .digit3, .digit4, .digit5, .digit6, .digit7, .digit8, .digit9,
+    ]
     var main: [Keybinding] = []
-    for (key, direction) in directions {
-      main.append(Keybinding(Hotkey(.option, key), [.focus(direction)]))
-      main.append(Keybinding(Hotkey([.option, .shift], key), [.move(direction)]))
+    main += directions.map { Keybinding(Hotkey(.option, $0), [.focus($1)]) }
+    main += directions.map { Keybinding(Hotkey([.option, .shift], $0), [.move($1)]) }
+    main += digits.map {
+      Keybinding(
+        Hotkey(.option, $0),
+        [.workspace(.name($0.rawValue), wrapsAround: false, autoBackAndForth: false)])
     }
-    for number in 1...9 {
-      let name = String(number)
-      main.append(
-        Keybinding(
-          Hotkey(.option, name),
-          [.workspace(.name(name), wrapsAround: false, autoBackAndForth: false)])
-      )
-      main.append(
-        Keybinding(
-          Hotkey([.option, .shift], name),
-          [.moveNodeToWorkspace(.name(name), wrapsAround: false, focusFollowsWindow: false)]
-        )
+    main += digits.map {
+      Keybinding(
+        Hotkey([.option, .shift], $0),
+        [.moveNodeToWorkspace(.name($0.rawValue), wrapsAround: false, focusFollowsWindow: false)]
       )
     }
     main += [
-      Keybinding(Hotkey(.option, "slash"), [.layout([.tiles, .horizontal, .vertical])]),
-      Keybinding(Hotkey(.option, "comma"), [.layout([.accordion, .horizontal, .vertical])]),
-      Keybinding(Hotkey(.option, "minus"), [.resize(.smart, .by(-50))]),
-      Keybinding(Hotkey(.option, "equal"), [.resize(.smart, .by(50))]),
-      Keybinding(Hotkey(.option, "f"), [.fullscreen(.toggle, keepsOuterGaps: true)]),
+      Keybinding(Hotkey(.option, .slash), [.layout([.tiles, .horizontal, .vertical])]),
+      Keybinding(Hotkey(.option, .comma), [.layout([.accordion, .horizontal, .vertical])]),
+      Keybinding(Hotkey(.option, .minus), [.resize(.smart, .by(-50))]),
+      Keybinding(Hotkey(.option, .equal), [.resize(.smart, .by(50))]),
+      Keybinding(Hotkey(.option, .f), [.fullscreen(.toggle, keepsOuterGaps: true)]),
       Keybinding(
-        Hotkey(.option, "tab"),
+        Hotkey(.option, .tab),
         [.workspace(.backAndForth, wrapsAround: false, autoBackAndForth: false)]),
       Keybinding(
-        Hotkey([.option, .shift], "tab"), [.moveWorkspaceToMonitor(.next, wrapsAround: true)]),
-      Keybinding(Hotkey([.option, .shift], "semicolon"), [.mode("service")]),
+        Hotkey([.option, .shift], .tab), [.moveWorkspaceToMonitor(.next, wrapsAround: true)]),
+      Keybinding(Hotkey([.option, .shift], .semicolon), [.mode("service")]),
     ]
     let service = [
-      Keybinding(Hotkey([], "escape"), [.reloadConfig, .mode(mainMode)]),
-      Keybinding(Hotkey([], "r"), [.flattenWorkspaceTree, .mode(mainMode)]),
-      Keybinding(Hotkey([], "f"), [.layout([.floating, .tiling]), .mode(mainMode)]),
-      Keybinding(Hotkey([], "b"), [.balanceSizes, .mode(mainMode)]),
-      Keybinding(Hotkey([], "backspace"), [.close, .mode(mainMode)]),
+      Keybinding(Hotkey([], .escape), [.reloadConfig, .mode(mainMode)]),
+      Keybinding(Hotkey([], .r), [.flattenWorkspaceTree, .mode(mainMode)]),
+      Keybinding(Hotkey([], .f), [.layout([.floating, .tiling]), .mode(mainMode)]),
+      Keybinding(Hotkey([], .b), [.balanceSizes, .mode(mainMode)]),
+      Keybinding(Hotkey([], .backspace), [.close, .mode(mainMode)]),
     ]
     return [
       BindingMode(name: mainMode, bindings: main), BindingMode(name: "service", bindings: service),

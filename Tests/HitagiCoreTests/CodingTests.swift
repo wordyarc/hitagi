@@ -9,7 +9,7 @@ struct CodingTests {
     .appSnapshot(pid, [info(1), info(2, subrole: "AXDialog")]),
     .focusObserved(pid, nil, afterRevision: .initial),
     .monitorsChanged([mainMonitor, rightMonitor]),
-    .hotkeyPressed(Hotkey([.option, .shift], "h")),
+    .hotkeyPressed(Hotkey([.option, .shift], .h)),
     .command(
       CommandRequest(
         id: RequestID(rawValue: 3),

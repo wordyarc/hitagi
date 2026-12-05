@@ -191,11 +191,7 @@ private struct ArgumentParser {
     switch argument {
     case "next": return .next
     case "prev": return .previous
-    case "main": return .pattern(.main)
-    case "secondary": return .pattern(.secondary)
-    default:
-      if let index = Int(argument), index > 0 { return .pattern(.index(index)) }
-      return .pattern(.name(argument))
+    default: return .pattern(MonitorPattern(argument))
     }
   }
 

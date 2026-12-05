@@ -14,7 +14,9 @@ public struct CoreState: Equatable, Sendable {
   public internal(set) var isSessionActive = true
   public internal(set) var isAccessibilityGranted = true
   public internal(set) var isTerminating = false
+  public internal(set) var configError: String?
   var hasLoadedConfig = false
+  var pendingConfigReplies: [RequestID] = []
   var isMouseDown = false
   var requestedFocus: WindowID?
   var pendingFocusRevision = Revision.initial

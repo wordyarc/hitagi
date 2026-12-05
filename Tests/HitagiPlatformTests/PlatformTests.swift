@@ -32,26 +32,22 @@ struct CoordinateTests {
 
 struct KeyCodeTests {
   @Test(arguments: [
-    ("h", 0x04), ("H", 0x04), ("1", 0x12), ("slash", 0x2C), ("tab", 0x30), ("escape", 0x35),
-    ("backspace", 0x33), ("leftSquareBracket", 0x21), ("f12", 0x6F), ("keypad5", 0x57),
+    (Key.h, 0x04), (.digit1, 0x12), (.slash, 0x2C), (.tab, 0x30), (.escape, 0x35),
+    (.backspace, 0x33), (.forwardDelete, 0x75), (.leftSquareBracket, 0x21), (.f12, 0x6F),
+    (.keypad5, 0x57),
   ])
-  func knownKeysMapToVirtualKeyCodes(_ key: String, _ code: Int) {
+  func keysMapToVirtualKeyCodes(_ key: Key, _ code: Int) {
     #expect(KeyCodes.code(for: key) == UInt32(code))
   }
 
-  @Test func unknownKeysAreRejected() {
-    #expect(KeyCodes.code(for: "hyper") == nil)
+  @Test func everyKeyHasItsOwnCode() {
+    #expect(Set(Key.allCases.map(KeyCodes.code)).count == Key.allCases.count)
   }
 
   @Test func modifiersMapToCarbonFlags() {
     #expect(KeyCodes.carbonModifiers([]) == 0)
     #expect(KeyCodes.carbonModifiers(.option) == 0x0800)
     #expect(KeyCodes.carbonModifiers([.command, .shift, .control]) == 0x0100 | 0x0200 | 0x1000)
-  }
-
-  @Test func defaultBindingsUseKnownKeys() {
-    let keys = Config.default.modes.flatMap(\.bindings).map(\.hotkey.key)
-    #expect(keys.allSatisfy { KeyCodes.code(for: $0) != nil })
   }
 }
 

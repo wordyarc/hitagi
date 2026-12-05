@@ -73,6 +73,19 @@ public enum MonitorPattern: Hashable, Sendable, Codable {
   case index(Int)
   case name(String)
 
+  init(_ text: String) {
+    switch text {
+    case "main": self = .main
+    case "secondary": self = .secondary
+    default:
+      if let index = Int(text), index > 0 {
+        self = .index(index)
+      } else {
+        self = .name(text)
+      }
+    }
+  }
+
   func resolve(in monitors: [Monitor]) -> Monitor? {
     switch self {
     case .main:

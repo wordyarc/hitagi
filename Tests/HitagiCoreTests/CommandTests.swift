@@ -240,11 +240,11 @@ struct MonitorTests {
 struct ModeTests {
   @Test func hotkeysRunBindingsOfTheCurrentMode() {
     var state = CoreState.make(windows: [1, 2])
-    let entered = state.send(.hotkeyPressed(Hotkey([.option, .shift], "semicolon")))
+    let entered = state.send(.hotkeyPressed(Hotkey([.option, .shift], .semicolon)))
     #expect(state.mode == "service")
     #expect(
       entered.contains(.registerHotkeys(Config.default.bindings(in: "service").map(\.hotkey))))
-    state.send(.hotkeyPressed(Hotkey([], "f")))
+    state.send(.hotkeyPressed(Hotkey([], .f)))
     #expect(state.mode == Config.mainMode)
     #expect(state.windows[window(2)]?.kind == .floating)
   }

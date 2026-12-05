@@ -1,5 +1,11 @@
 import AppKit
+import HitagiCore
 import HitagiPlatform
+
+func fail(_ message: String) -> Never {
+  FileHandle.standardError.write(Data("hitagi: \(message)\n".utf8))
+  exit(2)
+}
 
 var options = CoreDriver.Options()
 var arguments = CommandLine.arguments.dropFirst().makeIterator()
@@ -8,11 +14,14 @@ while let argument = arguments.next() {
   case "--observe-only":
     options.observesOnly = true
   case "--record":
-    guard let path = arguments.next() else {
-      FileHandle.standardError.write(Data("hitagi: --record needs a file path\n".utf8))
-      exit(2)
-    }
+    guard let path = arguments.next() else { fail("--record needs a file path") }
     options.recordingURL = URL(filePath: path)
+  case "--config":
+    guard let path = arguments.next() else { fail("--config needs a file path") }
+    options.configURL = URL(filePath: path)
+  case "--print-default-config":
+    print(Config.defaultTOML, terminator: "")
+    exit(0)
   default:
     FileHandle.standardError.write(Data("hitagi: ignoring unknown argument '\(argument)'\n".utf8))
   }
