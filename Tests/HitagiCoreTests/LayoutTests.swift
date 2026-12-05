@@ -69,10 +69,27 @@ struct LayoutTests {
     #expect(
       arrangement.stacks == [
         Stack(
-          frame: Rect(x: 0, y: 0, width: 200, height: 20), windows: [1, 2, 3].map(window),
-          active: 1)
+          frame: Rect(x: 0, y: 0, width: 200, height: 20), orientation: .horizontal,
+          windows: [1, 2, 3].map(window), active: 1)
       ])
     #expect(arrangement.frames[window(2)] == Rect(x: 0, y: 25, width: 200, height: 75))
+  }
+
+  @Test func verticalAccordionListsItsTabsInRows() {
+    let root = Container(
+      orientation: .vertical, layout: .accordion,
+      children: (1...3).map { Child(.window(window($0))) })
+    let arrangement = root.arrangement(
+      in: Rect(x: 0, y: 0, width: 200, height: 200),
+      context: context([1, 2, 3], gap: 5, tabHeight: 20, recent: [2, 1, 3])
+    )
+    #expect(
+      arrangement.stacks == [
+        Stack(
+          frame: Rect(x: 0, y: 0, width: 200, height: 60), orientation: .vertical,
+          windows: [1, 2, 3].map(window), active: 1)
+      ])
+    #expect(arrangement.frames[window(2)] == Rect(x: 0, y: 65, width: 200, height: 135))
   }
 
   @Test func singleWindowAccordionHasNoTabs() {

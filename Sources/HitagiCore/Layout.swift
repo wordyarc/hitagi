@@ -26,6 +26,7 @@ struct LayoutContext {
 
 struct Stack: Hashable {
   var frame: Rect
+  var orientation: Orientation
   var windows: [WindowID]
   var active: Int
 }
@@ -75,14 +76,16 @@ extension Container {
       let activeIndex =
         context.activeChild(of: self).flatMap { visibleIndices.firstIndex(of: $0) } ?? 0
       var rect = rect
-      let tabHeight = min(context.tabHeight.rounded(), rect.height)
-      if tabHeight > 0, visible.count > 1 {
+      let rows = axis == .vertical ? Double(visible.count) : 1
+      let barHeight = min(context.tabHeight.rounded() * rows, rect.height)
+      if barHeight > 0, visible.count > 1 {
         arrangement.stacks.append(
           Stack(
-            frame: rect.withSpan(start: rect.minY, length: tabHeight, along: .vertical),
+            frame: rect.withSpan(start: rect.minY, length: barHeight, along: .vertical),
+            orientation: axis,
             windows: visible.compactMap { context.representative(of: $0.node) },
             active: activeIndex))
-        let offset = min(tabHeight + gap, rect.height)
+        let offset = min(barHeight + gap, rect.height)
         rect = rect.withSpan(
           start: rect.minY + offset, length: rect.height - offset, along: .vertical)
       }

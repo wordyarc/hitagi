@@ -16,7 +16,10 @@ final class StackBars {
     }
     let primaryHeight = Screens.primaryHeight
     for (panel, bar) in zip(panels, bars) {
-      (panel.contentView as? StackBarView)?.tabs = bar.tabs
+      if let view = panel.contentView as? StackBarView {
+        view.orientation = bar.orientation
+        view.tabs = bar.tabs
+      }
       let frame = CocoaCoordinates.cocoaRect(bar.frame, primaryHeight: primaryHeight)
       if panel.frame != frame || !panel.isVisible {
         panel.setFrame(frame, display: true)
@@ -59,6 +62,11 @@ private final class StackBarView: NSView {
       if tabs != oldValue { needsDisplay = true }
     }
   }
+  var orientation = Orientation.horizontal {
+    didSet {
+      if orientation != oldValue { needsDisplay = true }
+    }
+  }
 
   override var isFlipped: Bool { true }
 
@@ -79,7 +87,7 @@ private final class StackBarView: NSView {
     NSColor.separatorColor.setStroke()
     background.stroke()
     let style = NSMutableParagraphStyle()
-    style.alignment = .center
+    style.alignment = orientation == .horizontal ? .center : .natural
     style.lineBreakMode = .byTruncatingTail
     let font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
     for (index, tab) in tabs.enumerated() {
@@ -92,8 +100,7 @@ private final class StackBarView: NSView {
         ).fill()
       } else if index > 0, !tabs[index - 1].isActive {
         NSColor.separatorColor.setFill()
-        NSRect(x: rect.minX, y: rect.minY + rect.height / 4, width: 1, height: rect.height / 2)
-          .fill()
+        separator(before: rect).fill()
       }
       let title = NSAttributedString(
         string: tab.title,
@@ -118,7 +125,24 @@ private final class StackBarView: NSView {
   }
 
   private func tabRect(at index: Int) -> NSRect {
-    let width = bounds.width / CGFloat(tabs.count)
-    return NSRect(x: CGFloat(index) * width, y: 0, width: width, height: bounds.height)
+    switch orientation {
+    case .horizontal:
+      let width = bounds.width / CGFloat(tabs.count)
+      return NSRect(x: CGFloat(index) * width, y: 0, width: width, height: bounds.height)
+    case .vertical:
+      let height = bounds.height / CGFloat(tabs.count)
+      return NSRect(x: 0, y: CGFloat(index) * height, width: bounds.width, height: height)
+    }
+  }
+
+  private func separator(before rect: NSRect) -> NSRect {
+    switch orientation {
+    case .horizontal:
+      NSRect(x: rect.minX, y: rect.minY + rect.height / 4, width: 1, height: rect.height / 2)
+    case .vertical:
+      NSRect(
+        x: rect.minX + Self.titleInset, y: rect.minY, width: rect.width - 2 * Self.titleInset,
+        height: 1)
+    }
   }
 }

@@ -44,8 +44,7 @@ public struct WindowInfo: Hashable, Sendable, Codable {
   public var isMinimized: Bool
   public var isFullscreen: Bool
   public var isModal: Bool
-  public var hasFullscreenButton: Bool
-  public var hasMinimizeButton: Bool
+  public var isFullscreenButtonEnabled: Bool
 
   public init(
     id: WindowID,
@@ -58,8 +57,7 @@ public struct WindowInfo: Hashable, Sendable, Codable {
     isMinimized: Bool = false,
     isFullscreen: Bool = false,
     isModal: Bool = false,
-    hasFullscreenButton: Bool = true,
-    hasMinimizeButton: Bool = true
+    isFullscreenButtonEnabled: Bool = true
   ) {
     self.id = id
     self.pid = pid
@@ -71,12 +69,11 @@ public struct WindowInfo: Hashable, Sendable, Codable {
     self.isMinimized = isMinimized
     self.isFullscreen = isFullscreen
     self.isModal = isModal
-    self.hasFullscreenButton = hasFullscreenButton
-    self.hasMinimizeButton = hasMinimizeButton
+    self.isFullscreenButtonEnabled = isFullscreenButtonEnabled
   }
 }
 
-public enum WindowKind: Hashable, Sendable {
+public enum WindowKind: Hashable, Sendable, Codable {
   case tiling
   case floating
 }
@@ -111,8 +108,6 @@ public struct Window: Hashable, Sendable {
     frame = info.frame
     floatingFrame = info.frame
   }
-
-  var isOnScreenCandidate: Bool { !isMinimized && !isNativeFullscreen }
 }
 
 public struct StackBar: Hashable, Sendable, Codable {
@@ -123,6 +118,7 @@ public struct StackBar: Hashable, Sendable, Codable {
   }
 
   public var frame: Rect
+  public var orientation: Orientation
   public var tabs: [Tab]
 }
 

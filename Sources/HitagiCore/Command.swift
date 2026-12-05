@@ -3,6 +3,7 @@ import Foundation
 public enum Command: Hashable, Sendable, Codable {
   case focus(Direction)
   case focusWindow(WindowID)
+  case focusKind([WindowKind])
   case move(Direction)
   case swap(Direction)
   case joinWith(Direction)

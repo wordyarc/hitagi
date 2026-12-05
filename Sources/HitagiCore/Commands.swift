@@ -56,6 +56,8 @@ extension CoreState {
       guard windows[target] != nil else { return .failure("No window with id \(target.rawValue)") }
       focus(target)
       return .success
+    case .focusKind(let kinds):
+      return focusRecentWindow(cyclingThrough: kinds, from: window ?? focusedWindow)
     case .focus(let direction) where (window ?? focusedWindow) == nil:
       if let name = adjacentWorkspace(of: focusedWorkspace, direction) { focusWorkspace(name) }
       return .success
@@ -112,7 +114,7 @@ extension CoreState {
     case .close:
       effects.append(.close(id, current.pid))
     case .mode, .exec, .reloadConfig, .enable, .workspace, .focusMonitor,
-      .moveWorkspaceToMonitor, .focusWindow:
+      .moveWorkspaceToMonitor, .focusWindow, .focusKind:
       break
     }
     return .success
@@ -186,6 +188,23 @@ extension CoreState {
     ensureWorkspace(replacement, preferring: source.id)
     relocate(replacement, to: source.id, rehoming: workspaces[replacement]?.homeMonitor == nil)
     visibleWorkspaces[source.id] = replacement
+    return .success
+  }
+
+  private mutating func focusRecentWindow(cyclingThrough kinds: [WindowKind], from id: WindowID?)
+    -> CommandResult
+  {
+    let current = id.flatMap { windows[$0] }
+    guard let kind = kinds.first(where: { $0 != current?.kind }) else { return .success }
+    let name = current?.workspace ?? focusedWorkspace
+    guard
+      let target = workspaces[name]?.recentWindows.first(where: {
+        windows[$0]?.kind == kind && isFocusable($0)
+      })
+    else {
+      return .failure("No \(kind == .floating ? "floating" : "tiled") window to focus")
+    }
+    focus(target)
     return .success
   }
 

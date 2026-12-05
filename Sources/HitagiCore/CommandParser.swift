@@ -48,7 +48,21 @@ extension Command {
         guard let raw = UInt32(id) else { throw .invalidArgument(command: name, argument: id) }
         command = .focusWindow(WindowID(rawValue: raw))
       } else {
-        command = .focus(try parser.direction())
+        let argument = try parser.positional()
+        if let direction = Direction(argument) {
+          command = .focus(direction)
+        } else if let kind = WindowKind(argument) {
+          var kinds = [kind]
+          while let argument = parser.nextPositional() {
+            guard let kind = WindowKind(argument) else {
+              throw .invalidArgument(command: name, argument: argument)
+            }
+            kinds.append(kind)
+          }
+          command = .focusKind(kinds)
+        } else {
+          throw .invalidArgument(command: name, argument: argument)
+        }
       }
     case "move":
       command = .move(try parser.direction())
@@ -213,6 +227,16 @@ extension Direction {
     case "right": self = .right
     case "up": self = .up
     case "down": self = .down
+    default: return nil
+    }
+  }
+}
+
+extension WindowKind {
+  init?(_ text: String) {
+    switch text {
+    case "floating": self = .floating
+    case "tiling": self = .tiling
     default: return nil
     }
   }

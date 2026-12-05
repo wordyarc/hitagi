@@ -23,6 +23,7 @@ actor AppWorker {
 
   private struct Observations {
     var created: [AXUIElement] = []
+    var createdDuringDrag = false
     var destroyed: Set<WindowID> = []
     var frames: Set<WindowID> = []
     var titles: Set<WindowID> = []
@@ -70,7 +71,6 @@ actor AppWorker {
     AX.fullScreenAttribute,
     kAXModalAttribute,
     kAXFullScreenButtonAttribute,
-    kAXMinimizeButtonAttribute,
   ]
   private static let frameAttributes = [
     kAXPositionAttribute, kAXSizeAttribute, AX.fullScreenAttribute,
@@ -79,6 +79,7 @@ actor AppWorker {
   private static let maximumSubscriptionAttempts = 10
   private static let frameReadInterval: UInt64 = 8_000_000
   private static let mouseDownRecheckDelay = 0.05
+  private static let dragSettleDelay = 0.25
 
   nonisolated let pid: ProcessID
   private nonisolated let executor: RunLoopExecutor
@@ -271,9 +272,10 @@ actor AppWorker {
     }
 
     if !pending.created.isEmpty {
-      if CGEventSource.buttonState(.combinedSessionState, button: .left) {
+      if let delay = discoveryDelay(afterDrag: pending.createdDuringDrag) {
         observations.created = pending.created
-        scheduleFlush(after: Self.mouseDownRecheckDelay)
+        observations.createdDuringDrag = true
+        scheduleFlush(after: delay)
       } else {
         for window in pending.created {
           if let id = window.windowID, let info = discover(window, id: id) {
@@ -320,6 +322,16 @@ actor AppWorker {
       output += observeFocus()
     }
     events.post(contentsOf: output)
+  }
+
+  private func discoveryDelay(afterDrag: Bool) -> Double? {
+    if CGEventSource.buttonState(.combinedSessionState, button: .left) {
+      return Self.mouseDownRecheckDelay
+    }
+    guard afterDrag else { return nil }
+    let released = CGEventSource.secondsSinceLastEventType(
+      .combinedSessionState, eventType: .leftMouseUp)
+    return released < Self.dragSettleDelay ? Self.dragSettleDelay - released : nil
   }
 
   private func scheduleFlush(after delay: Double) {
@@ -468,6 +480,10 @@ actor AppWorker {
     let values = try window.values(of: Self.windowAttributes)
     let origin = AX.point(values[3]).map(Point.init) ?? Point(x: 0, y: 0)
     let size = AX.size(values[4]).map(Size.init) ?? Size(width: 0, height: 0)
+    var isFullscreenButtonEnabled = false
+    if let button = AX.element(values[8]) {
+      isFullscreenButtonEnabled = AX.bool(try button.value(of: kAXEnabledAttribute)) == true
+    }
     return WindowInfo(
       id: id,
       pid: pid,
@@ -479,8 +495,7 @@ actor AppWorker {
       isMinimized: AX.bool(values[5]) ?? false,
       isFullscreen: AX.bool(values[6]) ?? false,
       isModal: AX.bool(values[7]) ?? false,
-      hasFullscreenButton: AX.element(values[8]) != nil,
-      hasMinimizeButton: AX.element(values[9]) != nil
+      isFullscreenButtonEnabled: isFullscreenButtonEnabled
     )
   }
 

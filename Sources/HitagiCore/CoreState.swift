@@ -84,7 +84,7 @@ public struct CoreState: Equatable, Sendable {
   }
 
   public var focusedWindow: WindowID? {
-    workspaces[focusedWorkspace]?.recentWindows.first(where: isLaidOut)
+    workspaces[focusedWorkspace]?.recentWindows.first(where: isFocusable)
   }
 
   public var focusedMonitor: Monitor? {
@@ -125,6 +125,7 @@ public struct CoreState: Equatable, Sendable {
         .stacks.map { stack in
           StackBar(
             frame: stack.frame,
+            orientation: stack.orientation,
             tabs: stack.windows.enumerated().map { index, id in
               StackBar.Tab(window: id, title: tabTitle(of: id), isActive: index == stack.active)
             })
@@ -141,9 +142,13 @@ public struct CoreState: Equatable, Sendable {
     monitors.first { $0.id == id }
   }
 
-  func isLaidOut(_ id: WindowID) -> Bool {
+  func isFocusable(_ id: WindowID) -> Bool {
     guard let window = windows[id] else { return false }
-    return window.isOnScreenCandidate && apps[window.pid]?.isHidden != true
+    return !window.isMinimized && apps[window.pid]?.isHidden != true
+  }
+
+  func isLaidOut(_ id: WindowID) -> Bool {
+    isFocusable(id) && windows[id]?.isNativeFullscreen == false
   }
 
   func tilingArea(of monitor: Monitor) -> Rect {

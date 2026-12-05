@@ -83,7 +83,7 @@ extension CoreState {
 
   private func needsFocusRelease(after previous: WindowID) -> Bool {
     guard let window = windows[previous], apps[window.pid]?.isHidden != true else { return true }
-    return isLaidOut(previous) && !isVisible(window.workspace)
+    return isFocusable(previous) && !isVisible(window.workspace)
   }
 
   mutating func revealAll() -> [Effect] {

@@ -109,12 +109,13 @@ extension CoreState {
     }
   }
 
-  func classify(_ info: WindowInfo) -> (kind: WindowKind, workspace: String?)? {
+  func classify(_ reported: WindowInfo) -> (kind: WindowKind, workspace: String?)? {
+    let info = reported.revealed(isAppHidden: apps[reported.pid]?.isHidden == true)
     var kind: WindowKind?
     if info.role == "AXWindow", info.level == 0 {
       switch info.subrole {
       case "AXStandardWindow"
-      where !info.isModal && (info.hasFullscreenButton || info.hasMinimizeButton):
+      where !info.isModal && (info.isFullscreen || info.isFullscreenButtonEnabled):
         kind = .tiling
       case "AXStandardWindow", "AXDialog", "AXSystemDialog", "AXFloatingWindow":
         kind = .floating
@@ -325,6 +326,15 @@ extension CoreState {
       hasLoadedConfig = true
       _ = run(config.startupCommands, window: nil, effects: &effects)
     }
+  }
+}
+
+extension WindowInfo {
+  fileprivate func revealed(isAppHidden: Bool) -> WindowInfo {
+    guard subrole == "AXDialog", isMinimized || isAppHidden else { return self }
+    var info = self
+    info.subrole = "AXStandardWindow"
+    return info
   }
 }
 

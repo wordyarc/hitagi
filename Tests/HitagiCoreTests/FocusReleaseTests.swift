@@ -58,6 +58,38 @@ struct FocusReleaseTests {
       !releases(fullscreen.send(.windowNativeFullscreenChanged(window(1), isFullscreen: true))))
   }
 
+  func stateWithNativeFullscreenWindowOnB() throws -> CoreState {
+    var state = CoreState.make(windows: [1])
+    try state.run("move-node-to-workspace B --focus-follows-window")
+    state.send(.windowNativeFullscreenChanged(window(1), isFullscreen: true))
+    try state.run("workspace T")
+    state.send(.windowCreated(info(2)))
+    state.send(.focusObserved(pid, window(2), afterRevision: state.revision))
+    return state
+  }
+
+  @Test func switchingToANativeFullscreenWindowFocusesIt() throws {
+    var state = try stateWithNativeFullscreenWindowOnB()
+    let effects = try state.run("workspace B")
+    #expect(effects.contains(.focus(window(1), pid, state.revision)))
+    #expect(!releases(effects))
+    #expect(state.focusedWindow == window(1))
+  }
+
+  @Test func activatingANativeFullscreenWindowKeepsItsFocus() throws {
+    var state = try stateWithNativeFullscreenWindowOnB()
+    let effects = state.send(.focusObserved(pid, window(1), afterRevision: state.revision))
+    #expect(state.focusedWorkspace == "B")
+    #expect(!effects.contains { if case .focus = $0 { true } else { false } })
+    #expect(!releases(effects))
+  }
+
+  @Test func leavingANativeFullscreenWindowForAnEmptyWorkspaceReleasesTheFocus() throws {
+    var state = try stateWithNativeFullscreenWindowOnB()
+    try state.run("workspace B")
+    #expect(releases(try state.run("workspace 5")))
+  }
+
   @Test func anEmptyWorkspaceBesideAVisibleWindowKeepsTheFocus() throws {
     var state = CoreState.make(monitors: [mainMonitor, rightMonitor], windows: [1])
     #expect(!releases(try state.run("focus-monitor right")))

@@ -14,6 +14,17 @@ struct CommandParserTests {
     )
   }
 
+  @Test func parsesFocusByKind() throws {
+    #expect(try Command.parse("focus floating") == [.focusKind([.floating])])
+    #expect(try Command.parse("focus floating tiling") == [.focusKind([.floating, .tiling])])
+    #expect(throws: CommandParseError.invalidArgument(command: "focus", argument: "sideways")) {
+      try Command.parse("focus sideways")
+    }
+    #expect(throws: CommandParseError.invalidArgument(command: "focus", argument: "left")) {
+      try Command.parse("focus floating left")
+    }
+  }
+
   @Test func parsesResizeAmounts() throws {
     #expect(try Command.parse("resize smart -50") == [.resize(.smart, .by(-50))])
     #expect(try Command.parse("resize width +10") == [.resize(.width, .by(10))])

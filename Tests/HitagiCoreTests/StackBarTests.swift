@@ -19,13 +19,32 @@ struct StackBarTests {
     #expect(
       bars(in: effects) == [
         StackBar(
-          frame: Rect(x: 500, y: 0, width: 500, height: 24),
+          frame: Rect(x: 500, y: 0, width: 500, height: 48),
+          orientation: .vertical,
           tabs: [
             StackBar.Tab(window: window(2), title: "Window 2", isActive: true),
             StackBar.Tab(window: window(3), title: "Window 3", isActive: false),
           ])
       ])
-    #expect(state.frame(of: 2) == Rect(x: 500, y: 24, width: 500, height: 546))
+    #expect(state.frame(of: 2) == Rect(x: 500, y: 48, width: 500, height: 522))
+  }
+
+  @Test func horizontalStacksShowOneRowOfTabs() throws {
+    var state = CoreState.make(
+      config: gaplessConfig.with { $0.accordionTabHeight = 24 }, windows: [1, 2, 3])
+    try state.run("layout h_accordion")
+    #expect(state.tree() == "ha[1 2 3]")
+    #expect(state.stackBars.map(\.frame) == [Rect(x: 0, y: 0, width: 1000, height: 24)])
+    #expect(state.stackBars.map(\.orientation) == [.horizontal])
+  }
+
+  @Test func tabsFollowTheKeysThatSwitchThem() throws {
+    var state = CoreState.make(config: config, windows: [1, 2, 3])
+    try state.run("focus --window-id 2")
+    try state.run("focus down")
+    #expect(state.focusedWindow == window(3))
+    #expect(state.stackBars.first?.tabs.map(\.isActive) == [false, true])
+    #expect(state.stackBars.first?.orientation == .vertical)
   }
 
   @Test func focusMovesTheActiveTab() {
