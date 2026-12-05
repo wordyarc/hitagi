@@ -20,6 +20,7 @@
 #
 # preset = "aerospace"  # the tree layout, shaped with join-with, as in AeroSpace
 # preset = "dwm"        # the master layout with dwm's keys
+# preset = "i3"         # the tree layout with i3's keys, still without split
 #
 # Bindings add to the defaults. "unbind" gives a key back, for example a letter
 # you type with Option:

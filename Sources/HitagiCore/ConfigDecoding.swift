@@ -44,6 +44,7 @@ extension Config {
   public static let builtInPresets = [
     "aerospace": String(decoding: PackageResources.aerospace_toml, as: UTF8.self),
     "dwm": String(decoding: PackageResources.dwm_toml, as: UTF8.self),
+    "i3": String(decoding: PackageResources.i3_toml, as: UTF8.self),
   ]
 
   public static func decode(toml text: String, presets: [String: String] = [:])

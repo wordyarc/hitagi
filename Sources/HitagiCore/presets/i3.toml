@@ -1,0 +1,42 @@
+# i3: the tree layout with i3's keys. Directions stay on hjkl and also take the
+# arrows; i3 itself uses jkl;.
+# TODO: split, focus parent, stacking and tabbed. Until then, nest windows
+# with join-with in the service mode.
+
+[layout]
+default = "tree"
+
+[mode.main.binding]
+alt-left = "focus left"
+alt-down = "focus down"
+alt-up = "focus up"
+alt-right = "focus right"
+alt-shift-left = "move left"
+alt-shift-down = "move down"
+alt-shift-up = "move up"
+alt-shift-right = "move right"
+alt-e = "orientation horizontal vertical"
+alt-f = "fullscreen"
+alt-shift-q = "close"
+alt-shift-c = "reload-config"
+alt-r = "mode resize"
+
+[mode.resize.binding]
+h = "resize width -50"
+j = "resize height +50"
+k = "resize height -50"
+l = "resize width +50"
+left = "resize width -50"
+down = "resize height +50"
+up = "resize height -50"
+right = "resize width +50"
+enter = "mode main"
+escape = "mode main"
+alt-r = "mode main"
+
+[mode.service.binding]
+r = ["flatten-workspace-tree", "mode main"]
+alt-shift-h = ["join-with left", "mode main"]
+alt-shift-j = ["join-with down", "mode main"]
+alt-shift-k = ["join-with up", "mode main"]
+alt-shift-l = ["join-with right", "mode main"]
