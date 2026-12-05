@@ -62,7 +62,7 @@ struct WorkerInbox: Sendable {
       }
     case .requestSnapshot:
       wantsSnapshot = true
-    case .releaseFocus, .registerHotkeys, .hotkeyFailed, .spawn,
+    case .coverParkedWindows, .releaseFocus, .registerHotkeys, .hotkeyFailed, .spawn,
       .reloadConfig, .reply, .broadcast:
       break
     }

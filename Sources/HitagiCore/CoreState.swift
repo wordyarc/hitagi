@@ -26,6 +26,7 @@ public struct CoreState: Equatable, Sendable {
   var detachedVisibleWorkspaces: [MonitorID: String] = [:]
   var announcedWorkspace: String?
   var announcedWindow: WindowID?
+  var announcedCovers: [ParkingCover] = []
   var restoration: Restoration?
 
   public init(config: Config = .default) {
@@ -127,9 +128,13 @@ public struct CoreState: Equatable, Sendable {
   }
 
   func parkedFrames(of workspace: String) -> [WindowID: Rect] {
-    guard let monitor = monitor(of: workspace) else { return [:] }
+    guard let space = workspaces[workspace], let monitor = monitor(of: workspace) else {
+      return [:]
+    }
     let area = tilingArea(of: monitor)
-    return tileFrames(of: workspace).filter { $0.value.isBeside(area) }.mapValues {
+    return tileFrames(of: workspace).filter {
+      $0.key != space.fullscreenWindow && $0.value.isBeside(area)
+    }.mapValues {
       $0.placed(in: area, on: monitor, among: monitors)
     }
   }

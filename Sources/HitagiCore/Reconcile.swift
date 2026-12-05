@@ -65,6 +65,11 @@ extension CoreState {
       }
       focusTarget = target
     }
+    let covers = parkingCovers()
+    if announcedCovers != covers {
+      announcedCovers = covers
+      effects.append(.coverParkedWindows(covers))
+    }
     if announcedWorkspace != focusedWorkspace {
       announcedWorkspace = focusedWorkspace
       effects.append(.broadcast(.workspaceFocused(focusedWorkspace)))
@@ -100,6 +105,28 @@ extension CoreState {
       effects.append(.place(id, window.pid, placement, revision))
     }
     return effects
+  }
+
+  func parkingCovers() -> [ParkingCover] {
+    guard canManageWindows else { return [] }
+    return monitors.flatMap { monitor -> [ParkingCover] in
+      guard let name = visibleWorkspaces[monitor.id] else { return [] }
+      let parked = parkedFrames(of: name)
+      return [Direction.left, .right].compactMap { side in
+        let edge = side == .left ? monitor.frame.minX : monitor.frame.maxX - 1
+        let slivers = parked.filter { _, frame in
+          frame.minX < edge + 1 && frame.maxX > edge
+            && (frame.minX < monitor.frame.minX || frame.maxX > monitor.frame.maxX)
+        }
+        guard let top = slivers.values.map(\.minY).min(),
+          let bottom = slivers.values.map(\.maxY).max()
+        else { return nil }
+        return ParkingCover(
+          monitor: monitor.id, side: side,
+          frame: Rect(x: edge, y: top, width: 1, height: bottom - top),
+          windows: slivers.keys.sorted())
+      }
+    }
   }
 
   func placements(revealingAll: Bool) -> [WindowID: Placement] {

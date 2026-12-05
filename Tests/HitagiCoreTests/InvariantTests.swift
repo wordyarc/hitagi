@@ -121,6 +121,23 @@ struct InvariantTests {
       }
     }
     #expect(Set(seen.keys) == Set(state.windows.keys), comment)
+    for cover in state.announcedCovers {
+      guard let monitor = state.monitor(withID: cover.monitor) else {
+        Issue.record("a cover on a missing monitor: \(comment)")
+        continue
+      }
+      #expect(cover.frame.width == 1, comment)
+      #expect(
+        cover.frame.minX >= monitor.frame.minX && cover.frame.maxX <= monitor.frame.maxX, comment)
+      for id in cover.windows {
+        guard let window = state.windows[id], case .frame(let placed)? = window.requested else {
+          Issue.record("a cover over a window without a frame: \(comment)")
+          continue
+        }
+        #expect(placed.intersects(cover.frame), comment)
+        #expect(state.frames(of: window.workspace)[id] == nil, comment)
+      }
+    }
     if let focused = state.focusedWindow {
       #expect(state.windows[focused]?.workspace == state.focusedWorkspace, comment)
       if state.windows[focused]?.kind == .tiling, state.isLaidOut(focused),

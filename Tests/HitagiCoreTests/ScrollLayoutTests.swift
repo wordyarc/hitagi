@@ -64,6 +64,27 @@ struct ScrollLayoutTests {
     #expect(parked.frame(of: 3) == nil)
     #expect(
       parked.windows[window(3)]?.requested == .frame(Rect(x: 500, y: 0, width: 500, height: 600)))
+    #expect(parked.announcedCovers.isEmpty)
+  }
+
+  @Test func sliversOfParkedColumnsAreCoveredAtTheEdgeOfTheirMonitor() throws {
+    var state = CoreState.make(config: scrollConfig, windows: [1, 2, 3])
+    #expect(
+      state.announcedCovers == [
+        ParkingCover(
+          monitor: mainMonitor.id, side: .left, frame: Rect(x: 0, y: 0, width: 1, height: 600),
+          windows: [window(1)])
+      ])
+    try state.run("focus left")
+    let effects = try state.run("focus left")
+    #expect(
+      effects.contains(
+        .coverParkedWindows([
+          ParkingCover(
+            monitor: mainMonitor.id, side: .right,
+            frame: Rect(x: 999, y: 0, width: 1, height: 600), windows: [window(3)])
+        ])))
+    #expect(try state.run("enable off").contains(.coverParkedWindows([])))
   }
 
   @Test func pausingBringsEveryColumnInsideItsMonitor() throws {

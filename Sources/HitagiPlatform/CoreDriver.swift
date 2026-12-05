@@ -43,6 +43,7 @@ public final class CoreDriver {
   private var system: SystemObserver?
   private var hotkeys: HotkeyCenter?
   private var server: IPCServer?
+  private var covers: ParkingCovers?
   private var timers: [any DispatchSourceTimer] = []
   private var workers: [ProcessID: AppWorker] = [:]
   private var seenWindows: Set<WindowID> = []
@@ -73,6 +74,9 @@ public final class CoreDriver {
     mailbox.setHandler { [weak self] in self?.drain() }
     if !options.observesOnly {
       recovery = WindowRecovery.startHelper()
+      let covers = ParkingCovers()
+      covers.start()
+      self.covers = covers
     }
     if let url = options.recordingURL {
       do {
@@ -138,6 +142,7 @@ public final class CoreDriver {
     pendingReconcile?.cancel()
     mailbox.post(.terminationRequested)
     drain()
+    covers?.stop()
 
     let group = DispatchGroup()
     for worker in workers.values {
@@ -332,6 +337,8 @@ public final class CoreDriver {
       switch effect {
       case .place(_, let pid, _, _), .close(_, let pid), .requestSnapshot(let pid):
         routed[pid, default: []].append(effect)
+      case .coverParkedWindows(let list):
+        covers?.show(list)
       case .focus(_, let pid, let revision):
         focusRevisions.request(revision)
         if adoptsSystemFocus {

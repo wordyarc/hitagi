@@ -18,6 +18,11 @@ enum WindowList {
     return list.compactMap(entry)
   }
 
+  static func onScreen() -> Set<WindowID> {
+    let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]]
+    return Set((list ?? []).compactMap(entry).map(\.id))
+  }
+
   static func levels(of windows: [WindowID]) -> [WindowID: Int] {
     guard !windows.isEmpty else { return [:] }
     var values = windows.map { UnsafeRawPointer(bitPattern: UInt($0.rawValue)) }

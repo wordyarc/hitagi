@@ -26,6 +26,7 @@ public enum Event: Hashable, Sendable, Codable {
 
 public enum Effect: Hashable, Sendable, Codable {
   case place(WindowID, ProcessID, Placement, Revision)
+  case coverParkedWindows([ParkingCover])
   case focus(WindowID, ProcessID, Revision)
   case releaseFocus(Revision)
   case close(WindowID, ProcessID)

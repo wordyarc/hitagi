@@ -83,6 +83,20 @@ public enum Placement: Hashable, Sendable, Codable {
   case hidden(Point)
 }
 
+public struct ParkingCover: Hashable, Sendable, Codable {
+  public var monitor: MonitorID
+  public var side: Direction
+  public var frame: Rect
+  public var windows: [WindowID]
+
+  public init(monitor: MonitorID, side: Direction, frame: Rect, windows: [WindowID]) {
+    self.monitor = monitor
+    self.side = side
+    self.frame = frame
+    self.windows = windows
+  }
+}
+
 public struct Window: Hashable, Sendable {
   public let id: WindowID
   public let pid: ProcessID
