@@ -1,4 +1,4 @@
-public struct Point: Hashable, Sendable {
+public struct Point: Hashable, Sendable, Codable {
   public var x: Double
   public var y: Double
 
@@ -8,7 +8,7 @@ public struct Point: Hashable, Sendable {
   }
 }
 
-public struct Size: Hashable, Sendable {
+public struct Size: Hashable, Sendable, Codable {
   public var width: Double
   public var height: Double
 
@@ -18,7 +18,7 @@ public struct Size: Hashable, Sendable {
   }
 }
 
-public struct Insets: Hashable, Sendable {
+public struct Insets: Hashable, Sendable, Codable {
   public var top: Double
   public var left: Double
   public var bottom: Double
@@ -38,7 +38,7 @@ public struct Insets: Hashable, Sendable {
   public static let zero = Insets(all: 0)
 }
 
-public struct Rect: Hashable, Sendable {
+public struct Rect: Hashable, Sendable, Codable {
   public var x: Double
   public var y: Double
   public var width: Double
@@ -120,7 +120,7 @@ public struct Rect: Hashable, Sendable {
   }
 }
 
-public enum Orientation: Hashable, Sendable {
+public enum Orientation: Hashable, Sendable, Codable {
   case horizontal
   case vertical
 
@@ -129,7 +129,7 @@ public enum Orientation: Hashable, Sendable {
   }
 }
 
-public enum Direction: Hashable, Sendable, CaseIterable {
+public enum Direction: Hashable, Sendable, Codable, CaseIterable {
   case left
   case right
   case up

@@ -1,4 +1,4 @@
-public struct Modifiers: OptionSet, Hashable, Sendable {
+public struct Modifiers: OptionSet, Hashable, Sendable, Codable {
   public let rawValue: UInt8
 
   public init(rawValue: UInt8) {
@@ -11,7 +11,7 @@ public struct Modifiers: OptionSet, Hashable, Sendable {
   public static let shift = Modifiers(rawValue: 1 << 3)
 }
 
-public struct Hotkey: Hashable, Sendable {
+public struct Hotkey: Hashable, Sendable, Codable {
   public var modifiers: Modifiers
   public var key: String
 
@@ -21,7 +21,7 @@ public struct Hotkey: Hashable, Sendable {
   }
 }
 
-public struct Keybinding: Hashable, Sendable {
+public struct Keybinding: Hashable, Sendable, Codable {
   public var hotkey: Hotkey
   public var commands: [Command]
 
@@ -31,7 +31,7 @@ public struct Keybinding: Hashable, Sendable {
   }
 }
 
-public struct BindingMode: Hashable, Sendable {
+public struct BindingMode: Hashable, Sendable, Codable {
   public var name: String
   public var bindings: [Keybinding]
 
@@ -41,8 +41,8 @@ public struct BindingMode: Hashable, Sendable {
   }
 }
 
-public struct WindowRule: Hashable, Sendable {
-  public enum Action: Hashable, Sendable {
+public struct WindowRule: Hashable, Sendable, Codable {
+  public enum Action: Hashable, Sendable, Codable {
     case float
     case tile
     case ignore
@@ -80,7 +80,7 @@ public struct WindowRule: Hashable, Sendable {
   }
 }
 
-public struct WorkspaceAssignment: Hashable, Sendable {
+public struct WorkspaceAssignment: Hashable, Sendable, Codable {
   public var workspace: String
   public var monitor: MonitorPattern
 
@@ -90,7 +90,7 @@ public struct WorkspaceAssignment: Hashable, Sendable {
   }
 }
 
-public struct Config: Hashable, Sendable {
+public struct Config: Hashable, Sendable, Codable {
   public static let mainMode = "main"
 
   public var innerGap: Double

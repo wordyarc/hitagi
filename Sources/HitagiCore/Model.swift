@@ -1,4 +1,4 @@
-public struct Monitor: Hashable, Sendable {
+public struct Monitor: Hashable, Sendable, Codable {
   public let id: MonitorID
   public var name: String
   public var frame: Rect
@@ -14,7 +14,7 @@ public struct Monitor: Hashable, Sendable {
   }
 }
 
-public struct App: Hashable, Sendable {
+public struct App: Hashable, Sendable, Codable {
   public let pid: ProcessID
   public var bundleID: String?
   public var name: String
@@ -33,7 +33,7 @@ public struct App: Hashable, Sendable {
   }
 }
 
-public struct WindowInfo: Hashable, Sendable {
+public struct WindowInfo: Hashable, Sendable, Codable {
   public var id: WindowID
   public var pid: ProcessID
   public var title: String
@@ -81,7 +81,7 @@ public enum WindowKind: Hashable, Sendable {
   case floating
 }
 
-public enum Placement: Hashable, Sendable {
+public enum Placement: Hashable, Sendable, Codable {
   case frame(Rect)
   case hidden(Point)
 }

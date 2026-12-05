@@ -1,0 +1,106 @@
+import Carbon.HIToolbox
+import HitagiCore
+
+private let hotkeySignature: OSType = 0x6869_7461
+
+@MainActor
+final class HotkeyCenter {
+  private struct Registration {
+    let reference: EventHotKeyRef
+    let hotkey: Hotkey
+  }
+
+  private let onPress: @MainActor (Hotkey) -> Void
+  private var handler: EventHandlerRef?
+  private var registrations: [UInt32: Registration] = [:]
+
+  init(onPress: @escaping @MainActor (Hotkey) -> Void) {
+    self.onPress = onPress
+  }
+
+  func register(_ hotkeys: [Hotkey]) {
+    unregisterAll()
+    guard !hotkeys.isEmpty, installHandler() else { return }
+    var seen: Set<Hotkey> = []
+    for hotkey in hotkeys where seen.insert(hotkey).inserted {
+      guard let code = KeyCodes.code(for: hotkey.key) else {
+        Diagnostics.hotkeys.error("Unknown key '\(hotkey.key, privacy: .public)'")
+        continue
+      }
+      let id = UInt32(registrations.count + 1)
+      var reference: EventHotKeyRef?
+      let status = RegisterEventHotKey(
+        code,
+        KeyCodes.carbonModifiers(hotkey.modifiers),
+        EventHotKeyID(signature: hotkeySignature, id: id),
+        GetEventDispatcherTarget(),
+        0,
+        &reference
+      )
+      guard status == noErr, let reference else {
+        Diagnostics.hotkeys.error(
+          "Cannot register '\(String(describing: hotkey), privacy: .public)': OSStatus \(status)")
+        continue
+      }
+      registrations[id] = Registration(reference: reference, hotkey: hotkey)
+    }
+  }
+
+  func stop() {
+    unregisterAll()
+    if let handler {
+      RemoveEventHandler(handler)
+      self.handler = nil
+    }
+  }
+
+  private func unregisterAll() {
+    for registration in registrations.values {
+      UnregisterEventHotKey(registration.reference)
+    }
+    registrations = [:]
+  }
+
+  private func installHandler() -> Bool {
+    guard handler == nil else { return true }
+    var spec = EventTypeSpec(
+      eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+    let status = InstallEventHandler(
+      GetEventDispatcherTarget(),
+      { _, event, context in
+        guard let event, let context else { return OSStatus(eventNotHandledErr) }
+        var id = EventHotKeyID()
+        let status = GetEventParameter(
+          event,
+          EventParamName(kEventParamDirectObject),
+          EventParamType(typeEventHotKeyID),
+          nil,
+          MemoryLayout<EventHotKeyID>.size,
+          nil,
+          &id
+        )
+        guard status == noErr, id.signature == hotkeySignature else {
+          return OSStatus(eventNotHandledErr)
+        }
+        let center = Unmanaged<HotkeyCenter>.fromOpaque(context).takeUnretainedValue()
+        let registration = id.id
+        MainActor.assumeIsolated { center.fire(registration) }
+        return noErr
+      },
+      1,
+      &spec,
+      Unmanaged.passUnretained(self).toOpaque(),
+      &handler
+    )
+    guard status == noErr else {
+      Diagnostics.hotkeys.error("Cannot install the hotkey handler: OSStatus \(status)")
+      return false
+    }
+    return true
+  }
+
+  private func fire(_ id: UInt32) {
+    guard let registration = registrations[id] else { return }
+    onPress(registration.hotkey)
+  }
+}

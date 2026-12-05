@@ -1,4 +1,4 @@
-public enum Event: Hashable, Sendable {
+public enum Event: Hashable, Sendable, Codable {
   case appLaunched(App)
   case appTerminated(ProcessID)
   case appHiddenChanged(ProcessID, isHidden: Bool)
@@ -21,7 +21,7 @@ public enum Event: Hashable, Sendable {
   case terminationRequested
 }
 
-public enum Effect: Hashable, Sendable {
+public enum Effect: Hashable, Sendable, Codable {
   case place(WindowID, ProcessID, Placement, Revision)
   case focus(WindowID, ProcessID, Revision)
   case close(WindowID, ProcessID)
@@ -33,7 +33,7 @@ public enum Effect: Hashable, Sendable {
   case broadcast(StateChange)
 }
 
-public enum StateChange: Hashable, Sendable {
+public enum StateChange: Hashable, Sendable, Codable {
   case workspaceFocused(String)
   case windowFocused(WindowID?)
   case modeChanged(String)

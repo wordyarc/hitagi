@@ -1,13 +1,29 @@
 import AppKit
+import HitagiCore
+import HitagiPlatform
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+  private let driver: CoreDriver
+  private let observesOnly: Bool
   private var statusItem: NSStatusItem?
+  private var signalSources: [any DispatchSourceSignal] = []
+  private var workspace = ""
+  private var mode = Config.mainMode
+
+  init(options: CoreDriver.Options) {
+    driver = CoreDriver(options: options)
+    observesOnly = options.observesOnly
+  }
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    item.button?.title = "hitagi"
-
     let menu = NSMenu()
+    if observesOnly {
+      menu.addItem(
+        withTitle: "Observing only: windows are not moved", action: nil, keyEquivalent: "")
+      menu.addItem(.separator())
+    }
     let quit = menu.addItem(
       withTitle: "Quit hitagi",
       action: #selector(NSApplication.terminate(_:)),
@@ -15,7 +31,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     )
     quit.target = NSApp
     item.menu = menu
-
     statusItem = item
+    updateTitle()
+
+    driver.onStateChange = { [weak self] change in self?.apply(change) }
+    installSignalHandlers()
+    driver.start()
+  }
+
+  func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    driver.terminate { NSApp.reply(toApplicationShouldTerminate: true) }
+    return .terminateLater
+  }
+
+  private func apply(_ change: StateChange) {
+    switch change {
+    case .workspaceFocused(let name): workspace = name
+    case .modeChanged(let name): mode = name
+    case .windowFocused: return
+    }
+    updateTitle()
+  }
+
+  private func updateTitle() {
+    var title = workspace.isEmpty ? "hitagi" : workspace
+    if mode != Config.mainMode {
+      title += " · \(mode)"
+    }
+    if observesOnly {
+      title += " (observing)"
+    }
+    statusItem?.button?.title = title
+  }
+
+  private func installSignalHandlers() {
+    signal(SIGPIPE, SIG_IGN)
+    for number in [SIGINT, SIGTERM] {
+      signal(number, SIG_IGN)
+      let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
+      source.setEventHandler { MainActor.assumeIsolated { NSApp.terminate(nil) } }
+      source.resume()
+      signalSources.append(source)
+    }
   }
 }

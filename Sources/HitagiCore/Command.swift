@@ -1,6 +1,6 @@
 import Foundation
 
-public enum Command: Hashable, Sendable {
+public enum Command: Hashable, Sendable, Codable {
   case focus(Direction)
   case focusWindow(WindowID)
   case move(Direction)
@@ -22,7 +22,7 @@ public enum Command: Hashable, Sendable {
   case reloadConfig
 }
 
-public enum LayoutDescriptor: Hashable, Sendable {
+public enum LayoutDescriptor: Hashable, Sendable, Codable {
   case tiles
   case accordion
   case horizontal
@@ -35,39 +35,39 @@ public enum LayoutDescriptor: Hashable, Sendable {
   case floating
 }
 
-public enum ResizeDimension: Hashable, Sendable {
+public enum ResizeDimension: Hashable, Sendable, Codable {
   case width
   case height
   case smart
   case smartOpposite
 }
 
-public enum ResizeAmount: Hashable, Sendable {
+public enum ResizeAmount: Hashable, Sendable, Codable {
   case by(Double)
   case to(Double)
 }
 
-public enum Toggle: Hashable, Sendable {
+public enum Toggle: Hashable, Sendable, Codable {
   case on
   case off
   case toggle
 }
 
-public enum WorkspaceTarget: Hashable, Sendable {
+public enum WorkspaceTarget: Hashable, Sendable, Codable {
   case name(String)
   case next
   case previous
   case backAndForth
 }
 
-public enum MonitorTarget: Hashable, Sendable {
+public enum MonitorTarget: Hashable, Sendable, Codable {
   case direction(Direction)
   case next
   case previous
   case pattern(MonitorPattern)
 }
 
-public enum MonitorPattern: Hashable, Sendable {
+public enum MonitorPattern: Hashable, Sendable, Codable {
   case main
   case secondary
   case index(Int)
@@ -88,7 +88,7 @@ public enum MonitorPattern: Hashable, Sendable {
   }
 }
 
-public struct CommandRequest: Hashable, Sendable {
+public struct CommandRequest: Hashable, Sendable, Codable {
   public var id: RequestID?
   public var commands: [Command]
   public var window: WindowID?
@@ -100,7 +100,7 @@ public struct CommandRequest: Hashable, Sendable {
   }
 }
 
-public enum CommandResult: Hashable, Sendable {
+public enum CommandResult: Hashable, Sendable, Codable {
   case success
   case failure(String)
 }

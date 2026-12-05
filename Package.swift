@@ -10,9 +10,12 @@ let package = Package(
   ],
   targets: [
     .target(name: "HitagiCore"),
-    .target(name: "HitagiPlatform", dependencies: ["HitagiCore"]),
+    .target(name: "HitagiIPC"),
+    .target(name: "HitagiPlatform", dependencies: ["HitagiCore", "HitagiIPC"]),
     .executableTarget(name: "HitagiApp", dependencies: ["HitagiCore", "HitagiPlatform"]),
-    .executableTarget(name: "HitagiCLI"),
+    .executableTarget(name: "HitagiCLI", dependencies: ["HitagiIPC"]),
     .testTarget(name: "HitagiCoreTests", dependencies: ["HitagiCore"]),
+    .testTarget(
+      name: "HitagiPlatformTests", dependencies: ["HitagiPlatform", "HitagiCore", "HitagiIPC"]),
   ]
 )

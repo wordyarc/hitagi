@@ -8,6 +8,19 @@ public enum CommandParseError: Error, Hashable, Sendable {
   case invalidArgument(command: String, argument: String)
 }
 
+extension CommandParseError: CustomStringConvertible {
+  public var description: String {
+    switch self {
+    case .empty: "No command given"
+    case .unterminatedQuote: "Unterminated quote"
+    case .unknownCommand(let name): "Unknown command '\(name)'"
+    case .missingArgument(let command): "'\(command)' needs an argument"
+    case .invalidArgument(let command, let argument):
+      "Invalid argument '\(argument)' for '\(command)'"
+    }
+  }
+}
+
 extension Command {
   public static func parse(_ text: String) throws(CommandParseError) -> [Command] {
     var commands: [Command] = []

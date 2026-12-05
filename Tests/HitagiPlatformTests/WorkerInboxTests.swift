@@ -1,0 +1,90 @@
+import HitagiCore
+import Testing
+
+@testable import HitagiPlatform
+
+struct WorkerInboxTests {
+  let pid = ProcessID(rawValue: 1)
+  let first = WindowID(rawValue: 1)
+  let second = WindowID(rawValue: 2)
+  let frame = Rect(x: 0, y: 0, width: 100, height: 100)
+
+  @Test func lastPlacementPerWindowWins() {
+    var inbox = WorkerInbox()
+    inbox.add(.place(first, pid, .frame(frame), Revision(rawValue: 1)))
+    inbox.add(.place(first, pid, .hidden(Point(x: 9, y: 9)), Revision(rawValue: 2)))
+    let batch = inbox.take()
+    #expect(batch.shown.isEmpty)
+    #expect(
+      batch.hidden == [
+        PendingPlacement(
+          window: first, placement: .hidden(Point(x: 9, y: 9)), revision: Revision(rawValue: 2))
+      ])
+    #expect(inbox.take().isEmpty)
+  }
+
+  @Test func batchShowsBeforeFocusBeforeHides() {
+    var inbox = WorkerInbox()
+    inbox.add(.place(second, pid, .hidden(Point(x: 1, y: 1)), Revision(rawValue: 1)))
+    inbox.add(.focus(first, pid, Revision(rawValue: 1)))
+    inbox.add(.place(first, pid, .frame(frame), Revision(rawValue: 1)))
+    inbox.add(.requestSnapshot(pid))
+    inbox.add(.requestSnapshot(pid))
+    let batch = inbox.take()
+    #expect(batch.shown.map(\.window) == [first])
+    #expect(batch.focus == PendingFocus(window: first, revision: Revision(rawValue: 1)))
+    #expect(batch.hidden.map(\.window) == [second])
+    #expect(batch.wantsSnapshot)
+  }
+
+  @Test func closeAndDestructionDropPendingPlacements() {
+    var inbox = WorkerInbox()
+    inbox.add(.place(first, pid, .frame(frame), Revision(rawValue: 1)))
+    inbox.add(.place(second, pid, .frame(frame), Revision(rawValue: 1)))
+    inbox.add(.close(first, pid))
+    inbox.discard(second)
+    let batch = inbox.take()
+    #expect(batch.shown.isEmpty)
+    #expect(batch.closes == [first])
+  }
+
+  @Test func restoreKeepsNewerTargets() {
+    var inbox = WorkerInbox()
+    let stale = PendingPlacement(
+      window: first, placement: .frame(frame), revision: Revision(rawValue: 1))
+    let untouched = PendingPlacement(
+      window: second, placement: .frame(frame), revision: Revision(rawValue: 1))
+    inbox.add(.place(first, pid, .hidden(Point(x: 0, y: 0)), Revision(rawValue: 2)))
+    inbox.restore([stale, untouched])
+    let batch = inbox.take()
+    #expect(batch.hidden.map(\.revision) == [Revision(rawValue: 2)])
+    #expect(batch.shown == [untouched])
+  }
+
+  @Test func focusCanBeTakenWithoutPlacements() {
+    var inbox = WorkerInbox()
+    inbox.add(.place(first, pid, .frame(frame), Revision(rawValue: 3)))
+    inbox.add(.focus(first, pid, Revision(rawValue: 3)))
+    #expect(inbox.takeFocus() == PendingFocus(window: first, revision: Revision(rawValue: 3)))
+    let batch = inbox.take()
+    #expect(batch.focus == nil)
+    #expect(batch.shown.count == 1)
+  }
+}
+
+struct FocusRevisionsTests {
+  @Test func newerRequestsSupersedeOlderOnes() {
+    let revisions = FocusRevisions()
+    revisions.request(Revision(rawValue: 4))
+    revisions.request(Revision(rawValue: 2))
+    #expect(revisions.isSuperseded(Revision(rawValue: 3)))
+    #expect(!revisions.isSuperseded(Revision(rawValue: 4)))
+  }
+
+  @Test func appliedRevisionOnlyGrows() {
+    let revisions = FocusRevisions()
+    revisions.markApplied(Revision(rawValue: 5))
+    revisions.markApplied(Revision(rawValue: 3))
+    #expect(revisions.lastApplied == Revision(rawValue: 5))
+  }
+}

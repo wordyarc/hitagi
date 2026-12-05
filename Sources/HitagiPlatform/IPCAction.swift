@@ -1,0 +1,94 @@
+import HitagiCore
+
+enum Query: String, CaseIterable, Sendable {
+  case workspaces
+  case windows
+  case monitors
+  case focused
+  case mode
+  case apps
+}
+
+enum IPCAction: Hashable, Sendable {
+  case commands([Command])
+  case query(Query, json: Bool)
+  case subscribe(json: Bool)
+  case help
+  case version
+
+  struct UsageError: Error, Hashable {
+    let message: String
+  }
+
+  static let usage = """
+    Usage: hitagi-cli <command> [arguments]
+
+      <command> [arguments]        run a command, e.g. `focus left`, `workspace 2`
+      dispatch <command> [args]    the same, spelled like hyprctl
+      --batch '<a>; <b>'           run several commands as one batch
+      query <what> [--json]        print state: \(Query.allCases.map(\.rawValue).joined(separator: ", "))
+      events [--json]              stream workspace, window and mode changes
+      reload                       reload the config
+      version                      print the protocol version
+
+    """
+
+  init(arguments: [String]) throws(UsageError) {
+    guard let verb = arguments.first else {
+      self = .help
+      return
+    }
+    let rest = Array(arguments.dropFirst())
+    switch verb {
+    case "help", "--help", "-h":
+      self = .help
+    case "version", "--version":
+      self = .version
+    case "query":
+      guard let what = rest.first else { throw UsageError(message: "query needs a subject") }
+      guard let query = Query(rawValue: what) else {
+        throw UsageError(message: "Unknown query '\(what)'")
+      }
+      self = .query(query, json: try Self.jsonFlag(in: rest.dropFirst()))
+    case "events":
+      self = .subscribe(json: try Self.jsonFlag(in: rest[...]))
+    case "reload":
+      guard rest.isEmpty else { throw UsageError(message: "reload takes no arguments") }
+      self = .commands([.reloadConfig])
+    case "--batch":
+      self = .commands(try Self.parse(script: rest.joined(separator: " ")))
+    case "dispatch":
+      if rest.first == "--batch" {
+        self = .commands(try Self.parse(script: rest.dropFirst().joined(separator: " ")))
+      } else {
+        self = .commands([try Self.parse(arguments: rest)])
+      }
+    default:
+      self = .commands([try Self.parse(arguments: arguments)])
+    }
+  }
+
+  private static func jsonFlag(in arguments: ArraySlice<String>) throws(UsageError) -> Bool {
+    switch Array(arguments) {
+    case []: false
+    case ["--json"], ["-j"]: true
+    default: throw UsageError(message: "Unexpected arguments: \(arguments.joined(separator: " "))")
+    }
+  }
+
+  private static func parse(script: String) throws(UsageError) -> [Command] {
+    do {
+      return try Command.parse(script)
+    } catch {
+      throw UsageError(message: error.description)
+    }
+  }
+
+  private static func parse(arguments: [String]) throws(UsageError) -> Command {
+    do {
+      return try Command.parse(arguments: arguments)
+    } catch {
+      throw UsageError(message: error.description)
+    }
+  }
+}

@@ -1,0 +1,50 @@
+import Foundation
+import HitagiCore
+import Testing
+
+struct CodingTests {
+  @Test(arguments: [
+    Event.windowFrameObserved(
+      window(1), Rect(x: 1, y: 2, width: 3, height: 4), afterRevision: Revision(rawValue: 7)),
+    .appSnapshot(pid, [info(1), info(2, subrole: "AXDialog")]),
+    .focusObserved(pid, nil, afterRevision: .initial),
+    .monitorsChanged([mainMonitor, rightMonitor]),
+    .hotkeyPressed(Hotkey([.option, .shift], "h")),
+    .command(
+      CommandRequest(
+        id: RequestID(rawValue: 3),
+        commands: try! Command.parse(
+          "workspace --wrap-around next; layout h_accordion; exec open .")
+      )),
+    .mouseButtonChanged(isPressed: true, location: Point(x: 5, y: 6)),
+  ])
+  func eventsSurviveJSON(_ event: Event) throws {
+    let data = try JSONEncoder().encode(event)
+    #expect(try JSONDecoder().decode(Event.self, from: data) == event)
+  }
+
+  @Test func configSurvivesJSON() throws {
+    let config = Config(
+      persistentWorkspaces: ["web"],
+      workspaceAssignments: [WorkspaceAssignment(workspace: "web", monitor: .secondary)],
+      windowRules: [WindowRule(bundleID: "com.example", titlePattern: "^Prefs", actions: [.float])],
+      startupCommands: [.exec("open -a Notes")]
+    )
+    let data = try JSONEncoder().encode(Event.configLoaded(config))
+    #expect(try JSONDecoder().decode(Event.self, from: data) == .configLoaded(config))
+  }
+
+  @Test func effectsSurviveJSON() throws {
+    var state = CoreState.make(windows: [1, 2])
+    let effects = try state.run("workspace 2") + [.reply(RequestID(rawValue: 1), .failure("x"))]
+    let data = try JSONEncoder().encode(effects)
+    #expect(try JSONDecoder().decode([Effect].self, from: data) == effects)
+  }
+
+  @Test func parseErrorsDescribeTheProblem() {
+    #expect(CommandParseError.unknownCommand("fly").description == "Unknown command 'fly'")
+    #expect(
+      CommandParseError.invalidArgument(command: "focus", argument: "sideways").description
+        == "Invalid argument 'sideways' for 'focus'")
+  }
+}

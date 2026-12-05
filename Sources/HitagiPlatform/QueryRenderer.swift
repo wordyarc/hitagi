@@ -1,0 +1,184 @@
+import Foundation
+import HitagiCore
+
+enum QueryRenderer {
+  private struct WorkspaceView: Encodable {
+    let name: String
+    let monitor: String?
+    let isVisible: Bool
+    let isFocused: Bool
+    let windows: [UInt32]
+  }
+
+  private struct WindowView: Encodable {
+    let id: UInt32
+    let pid: Int32
+    let app: String
+    let title: String
+    let workspace: String
+    let isFloating: Bool
+    let isMinimized: Bool
+    let isFullscreen: Bool
+    let frame: Rect
+  }
+
+  private struct MonitorView: Encodable {
+    let id: String
+    let name: String
+    let isMain: Bool
+    let workspace: String?
+    let frame: Rect
+    let visibleFrame: Rect
+  }
+
+  private struct FocusView: Encodable {
+    let workspace: String
+    let window: WindowView?
+  }
+
+  private struct AppView: Encodable {
+    let pid: Int32
+    let bundleID: String?
+    let name: String
+    let isHidden: Bool
+    let isResponsive: Bool
+  }
+
+  private struct EventView: Encodable {
+    let event: String
+    let value: String
+  }
+
+  static func render(_ query: Query, state: CoreState, json: Bool) -> String {
+    switch query {
+    case .workspaces:
+      let views = workspaces(in: state)
+      return json
+        ? encode(views)
+        : lines(views) { workspace in
+          var line = workspace.name
+          if workspace.isFocused { line += " *" }
+          if workspace.isVisible, let monitor = workspace.monitor {
+            line += " on \(state.monitors.first { $0.id.rawValue == monitor }?.name ?? monitor)"
+          }
+          return line + " (\(workspace.windows.count) windows)"
+        }
+    case .windows:
+      let views = state.windows.keys.sorted().compactMap { window(for: $0, in: state) }
+      return json ? encode(views) : lines(views, describe)
+    case .monitors:
+      let views = state.monitors.map { monitor in
+        MonitorView(
+          id: monitor.id.rawValue,
+          name: monitor.name,
+          isMain: monitor.isMain,
+          workspace: state.visibleWorkspaces[monitor.id],
+          frame: monitor.frame,
+          visibleFrame: monitor.visibleFrame
+        )
+      }
+      return json
+        ? encode(views)
+        : lines(views) { monitor in
+          "\(monitor.name)\(monitor.isMain ? " (main)" : ""): workspace "
+            + "\(monitor.workspace ?? "-"), \(describe(monitor.frame)), \(monitor.id)"
+        }
+    case .focused:
+      let view = FocusView(
+        workspace: state.focusedWorkspace,
+        window: state.focusedWindow.flatMap { window(for: $0, in: state) }
+      )
+      return json
+        ? encode(view)
+        : "workspace \(view.workspace)\n" + "window \(view.window.map(describe) ?? "-")\n"
+    case .mode:
+      return json ? encode(["mode": state.mode]) : state.mode + "\n"
+    case .apps:
+      let views = state.apps.keys.sorted().compactMap { pid in
+        state.apps[pid].map {
+          AppView(
+            pid: pid.rawValue,
+            bundleID: $0.bundleID,
+            name: $0.name,
+            isHidden: $0.isHidden,
+            isResponsive: $0.isResponsive
+          )
+        }
+      }
+      return json
+        ? encode(views)
+        : lines(views) { app in
+          var line = "\(app.pid) \(app.name)"
+          if let bundleID = app.bundleID { line += " (\(bundleID))" }
+          if app.isHidden { line += " hidden" }
+          if !app.isResponsive { line += " not responding" }
+          return line
+        }
+    }
+  }
+
+  static func line(for change: StateChange, json: Bool) -> String {
+    let (event, value): (String, String) =
+      switch change {
+      case .workspaceFocused(let name): ("workspace", name)
+      case .windowFocused(let window): ("window", window.map { String($0.rawValue) } ?? "")
+      case .modeChanged(let mode): ("mode", mode)
+      }
+    return json
+      ? encode(EventView(event: event, value: value), pretty: false) : "\(event)>>\(value)\n"
+  }
+
+  private static func workspaces(in state: CoreState) -> [WorkspaceView] {
+    state.workspaces.keys
+      .sorted { $0.compare($1, options: .numeric) == .orderedAscending }
+      .compactMap { name in
+        state.workspaces[name].map { workspace in
+          WorkspaceView(
+            name: name,
+            monitor: workspace.monitor?.rawValue,
+            isVisible: state.isVisible(name),
+            isFocused: state.focusedWorkspace == name,
+            windows: workspace.windows.map(\.rawValue)
+          )
+        }
+      }
+  }
+
+  private static func window(for id: WindowID, in state: CoreState) -> WindowView? {
+    guard let window = state.windows[id] else { return nil }
+    return WindowView(
+      id: id.rawValue,
+      pid: window.pid.rawValue,
+      app: state.apps[window.pid]?.name ?? "",
+      title: window.title,
+      workspace: window.workspace,
+      isFloating: window.kind == .floating,
+      isMinimized: window.isMinimized,
+      isFullscreen: window.isNativeFullscreen,
+      frame: window.frame
+    )
+  }
+
+  private static func describe(_ window: WindowView) -> String {
+    var line = "\(window.id) \(window.app) [\(window.workspace)]"
+    if window.isFloating { line += " floating" }
+    if window.isMinimized { line += " minimized" }
+    if window.isFullscreen { line += " fullscreen" }
+    return line + " \"\(window.title)\""
+  }
+
+  private static func describe(_ rect: Rect) -> String {
+    "\(Int(rect.width))x\(Int(rect.height)) at \(Int(rect.x)),\(Int(rect.y))"
+  }
+
+  private static func lines<View>(_ views: [View], _ describe: (View) -> String) -> String {
+    views.map { describe($0) + "\n" }.joined()
+  }
+
+  private static func encode(_ value: some Encodable, pretty: Bool = true) -> String {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = pretty ? [.prettyPrinted, .sortedKeys] : [.sortedKeys]
+    guard let data = try? encoder.encode(value) else { return "" }
+    return String(decoding: data, as: UTF8.self) + "\n"
+  }
+}

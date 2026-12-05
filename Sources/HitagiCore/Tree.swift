@@ -1,4 +1,4 @@
-public enum ContainerLayout: Hashable, Sendable {
+public enum ContainerLayout: Hashable, Sendable, Codable {
   case tiles
   case accordion
 }

@@ -1,0 +1,16 @@
+import Foundation
+import os
+
+enum Diagnostics {
+  static let subsystem = Bundle.main.bundleIdentifier ?? "hitagi"
+  static let driver = Logger(subsystem: subsystem, category: "driver")
+  static let worker = Logger(subsystem: subsystem, category: "worker")
+  static let ipc = Logger(subsystem: subsystem, category: "ipc")
+  static let hotkeys = Logger(subsystem: subsystem, category: "hotkeys")
+  static let signposts = OSSignposter(subsystem: subsystem, category: .pointsOfInterest)
+  static let axSignposts = OSSignposter(subsystem: subsystem, category: "ax")
+}
+
+func uptimeNanoseconds() -> UInt64 {
+  clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+}

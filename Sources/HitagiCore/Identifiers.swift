@@ -1,4 +1,4 @@
-public struct WindowID: RawRepresentable, Hashable, Comparable, Sendable {
+public struct WindowID: RawRepresentable, Hashable, Comparable, Sendable, Codable {
   public let rawValue: UInt32
 
   public init(rawValue: UInt32) {
@@ -10,7 +10,7 @@ public struct WindowID: RawRepresentable, Hashable, Comparable, Sendable {
   }
 }
 
-public struct ProcessID: RawRepresentable, Hashable, Comparable, Sendable {
+public struct ProcessID: RawRepresentable, Hashable, Comparable, Sendable, Codable {
   public let rawValue: Int32
 
   public init(rawValue: Int32) {
@@ -22,7 +22,7 @@ public struct ProcessID: RawRepresentable, Hashable, Comparable, Sendable {
   }
 }
 
-public struct MonitorID: RawRepresentable, Hashable, Sendable {
+public struct MonitorID: RawRepresentable, Hashable, Sendable, Codable {
   public let rawValue: String
 
   public init(rawValue: String) {
@@ -30,7 +30,7 @@ public struct MonitorID: RawRepresentable, Hashable, Sendable {
   }
 }
 
-public struct RequestID: RawRepresentable, Hashable, Sendable {
+public struct RequestID: RawRepresentable, Hashable, Sendable, Codable {
   public let rawValue: UInt64
 
   public init(rawValue: UInt64) {
@@ -38,7 +38,7 @@ public struct RequestID: RawRepresentable, Hashable, Sendable {
   }
 }
 
-public struct Revision: RawRepresentable, Hashable, Comparable, Sendable {
+public struct Revision: RawRepresentable, Hashable, Comparable, Sendable, Codable {
   public let rawValue: UInt64
 
   public init(rawValue: UInt64) {
