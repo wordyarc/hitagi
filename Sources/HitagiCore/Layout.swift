@@ -11,6 +11,13 @@ struct LayoutContext {
     node.windows.lazy.compactMap { recency[$0] }.min() ?? .max
   }
 
+  func mostRecent(of windows: [WindowID]) -> WindowID? {
+    windows.lazy
+      .filter(tiled.contains)
+      .compactMap { id in recency[id].map { (id, $0) } }
+      .min { $0.1 < $1.1 }?.0
+  }
+
   func activeChild(of container: Container) -> Int? {
     container.children.indices
       .filter { participates(container.children[$0].node) }
