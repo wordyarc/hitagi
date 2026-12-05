@@ -110,18 +110,6 @@ public struct Window: Hashable, Sendable {
   }
 }
 
-public struct StackBar: Hashable, Sendable, Codable {
-  public struct Tab: Hashable, Sendable, Codable {
-    public var window: WindowID
-    public var title: String
-    public var isActive: Bool
-  }
-
-  public var frame: Rect
-  public var orientation: Orientation
-  public var tabs: [Tab]
-}
-
 public struct Status: Hashable, Sendable {
   public var workspace: String
   public var monitors: [MonitorStatus]
@@ -154,9 +142,9 @@ public struct Workspace: Hashable, Sendable {
   public internal(set) var monitor: MonitorID?
   var homeMonitor: MonitorID?
 
-  init(name: String, orientation: Orientation, layout: ContainerLayout, monitor: MonitorID?) {
+  init(name: String, orientation: Orientation, monitor: MonitorID?) {
     self.name = name
-    root = Container(orientation: orientation, layout: layout)
+    root = Container(orientation: orientation)
     self.monitor = monitor
     homeMonitor = monitor
   }

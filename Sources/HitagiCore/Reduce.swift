@@ -28,7 +28,6 @@ public enum Effect: Hashable, Sendable, Codable {
   case place(WindowID, ProcessID, Placement, Revision)
   case focus(WindowID, ProcessID, Revision)
   case releaseFocus(Revision)
-  case showStackBars([StackBar])
   case close(WindowID, ProcessID)
   case requestSnapshot(ProcessID)
   case registerHotkeys([Hotkey])
@@ -60,14 +59,12 @@ public func coalesce(_ effects: [Effect]) -> [Effect] {
   var closed: Set<WindowID> = []
   var lastPlacement: [WindowID: Int] = [:]
   var lastFocus: Int?
-  var lastStackBars: Int?
   var lastHotkeys: Int?
   for (index, effect) in effects.enumerated() {
     switch effect {
     case .place(let window, _, _, _): lastPlacement[window] = index
     case .close(let window, _): closed.insert(window)
     case .focus, .releaseFocus: lastFocus = index
-    case .showStackBars: lastStackBars = index
     case .registerHotkeys: lastHotkeys = index
     default: break
     }
@@ -85,8 +82,6 @@ public func coalesce(_ effects: [Effect]) -> [Effect] {
       if case .frame = placement { shown.append(effect) } else { hidden.append(effect) }
     case .focus, .releaseFocus:
       if index == lastFocus { focused.append(effect) }
-    case .showStackBars:
-      if index == lastStackBars { rest.append(effect) }
     case .registerHotkeys:
       if index == lastHotkeys { rest.append(effect) }
     case .requestSnapshot(let pid):

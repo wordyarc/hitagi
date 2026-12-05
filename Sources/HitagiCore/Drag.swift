@@ -99,7 +99,7 @@ extension CoreState {
     for depth in stride(from: path.count - 1, through: 0, by: -1) {
       let containerPath = Array(path[..<depth])
       let container = space.root.container(at: containerPath)
-      guard container.orientation == axis, container.layout == .tiles else { continue }
+      guard container.orientation == axis else { continue }
       let visible = container.children.indices.filter {
         context.participates(container.children[$0].node)
       }

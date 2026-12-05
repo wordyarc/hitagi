@@ -393,10 +393,9 @@ extension CoreState {
       insert(id, into: window.workspace)
       workspaces[window.workspace]?.markRecent(id)
     default:
-      guard let path else { return .success }
-      workspaces[window.workspace]?.root.modifyContainer(at: path.dropLast()) { container in
-        if let layout = descriptor.layout { container.layout = layout }
-        if let orientation = descriptor.orientation { container.orientation = orientation }
+      guard let path, let orientation = descriptor.orientation else { return .success }
+      workspaces[window.workspace]?.root.modifyContainer(at: path.dropLast()) {
+        $0.orientation = orientation
       }
       normalize(window.workspace)
     }
@@ -426,9 +425,7 @@ extension CoreState {
       let visible = container.children.indices.filter {
         context.participates(container.children[$0].node)
       }
-      guard container.orientation == axis, container.layout == .tiles, visible.count > 1 else {
-        continue
-      }
+      guard container.orientation == axis, visible.count > 1 else { continue }
       let lengths = visible.map { container.children[$0].node.span(along: axis, frames: frames) }
       let total = lengths.reduce(0, +)
       let weights = visible.map { container.children[$0].weight }
@@ -516,7 +513,7 @@ extension Node {
         context.participates(container.children[$0].node)
       }
       let index =
-        container.orientation == direction.orientation && container.layout == .tiles
+        container.orientation == direction.orientation
         ? (direction.isForward ? visible.first : visible.last)
         : context.activeChild(of: container)
       return index.flatMap {
@@ -535,19 +532,11 @@ extension Node {
 }
 
 extension LayoutDescriptor {
-  var layout: ContainerLayout? {
-    switch self {
-    case .tiles, .horizontalTiles, .verticalTiles: .tiles
-    case .accordion, .horizontalAccordion, .verticalAccordion: .accordion
-    case .horizontal, .vertical, .tiling, .floating: nil
-    }
-  }
-
   var orientation: Orientation? {
     switch self {
-    case .horizontal, .horizontalTiles, .horizontalAccordion: .horizontal
-    case .vertical, .verticalTiles, .verticalAccordion: .vertical
-    case .tiles, .accordion, .tiling, .floating: nil
+    case .horizontal: .horizontal
+    case .vertical: .vertical
+    case .tiling, .floating: nil
     }
   }
 
@@ -556,9 +545,7 @@ extension LayoutDescriptor {
     case .tiling: return kind == .tiling
     case .floating: return kind == .floating
     default:
-      guard let parent else { return false }
-      return (layout.map { $0 == parent.layout } ?? true)
-        && (orientation.map { $0 == parent.orientation } ?? true)
+      return parent.map { $0.orientation == orientation } ?? false
     }
   }
 }

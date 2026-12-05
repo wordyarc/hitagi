@@ -58,12 +58,12 @@ struct TreeCommandTests {
 
   @Test func layoutCyclesThroughDescriptors() throws {
     var state = CoreState.make(windows: [1, 2])
-    try state.run("layout tiles horizontal vertical")
+    try state.run("layout horizontal vertical")
     #expect(state.tree() == "v[1 2]")
-    try state.run("layout tiles horizontal vertical")
+    try state.run("layout horizontal vertical")
     #expect(state.tree() == "h[1 2]")
-    try state.run("layout accordion")
-    #expect(state.tree() == "ha[1 2]")
+    try state.run("layout horizontal")
+    #expect(state.tree() == "h[1 2]")
   }
 
   @Test func floatingToggleRemovesWindowFromTree() throws {

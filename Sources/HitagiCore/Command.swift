@@ -31,14 +31,8 @@ extension Command {
 }
 
 public enum LayoutDescriptor: Hashable, Sendable, Codable {
-  case tiles
-  case accordion
   case horizontal
   case vertical
-  case horizontalTiles
-  case verticalTiles
-  case horizontalAccordion
-  case verticalAccordion
   case tiling
   case floating
 }

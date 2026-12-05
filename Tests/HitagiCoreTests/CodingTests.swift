@@ -14,7 +14,7 @@ struct CodingTests {
       CommandRequest(
         id: RequestID(rawValue: 3),
         commands: try! Command.parse(
-          "workspace --wrap-around next; layout h_accordion; exec open .")
+          "workspace --wrap-around next; layout vertical; exec open .")
       )),
     .mouseButtonChanged(isPressed: true, location: Point(x: 5, y: 6)),
     .secureInputChanged(isEnabled: true),
@@ -50,17 +50,8 @@ struct CodingTests {
 
   @Test func effectsSurviveJSON() throws {
     var state = CoreState.make(windows: [1, 2])
-    let tabbed = gaplessConfig.with {
-      $0.minTileWidth = 400
-      $0.accordionTabHeight = 24
-    }
-    var stacked = CoreState.make(config: tabbed, windows: [1, 2])
-    let bars = stacked.send(.windowCreated(info(3))).filter {
-      if case .showStackBars = $0 { true } else { false }
-    }
-    #expect(bars.count == 1)
     let effects =
-      try state.run("workspace 2") + bars + [
+      try state.run("workspace 2") + [
         .reply(RequestID(rawValue: 1), .failure("x")),
         .hotkeyFailed(Hotkey(.option, .h), "No window is focused"),
       ]

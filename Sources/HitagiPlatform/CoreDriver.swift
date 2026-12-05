@@ -35,7 +35,6 @@ public final class CoreDriver {
   private let snapshot: StateSnapshot
   private let accessibility: AccessibilityWatcher
   private let layoutStore = LayoutStore.standard()
-  private var stackBars: StackBars?
   private var recovery: WindowRecovery.Helper?
   private var savedLayout: SavedLayout?
   private var state = CoreState()
@@ -74,7 +73,6 @@ public final class CoreDriver {
     mailbox.setHandler { [weak self] in self?.drain() }
     if !options.observesOnly {
       recovery = WindowRecovery.startHelper()
-      stackBars = StackBars { [weak self] in self?.focusWindow($0) }
     }
     if let url = options.recordingURL {
       do {
@@ -190,10 +188,6 @@ public final class CoreDriver {
     utility.sync {}
     recovery?.process.terminate()
     handler()
-  }
-
-  private func focusWindow(_ id: WindowID) {
-    mailbox.post(.command(CommandRequest(commands: [.focusWindow(id)])))
   }
 
   private func press(_ hotkey: Hotkey, delay: UInt64) {
@@ -361,8 +355,6 @@ public final class CoreDriver {
             focusRevisions.markApplied(revision)
           }
         }
-      case .showStackBars(let bars):
-        stackBars?.show(bars)
       case .registerHotkeys(let list):
         if !options.observesOnly {
           hotkeys?.register(list)

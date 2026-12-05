@@ -195,10 +195,6 @@ extension CoreState {
           path[path.count - 1] += 1
         }
         workspaces[name]?.root.insert(.window(id), at: path)
-        if isCramped(id, in: name) {
-          workspaces[name]?.root.remove(id)
-          stack(id, onto: anchor, in: name)
-        }
       } else {
         let weight = space.root.averageWeight
         workspaces[name]?.root.children.append(Child(.window(id), weight: weight))
@@ -206,28 +202,6 @@ extension CoreState {
       normalize(name)
     }
     workspaces[name]?.recentWindows.append(id)
-  }
-
-  private func isCramped(_ id: WindowID, in name: String) -> Bool {
-    guard let space = workspaces[name], let path = space.root.path(to: id),
-      let frame = frames(of: name)[id]
-    else { return false }
-    let parent = space.root.container(at: path.dropLast())
-    let minimum =
-      parent.orientation == .horizontal ? config.minTileWidth : config.minTileHeight
-    return parent.layout == .tiles && frame.length(along: parent.orientation) < minimum
-  }
-
-  private mutating func stack(_ id: WindowID, onto anchor: WindowID, in name: String) {
-    guard let path = workspaces[name]?.root.path(to: anchor) else { return }
-    workspaces[name]?.root.modifyContainer(at: path.dropLast()) { parent in
-      parent.children[path[path.count - 1]].node = .container(
-        Container(
-          orientation: parent.orientation.opposite,
-          layout: .accordion,
-          children: [Child(.window(anchor)), Child(.window(id))]
-        ))
-    }
   }
 
   mutating func detach(_ id: WindowID) {

@@ -12,11 +12,6 @@ struct ConfigFileFormatTests {
       $0.innerGap = 1
       $0.outerGaps = Insets(all: 1)
       $0.defaultOrientation = .vertical
-      $0.defaultLayout = .accordion
-      $0.accordionPadding = 1
-      $0.accordionTabHeight = 1
-      $0.minTileWidth = 1
-      $0.minTileHeight = 1
       $0.flattensSingleChildContainers.toggle()
       $0.alternatesNestedOrientation.toggle()
       $0.persistentWorkspaces = ["x"]
@@ -32,10 +27,6 @@ struct ConfigFileFormatTests {
     #expect(config.innerGap == 8)
     #expect(config.outerGaps == Insets(all: 8))
     #expect(config.defaultOrientation == nil)
-    #expect(config.defaultLayout == .tiles)
-    #expect(config.minTileWidth == 400)
-    #expect(config.minTileHeight == 250)
-    #expect(config.accordionTabHeight == 24)
     #expect(config.modes.map(\.name) == [Config.mainMode, "service"])
   }
 
@@ -68,11 +59,6 @@ struct ConfigFileFormatTests {
         inner-gap = 4
         outer-gaps = { top = 30, bottom = 0 }
         default-orientation = "vertical"
-        default-layout = "accordion"
-        accordion-padding = 12.5
-        accordion-tab-height = 0
-        min-tile-width = 0
-        min-tile-height = 120
         flatten-single-child-containers = false
         alternate-nested-orientation = false
         persistent-workspaces = [1, "web"]
@@ -87,11 +73,6 @@ struct ConfigFileFormatTests {
     expected.innerGap = 4
     expected.outerGaps = Insets(top: 30, left: 8, bottom: 0, right: 8)
     expected.defaultOrientation = .vertical
-    expected.defaultLayout = .accordion
-    expected.accordionPadding = 12.5
-    expected.accordionTabHeight = 0
-    expected.minTileWidth = 0
-    expected.minTileHeight = 120
     expected.flattensSingleChildContainers = false
     expected.alternatesNestedOrientation = false
     expected.persistentWorkspaces = ["1", "web"]
@@ -170,8 +151,10 @@ struct ConfigFileFormatTests {
     ("inner-gap = -1", 1, 13, "'inner-gap' must not be negative"),
     ("inner-gap = ", 1, 13, "Expected a value"),
     (
-      "default-layout = \"grid\"", 1, 18, "'default-layout' must be one of \"tiles\", \"accordion\""
+      "default-orientation = \"diagonal\"", 1, 23,
+      "'default-orientation' must be one of \"auto\", \"horizontal\", \"vertical\""
     ),
+    ("min-tile-width = 400", 1, 1, "Unknown key 'min-tile-width'"),
     ("outer-gaps = { top = 1, middle = 2 }", 1, 25, "Unknown key 'outer-gaps.middle'"),
     (
       "flatten-single-child-containers = 1", 1, 35,

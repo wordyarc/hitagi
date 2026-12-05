@@ -7,8 +7,7 @@ struct InvariantTests {
     "focus left", "focus right", "focus up", "focus down",
     "move left", "move right", "move up", "move down",
     "swap left", "swap down", "join-with right", "join-with up",
-    "layout tiles horizontal vertical", "layout accordion horizontal vertical",
-    "layout floating tiling",
+    "layout horizontal vertical", "layout floating tiling",
     "resize smart +50", "resize smart-opposite -70", "balance-sizes", "flatten-workspace-tree",
     "fullscreen",
     "workspace 1", "workspace 2", "workspace 3", "workspace next --wrap-around",
@@ -83,8 +82,8 @@ struct InvariantTests {
       }
       #expect(Set(space.recentWindows) == Set(space.windows), comment)
       checkStructure(space.root, isRoot: true, comment: comment)
-      if state.isVisible(name), !space.root.containsAccordion,
-        space.fullscreenWindow == nil, let monitor = state.monitor(of: name)
+      if state.isVisible(name), space.fullscreenWindow == nil,
+        let monitor = state.monitor(of: name)
       {
         let area = state.tilingArea(of: monitor)
         let frames = state.frames(of: name).filter { space.root.contains($0.key) }.sorted {
@@ -126,14 +125,5 @@ struct InvariantTests {
         checkStructure(nested, isRoot: false, comment: comment)
       }
     }
-  }
-}
-
-extension Container {
-  var containsAccordion: Bool {
-    layout == .accordion
-      || children.contains {
-        if case .container(let nested) = $0.node { nested.containsAccordion } else { false }
-      }
   }
 }

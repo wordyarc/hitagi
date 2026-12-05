@@ -4,12 +4,12 @@ import Testing
 struct CommandParserTests {
   @Test func parsesBatchesWithFlags() throws {
     let commands = try Command.parse(
-      "focus left; move-node-to-workspace web --focus-follows-window; layout tiles h_accordion")
+      "focus left; move-node-to-workspace web --focus-follows-window; layout floating vertical")
     #expect(
       commands == [
         .focus(.left),
         .moveNodeToWorkspace(.name("web"), wrapsAround: false, focusFollowsWindow: true),
-        .layout([.tiles, .horizontalAccordion]),
+        .layout([.floating, .vertical]),
       ]
     )
   }

@@ -26,7 +26,6 @@ public struct CoreState: Equatable, Sendable {
   var detachedVisibleWorkspaces: [MonitorID: String] = [:]
   var announcedWorkspace: String?
   var announcedWindow: WindowID?
-  var announcedStackBars: [StackBar] = []
   var restoration: Restoration?
 
   public init(config: Config = .default) {
@@ -115,29 +114,6 @@ public struct CoreState: Equatable, Sendable {
     return frames
   }
 
-  var stackBars: [StackBar] {
-    guard canManageWindows, config.accordionTabHeight > 0 else { return [] }
-    return visibleWorkspaces.values.sorted().flatMap { name -> [StackBar] in
-      guard let space = workspaces[name], let monitor = monitor(of: name),
-        space.fullscreenWindow.map(isLaidOut) != true
-      else { return [] }
-      return space.root.arrangement(in: tilingArea(of: monitor), context: layoutContext(for: space))
-        .stacks.map { stack in
-          StackBar(
-            frame: stack.frame,
-            orientation: stack.orientation,
-            tabs: stack.windows.enumerated().map { index, id in
-              StackBar.Tab(window: id, title: tabTitle(of: id), isActive: index == stack.active)
-            })
-        }
-    }
-  }
-
-  private func tabTitle(of id: WindowID) -> String {
-    guard let window = windows[id] else { return "" }
-    return window.title.isEmpty ? apps[window.pid]?.name ?? "" : window.title
-  }
-
   func monitor(withID id: MonitorID) -> Monitor? {
     monitors.first { $0.id == id }
   }
@@ -158,8 +134,6 @@ public struct CoreState: Equatable, Sendable {
   func layoutContext(for workspace: Workspace) -> LayoutContext {
     LayoutContext(
       innerGap: config.innerGap,
-      accordionPadding: config.accordionPadding,
-      tabHeight: config.accordionTabHeight,
       tiled: Set(workspace.root.windows.filter(isLaidOut)),
       recency: Dictionary(
         workspace.recentWindows.enumerated().map { ($1, $0) },
@@ -188,7 +162,6 @@ public struct CoreState: Equatable, Sendable {
     workspaces[name] = Workspace(
       name: name,
       orientation: orientation,
-      layout: config.defaultLayout,
       monitor: monitor?.id
     )
   }

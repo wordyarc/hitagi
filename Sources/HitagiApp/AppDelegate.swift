@@ -149,7 +149,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let blocksHotkeys = !observesOnly && status?.isSecureInputEnabled == true
     let isPaused = status.map { !$0.isEnabled } ?? false
     if let button = statusItem?.button {
-      button.attributedTitle = title()
+      button.title = title()
       button.image =
         needsAttention
         ? NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: "Warning")
@@ -167,39 +167,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     renderWorkspaceItems()
   }
 
-  private func title() -> NSAttributedString {
-    let font = NSFont.menuBarFont(ofSize: 0)
-    let title = NSMutableAttributedString()
-    func append(_ text: String, color: NSColor = .labelColor, font: NSFont = font) {
-      title.append(
-        NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color]))
-    }
-    let groups = (status?.monitors ?? [])
-      .map { $0.workspaces.filter { $0.isVisible || !$0.apps.isEmpty } }
-      .filter { !$0.isEmpty }
-    if groups.isEmpty {
-      append(status?.workspace ?? "hitagi")
-    }
-    let focusedFont = NSFont.systemFont(ofSize: font.pointSize, weight: .bold)
-    for (index, group) in groups.enumerated() {
-      if index > 0 {
-        append(" | ", color: .tertiaryLabelColor)
-      }
-      for (position, workspace) in group.enumerated() {
-        if position > 0 {
-          append(" ")
-        }
-        append(
-          workspace.name,
-          color: workspace.isVisible ? .labelColor : .secondaryLabelColor,
-          font: workspace.isFocused ? focusedFont : font)
-      }
-    }
+  private func title() -> String {
+    var title = status?.workspace ?? "hitagi"
     if let mode = status?.mode, mode != Config.mainMode {
-      append(" · \(mode)")
+      title += " · \(mode)"
     }
     if observesOnly {
-      append(" (observing)")
+      title += " (observing)"
     }
     return title
   }

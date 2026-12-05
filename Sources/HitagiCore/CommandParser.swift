@@ -256,14 +256,8 @@ extension Toggle {
 extension LayoutDescriptor {
   init?(_ text: String) {
     switch text {
-    case "tiles": self = .tiles
-    case "accordion": self = .accordion
     case "horizontal": self = .horizontal
     case "vertical": self = .vertical
-    case "h_tiles": self = .horizontalTiles
-    case "v_tiles": self = .verticalTiles
-    case "h_accordion": self = .horizontalAccordion
-    case "v_accordion": self = .verticalAccordion
     case "tiling": self = .tiling
     case "floating": self = .floating
     default: return nil

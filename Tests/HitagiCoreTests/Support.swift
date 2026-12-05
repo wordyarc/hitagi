@@ -20,9 +20,6 @@ let pid = ProcessID(rawValue: 100)
 let gaplessConfig = Config.default.with {
   $0.innerGap = 0
   $0.outerGaps = .zero
-  $0.minTileWidth = 0
-  $0.minTileHeight = 0
-  $0.accordionTabHeight = 0
 }
 
 extension Config {
@@ -88,13 +85,7 @@ func describe(_ node: Node) -> String {
   case .window(let id):
     return String(id.rawValue)
   case .container(let container):
-    let prefix =
-      switch (container.orientation, container.layout) {
-      case (.horizontal, .tiles): "h"
-      case (.vertical, .tiles): "v"
-      case (.horizontal, .accordion): "ha"
-      case (.vertical, .accordion): "va"
-      }
+    let prefix = container.orientation == .horizontal ? "h" : "v"
     return prefix + "[" + container.children.map { describe($0.node) }.joined(separator: " ") + "]"
   }
 }

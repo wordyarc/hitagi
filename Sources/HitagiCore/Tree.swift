@@ -1,16 +1,9 @@
-public enum ContainerLayout: Hashable, Sendable, Codable {
-  case tiles
-  case accordion
-}
-
 public struct Container: Hashable, Sendable, Codable {
   public var orientation: Orientation
-  public var layout: ContainerLayout
   public var children: [Child]
 
-  public init(orientation: Orientation, layout: ContainerLayout = .tiles, children: [Child] = []) {
+  public init(orientation: Orientation, children: [Child] = []) {
     self.orientation = orientation
-    self.layout = layout
     self.children = children
   }
 }
