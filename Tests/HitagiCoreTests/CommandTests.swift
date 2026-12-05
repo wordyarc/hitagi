@@ -246,7 +246,7 @@ struct ModeTests {
       entered.contains(.registerHotkeys(Config.default.bindings(in: "service").map(\.hotkey))))
     state.send(.hotkeyPressed(Hotkey([], .f)))
     #expect(state.mode == Config.mainMode)
-    #expect(state.windows[window(2)]?.kind == .floating)
+    #expect(state.workspaces[state.focusedWorkspace]?.fullscreenWindow == window(2))
   }
 
   @Test func startupCommandsRunOnceAndExecSpawns() {

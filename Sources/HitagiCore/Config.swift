@@ -143,28 +143,32 @@ public struct Config: Hashable, Sendable, Codable {
   public static let defaultModes: [BindingMode] = {
     let directions: [(Key, Direction)] = [(.h, .left), (.j, .down), (.k, .up), (.l, .right)]
     let digits: [Key] = [
-      .digit1, .digit2, .digit3, .digit4, .digit5, .digit6, .digit7, .digit8, .digit9,
+      .digit1, .digit2, .digit3, .digit4, .digit5, .digit6, .digit7, .digit8, .digit9, .digit0,
     ]
+    let letters: [Key] = [
+      .a, .b, .c, .d, .e, .f, .g, .i, .m, .n, .o, .p, .q, .r, .s, .t, .u, .v, .w, .x, .y, .z,
+    ]
+    let workspaces =
+      digits.enumerated().map { ($1, String($0 + 1)) }
+      + letters.map { ($0, $0.rawValue.uppercased()) }
     var main: [Keybinding] = []
     main += directions.map { Keybinding(Hotkey(.option, $0), [.focus($1)]) }
     main += directions.map { Keybinding(Hotkey([.option, .shift], $0), [.move($1)]) }
-    main += digits.map {
+    main += workspaces.map {
       Keybinding(
-        Hotkey(.option, $0),
-        [.workspace(.name($0.rawValue), wrapsAround: false, autoBackAndForth: false)])
+        Hotkey(.option, $0), [.workspace(.name($1), wrapsAround: false, autoBackAndForth: false)])
     }
-    main += digits.map {
+    main += workspaces.map {
       Keybinding(
         Hotkey([.option, .shift], $0),
-        [.moveNodeToWorkspace(.name($0.rawValue), wrapsAround: false, focusFollowsWindow: false)]
-      )
+        [.moveNodeToWorkspace(.name($1), wrapsAround: false, focusFollowsWindow: false)])
     }
     main += [
       Keybinding(Hotkey(.option, .slash), [.layout([.tiles, .horizontal, .vertical])]),
       Keybinding(Hotkey(.option, .comma), [.layout([.accordion, .horizontal, .vertical])]),
       Keybinding(Hotkey(.option, .minus), [.resize(.smart, .by(-50))]),
       Keybinding(Hotkey(.option, .equal), [.resize(.smart, .by(50))]),
-      Keybinding(Hotkey(.option, .f), [.fullscreen(.toggle, keepsOuterGaps: true)]),
+      Keybinding(Hotkey([.option, .shift], .space), [.layout([.floating, .tiling])]),
       Keybinding(
         Hotkey(.option, .tab),
         [.workspace(.backAndForth, wrapsAround: false, autoBackAndForth: false)]),
@@ -175,7 +179,7 @@ public struct Config: Hashable, Sendable, Codable {
     let service = [
       Keybinding(Hotkey([], .escape), [.reloadConfig, .mode(mainMode)]),
       Keybinding(Hotkey([], .r), [.flattenWorkspaceTree, .mode(mainMode)]),
-      Keybinding(Hotkey([], .f), [.layout([.floating, .tiling]), .mode(mainMode)]),
+      Keybinding(Hotkey([], .f), [.fullscreen(.toggle, keepsOuterGaps: true), .mode(mainMode)]),
       Keybinding(Hotkey([], .b), [.balanceSizes, .mode(mainMode)]),
       Keybinding(Hotkey([], .backspace), [.close, .mode(mainMode)]),
     ]
