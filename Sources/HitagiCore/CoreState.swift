@@ -21,6 +21,7 @@ public struct CoreState: Equatable, Sendable {
   var pendingConfigReplies: [RequestID] = []
   var isMouseDown = false
   var requestedFocus: WindowID?
+  var focusTarget: WindowID?
   var pendingFocusRevision = Revision.initial
   var detachedVisibleWorkspaces: [MonitorID: String] = [:]
   var announcedWorkspace: String?

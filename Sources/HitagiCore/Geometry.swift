@@ -86,6 +86,17 @@ public struct Rect: Hashable, Sendable, Codable {
     return Rect(x: left, y: top, width: maxX.rounded() - left, height: maxY.rounded() - top)
   }
 
+  func centered(on center: Point, within bounds: Rect) -> Rect {
+    let width = min(width, bounds.width)
+    let height = min(height, bounds.height)
+    return Rect(
+      x: min(max(center.x - width / 2, bounds.minX), bounds.maxX - width),
+      y: min(max(center.y - height / 2, bounds.minY), bounds.maxY - height),
+      width: width,
+      height: height
+    ).rounded()
+  }
+
   func start(along orientation: Orientation) -> Double {
     orientation == .horizontal ? minX : minY
   }

@@ -11,12 +11,50 @@ extension CoreState {
           if workspaces[window.workspace]?.fullscreenWindow != id {
             resizeEdges(of: id, from: origin, to: window.frame, laidOutAt: laidOut)
           }
+        } else if let name = visibleWorkspace(at: location), name != window.workspace {
+          drop(id, at: location, into: name)
         } else if let target = tile(at: location, in: window.workspace, excluding: id) {
           swapWindows(id, target, in: window.workspace)
         }
       }
       windows[id]?.requested = nil
     }
+    for id in windows.keys.sorted() {
+      moveFloatingWindowToItsMonitor(id)
+    }
+  }
+
+  mutating func moveFloatingWindowToItsMonitor(_ id: WindowID) {
+    guard canManageWindows, let window = windows[id], window.kind == .floating, isLaidOut(id),
+      isVisible(window.workspace), workspaces[window.workspace]?.fullscreenWindow != id,
+      let name = visibleWorkspace(at: window.floatingFrame.center), name != window.workspace
+    else { return }
+    let isFocused = focusedWindow == id
+    detach(id)
+    insert(id, into: name)
+    if isFocused {
+      focus(id)
+    }
+  }
+
+  private func visibleWorkspace(at location: Point) -> String? {
+    monitors.first { $0.frame.contains(location) }.flatMap { visibleWorkspaces[$0.id] }
+  }
+
+  private mutating func drop(_ id: WindowID, at location: Point, into name: String) {
+    let target = tile(at: location, in: name, excluding: id)
+    let before = target.flatMap { target -> Bool? in
+      guard let space = workspaces[name], let path = space.root.path(to: target),
+        let frame = frames(of: name)[target]
+      else { return nil }
+      return switch space.root.container(at: path.dropLast()).orientation {
+      case .horizontal: location.x < frame.center.x
+      case .vertical: location.y < frame.center.y
+      }
+    }
+    detach(id)
+    insert(id, into: name, beside: target, before: before ?? false)
+    focus(id)
   }
 
   private func tile(at location: Point, in workspace: String, excluding id: WindowID) -> WindowID? {

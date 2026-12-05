@@ -167,16 +167,21 @@ extension CoreState {
     }
   }
 
-  mutating func insert(_ id: WindowID, into name: String) {
+  mutating func insert(
+    _ id: WindowID, into name: String, beside neighbor: WindowID? = nil, before: Bool = false
+  ) {
     guard let window = windows[id], let space = workspaces[name] else { return }
     windows[id]?.workspace = name
     switch window.kind {
     case .floating:
       workspaces[name]?.floating.append(id)
     case .tiling:
-      let anchor = space.recentWindows.first { space.root.contains($0) && isLaidOut($0) }
+      let anchor =
+        neighbor ?? space.recentWindows.first { space.root.contains($0) && isLaidOut($0) }
       if let anchor, var path = space.root.path(to: anchor) {
-        path[path.count - 1] += 1
+        if !before {
+          path[path.count - 1] += 1
+        }
         workspaces[name]?.root.insert(.window(id), at: path)
         if isCramped(id, in: name) {
           workspaces[name]?.root.remove(id)
@@ -235,6 +240,9 @@ extension CoreState {
     case .floating where workspaces[window.workspace]?.fullscreenWindow != id:
       windows[id]?.floatingFrame = frame
       windows[id]?.requested = .frame(frame)
+      if !isMouseDown {
+        moveFloatingWindowToItsMonitor(id)
+      }
     case .floating, .tiling:
       if canManageWindows, isMouseDown, window.displacedFrom == nil,
         window.requested != .frame(frame)

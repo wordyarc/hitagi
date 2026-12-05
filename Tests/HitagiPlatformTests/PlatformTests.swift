@@ -124,3 +124,31 @@ struct RunLoopExecutorTests {
     probe.executor.stop()
   }
 }
+
+struct ShellTests {
+  @Test func launchdSearchPathGainsTheBundleAndPackageManagers() {
+    let environment = Shell.environment(
+      inheriting: ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": "/Users/me"],
+      executableDirectory: "/Applications/hitagi.app/Contents/MacOS")
+    #expect(
+      environment["PATH"]
+        == "/Applications/hitagi.app/Contents/MacOS:/opt/homebrew/bin:/opt/homebrew/sbin:"
+        + "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin")
+    #expect(environment["HOME"] == "/Users/me")
+  }
+
+  @Test func inheritedDirectoriesKeepTheirOrder() {
+    let environment = Shell.environment(
+      inheriting: ["PATH": "/Users/me/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin"],
+      executableDirectory: nil)
+    #expect(
+      environment["PATH"]
+        == "/opt/homebrew/sbin:/Users/me/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin")
+  }
+
+  @Test func missingSearchPathFallsBackToTheSystemDefault() {
+    #expect(
+      Shell.environment(inheriting: [:], executableDirectory: nil)["PATH"]
+        == "/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin")
+  }
+}

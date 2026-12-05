@@ -56,10 +56,14 @@ extension CoreState {
       if let target, target != requestedFocus, let pid = windows[target]?.pid {
         pendingFocusRevision = revision
         effects.append(.focus(target, pid, revision))
+      } else if target == nil, let previous = focusTarget, needsFocusRelease(after: previous) {
+        pendingFocusRevision = revision
+        effects.append(.releaseFocus(revision))
       }
       if target != nil || workspaces[focusedWorkspace]?.isEmpty == true {
         requestedFocus = target
       }
+      focusTarget = target
     }
     if announcedWorkspace != focusedWorkspace {
       announcedWorkspace = focusedWorkspace
@@ -70,6 +74,11 @@ extension CoreState {
       effects.append(.broadcast(.windowFocused(focusedWindow)))
     }
     return effects
+  }
+
+  private func needsFocusRelease(after previous: WindowID) -> Bool {
+    guard let window = windows[previous] else { return true }
+    return isLaidOut(previous) && !isVisible(window.workspace)
   }
 
   mutating func revealAll() -> [Effect] {

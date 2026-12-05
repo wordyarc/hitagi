@@ -70,9 +70,20 @@ struct TreeCommandTests {
     var state = CoreState.make(windows: [1, 2])
     try state.run("layout floating tiling")
     #expect(state.tree() == "h[1]")
-    #expect(state.windows[window(2)]?.floatingFrame == Rect(x: 500, y: 0, width: 500, height: 600))
+    #expect(
+      state.windows[window(2)]?.floatingFrame == Rect(x: 600, y: 200, width: 300, height: 200))
     try state.run("layout floating tiling")
     #expect(state.tree() == "h[1 2]")
+  }
+
+  @Test func floatingRestoresTheLastFloatingSizeWithinTheMonitor() throws {
+    var state = CoreState.make(windows: [1])
+    state.send(.windowCreated(info(2, frame: Rect(x: 0, y: 0, width: 900, height: 500))))
+    state.send(.focusObserved(pid, window(2), afterRevision: state.revision))
+    let effects = try state.run("layout floating")
+    let restored = Rect(x: 100, y: 50, width: 900, height: 500)
+    #expect(state.windows[window(2)]?.floatingFrame == restored)
+    #expect(placements(in: effects)[window(2)] == .frame(restored))
   }
 
   @Test func resizeRedistributesWeights() throws {

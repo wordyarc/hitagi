@@ -84,4 +84,53 @@ struct DragTests {
     #expect(placements(in: effects).isEmpty)
     #expect(state.workspaces["1"]?.root.children.map(\.weight) == [1, 1])
   }
+
+  @Test func tilesDroppedOnAnotherMonitorJoinItsWorkspaceBesideTheTargetTile() throws {
+    var state = CoreState.make(monitors: [mainMonitor, rightMonitor], windows: [1, 2])
+    try state.run("focus-monitor right")
+    state.send(.windowCreated(info(3)))
+    state.send(.focusObserved(pid, window(2), afterRevision: state.revision))
+    let effects = drag(
+      2, to: Rect(x: 1050, y: 0, width: 500, height: 600), droppingAt: Point(x: 1100, y: 300),
+      in: &state)
+    #expect(state.tree("1") == "h[1]")
+    #expect(state.tree("2") == "h[2 3]")
+    #expect(state.focusedWindow == window(2))
+    #expect(
+      placements(in: effects)[window(2)] == .frame(Rect(x: 1000, y: 0, width: 400, height: 600)))
+  }
+
+  @Test func tilesDroppedOnAnEmptyMonitorFillIt() throws {
+    var state = CoreState.make(monitors: [mainMonitor, rightMonitor], windows: [1, 2])
+    drag(
+      2, to: Rect(x: 1200, y: 0, width: 500, height: 600), droppingAt: Point(x: 1300, y: 10),
+      in: &state)
+    #expect(state.tree("1") == "h[1]")
+    #expect(state.tree("2") == "h[2]")
+    #expect(state.focusedWorkspace == "2")
+  }
+
+  @Test func floatingWindowsDroppedOnAnotherMonitorStayThere() throws {
+    var state = CoreState.make(monitors: [mainMonitor, rightMonitor])
+    let dialog = info(1, frame: Rect(x: 100, y: 100, width: 200, height: 100), subrole: "AXDialog")
+    state.send(.windowCreated(dialog))
+    state.send(.focusObserved(pid, window(1), afterRevision: state.revision))
+    drag(1, to: Rect(x: 1200, y: 100, width: 200, height: 100), in: &state)
+    #expect(state.windows[window(1)]?.workspace == "2")
+    #expect(state.focusedWorkspace == "2")
+    try state.run("focus-monitor left")
+    #expect(placements(in: try state.run("workspace 7"))[window(1)] == nil)
+  }
+
+  @Test func floatingWindowsMovedByTheirAppFollowTheMonitor() {
+    var state = CoreState.make(monitors: [mainMonitor, rightMonitor], windows: [1])
+    let dialog = info(2, frame: Rect(x: 100, y: 100, width: 200, height: 100), subrole: "AXDialog")
+    state.send(.windowCreated(dialog))
+    state.send(
+      .windowFrameObserved(
+        window(2), Rect(x: 1200, y: 100, width: 200, height: 100), afterRevision: state.revision))
+    #expect(state.windows[window(2)]?.workspace == "2")
+    #expect(state.focusedWorkspace == "1")
+    #expect(state.focusedWindow == window(1))
+  }
 }

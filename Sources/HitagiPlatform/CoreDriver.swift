@@ -319,6 +319,23 @@ public final class CoreDriver {
         } else {
           routed[pid, default: []].append(effect)
         }
+      case .releaseFocus(let revision):
+        focusRevisions.request(revision)
+        if adoptsSystemFocus || options.observesOnly {
+          focusRevisions.markApplied(revision)
+        } else {
+          utility.async { [focusRevisions] in
+            if !focusRevisions.isSuperseded(revision) {
+              do throws(AXFailure) {
+                try AX.activateOwnApplication()
+              } catch {
+                Diagnostics.driver.notice(
+                  "Cannot release the focus: AX error \(error.code.rawValue)")
+              }
+            }
+            focusRevisions.markApplied(revision)
+          }
+        }
       case .flashFocus(let frame):
         if !options.observesOnly {
           focusFlash.show(around: frame, gap: state.config.innerGap)

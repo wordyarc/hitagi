@@ -94,6 +94,7 @@ actor AppWorker {
   private var windows: [WindowID: TrackedWindow] = [:]
   private var windowIDs: [AXUIElement: WindowID] = [:]
   private var observations = Observations()
+  private var lastFocused: WindowID?
   private var health = Health.healthy
   private var isSubscribed = false
   private var subscriptionAttempts = 0
@@ -202,6 +203,7 @@ actor AppWorker {
     windows = [:]
     windowIDs = [:]
     observations = Observations()
+    lastFocused = nil
   }
 
   private func subscribe() {
@@ -365,8 +367,22 @@ actor AppWorker {
         focused = id
       }
     }
+    if let previous = lastFocused, previous != focused {
+      output += checkExistence(of: previous)
+    }
+    lastFocused = focused
     output.append(.focusObserved(pid, focused, afterRevision: stamp))
     return output
+  }
+
+  private func checkExistence(of id: WindowID) -> [Event] {
+    guard let window = windows[id] else { return [] }
+    do {
+      _ = try window.element.value(of: kAXRoleAttribute)
+      return []
+    } catch {
+      return handle(error, of: id)
+    }
   }
 
   private func snapshot() {

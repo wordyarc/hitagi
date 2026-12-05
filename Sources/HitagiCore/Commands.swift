@@ -358,10 +358,14 @@ extension CoreState {
     }
     switch descriptor {
     case .floating:
-      let frame = frames(of: window.workspace)[id] ?? window.frame
+      let tile = frames(of: window.workspace)[id] ?? window.frame
+      let remembered = window.floatingFrame
+      let bounds = monitor(of: window.workspace)?.visibleFrame ?? tile
       detach(id)
       windows[id]?.kind = .floating
-      windows[id]?.floatingFrame = frame
+      windows[id]?.floatingFrame =
+        remembered.width >= 1 && remembered.height >= 1
+        ? remembered.centered(on: tile.center, within: bounds) : tile
       workspaces[window.workspace]?.floating.append(id)
       workspaces[window.workspace]?.markRecent(id)
     case .tiling:

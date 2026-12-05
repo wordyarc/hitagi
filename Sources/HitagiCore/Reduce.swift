@@ -26,6 +26,7 @@ public enum Event: Hashable, Sendable, Codable {
 public enum Effect: Hashable, Sendable, Codable {
   case place(WindowID, ProcessID, Placement, Revision)
   case focus(WindowID, ProcessID, Revision)
+  case releaseFocus(Revision)
   case flashFocus(Rect)
   case close(WindowID, ProcessID)
   case requestSnapshot(ProcessID)
@@ -64,7 +65,7 @@ public func coalesce(_ effects: [Effect]) -> [Effect] {
     switch effect {
     case .place(let window, _, _, _): lastPlacement[window] = index
     case .close(let window, _): closed.insert(window)
-    case .focus: lastFocus = index
+    case .focus, .releaseFocus: lastFocus = index
     case .flashFocus: lastFlash = index
     case .registerHotkeys: lastHotkeys = index
     default: break
@@ -81,7 +82,7 @@ public func coalesce(_ effects: [Effect]) -> [Effect] {
     case .place(let window, _, let placement, _):
       guard lastPlacement[window] == index, !closed.contains(window) else { continue }
       if case .frame = placement { shown.append(effect) } else { hidden.append(effect) }
-    case .focus:
+    case .focus, .releaseFocus:
       if index == lastFocus { focused.append(effect) }
     case .flashFocus:
       if index == lastFlash { rest.append(effect) }
