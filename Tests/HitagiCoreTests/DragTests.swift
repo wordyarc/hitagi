@@ -63,6 +63,15 @@ struct DragTests {
     #expect(state.workspaces["1"]?.root.children.map(\.weight) == [1, 1])
   }
 
+  @Test func draggingAnEdgeBesideAFullscreenTileMovesItByTheDraggedDistance() throws {
+    var state = CoreState.make(windows: [1, 2, 3])
+    try state.run("fullscreen")
+    drag(2, to: Rect(x: 333, y: 0, width: 434, height: 600), in: &state)
+    try state.run("fullscreen")
+    #expect(state.frame(of: 2) == Rect(x: 333, y: 0, width: 434, height: 600))
+    #expect(state.frame(of: 3) == Rect(x: 767, y: 0, width: 233, height: 600))
+  }
+
   @Test func sizeConstrainedWindowsStillSwapOnDrop() {
     var state = CoreState.make(windows: [1, 2])
     state.send(

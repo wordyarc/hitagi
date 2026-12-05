@@ -56,6 +56,15 @@ struct TreeCommandTests {
     #expect(state.frame(of: 1) == Rect(x: 700, y: 0, width: 300, height: 600))
   }
 
+  @Test func resizingAFullscreenWindowResizesItsTile() throws {
+    var state = CoreState.make(windows: [1, 2])
+    try state.run("fullscreen")
+    try state.run("resize width +100")
+    try state.run("fullscreen")
+    #expect(state.frame(of: 1) == Rect(x: 0, y: 0, width: 400, height: 600))
+    #expect(state.frame(of: 2) == Rect(x: 400, y: 0, width: 600, height: 600))
+  }
+
   @Test func orientationCyclesThroughTheGivenOrientations() throws {
     var state = CoreState.make(windows: [1, 2])
     try state.run("orientation horizontal vertical")

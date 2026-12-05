@@ -539,7 +539,7 @@ extension CoreState {
       case .smart: split.orientation
       case .smartOpposite: split.orientation.opposite
       }
-    let frames = frames(of: name)
+    let frames = tileFrames(of: name)
     for depth in stride(from: path.count - 1, through: 0, by: -1) {
       let containerPath = Array(path[..<depth])
       let container = space.root.container(at: containerPath)
