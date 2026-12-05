@@ -14,6 +14,7 @@ public enum Event: Hashable, Sendable, Codable {
   case monitorsChanged([Monitor])
   case sessionChanged(isActive: Bool)
   case accessibilityChanged(isGranted: Bool)
+  case secureInputChanged(isEnabled: Bool)
   case mouseButtonChanged(isPressed: Bool, location: Point)
   case hotkeyPressed(Hotkey)
   case command(CommandRequest)
@@ -25,9 +26,11 @@ public enum Event: Hashable, Sendable, Codable {
 public enum Effect: Hashable, Sendable, Codable {
   case place(WindowID, ProcessID, Placement, Revision)
   case focus(WindowID, ProcessID, Revision)
+  case flashFocus(Rect)
   case close(WindowID, ProcessID)
   case requestSnapshot(ProcessID)
   case registerHotkeys([Hotkey])
+  case hotkeyFailed(Hotkey, String)
   case spawn(String)
   case reloadConfig
   case reply(RequestID, CommandResult)
@@ -55,12 +58,14 @@ public func coalesce(_ effects: [Effect]) -> [Effect] {
   var closed: Set<WindowID> = []
   var lastPlacement: [WindowID: Int] = [:]
   var lastFocus: Int?
+  var lastFlash: Int?
   var lastHotkeys: Int?
   for (index, effect) in effects.enumerated() {
     switch effect {
     case .place(let window, _, _, _): lastPlacement[window] = index
     case .close(let window, _): closed.insert(window)
     case .focus: lastFocus = index
+    case .flashFocus: lastFlash = index
     case .registerHotkeys: lastHotkeys = index
     default: break
     }
@@ -78,6 +83,8 @@ public func coalesce(_ effects: [Effect]) -> [Effect] {
       if case .frame = placement { shown.append(effect) } else { hidden.append(effect) }
     case .focus:
       if index == lastFocus { focused.append(effect) }
+    case .flashFocus:
+      if index == lastFlash { rest.append(effect) }
     case .registerHotkeys:
       if index == lastHotkeys { rest.append(effect) }
     case .requestSnapshot(let pid):

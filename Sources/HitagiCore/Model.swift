@@ -117,10 +117,24 @@ public struct Window: Hashable, Sendable {
 
 public struct Status: Hashable, Sendable {
   public var workspace: String
+  public var monitors: [MonitorStatus]
   public var mode: String
   public var isEnabled: Bool
   public var isAccessibilityGranted: Bool
+  public var isSecureInputEnabled: Bool
   public var configError: String?
+}
+
+public struct MonitorStatus: Hashable, Sendable {
+  public var name: String
+  public var workspaces: [WorkspaceStatus]
+}
+
+public struct WorkspaceStatus: Hashable, Sendable {
+  public var name: String
+  public var windowCount: Int
+  public var isVisible: Bool
+  public var isFocused: Bool
 }
 
 public struct Workspace: Hashable, Sendable {

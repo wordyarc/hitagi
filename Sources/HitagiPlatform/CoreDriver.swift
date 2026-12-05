@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import HitagiCore
 import HitagiIPC
 
@@ -17,6 +18,7 @@ public final class CoreDriver {
   }
 
   private static let accessibilityPollInterval = 2.0
+  private static let secureInputPollInterval = 2.0
   private static let reconcileInterval = 5.0
   private static let reconcileQuietPeriod = 0.25
   private static let terminationTimeout = 1.0
@@ -32,6 +34,7 @@ public final class CoreDriver {
   private let configWatcher: ConfigWatcher
   private let snapshot: StateSnapshot
   private let accessibility: AccessibilityWatcher
+  private let focusFlash = FocusFlash()
   private var state = CoreState()
   private var publishedStatus: Status?
   private var recorder: EventRecorder?
@@ -45,6 +48,7 @@ public final class CoreDriver {
   private var windowListSchedule = WindowListSchedule()
   private var terminationHandler: (@MainActor () -> Void)?
   private var hasAccessibility = false
+  private var isSecureInputEnabled = false
   private var adoptsSystemFocus = true
   private var isStarted = false
   private var isTerminating = false
@@ -89,6 +93,10 @@ public final class CoreDriver {
       accessibility.check(prompting: true)
     }
     schedule(every: Self.accessibilityPollInterval, on: utility) { accessibility.check() }
+    checkSecureInput()
+    schedule(every: Self.secureInputPollInterval, on: .main) { [weak self] in
+      MainActor.assumeIsolated { self?.checkSecureInput() }
+    }
     schedule(every: Self.reconcileInterval, on: .main) { [weak self] in
       MainActor.assumeIsolated { self?.requestWindowListIfDue() }
     }
@@ -143,6 +151,14 @@ public final class CoreDriver {
     mailbox.post(.command(CommandRequest(commands: [.enable(isEnabled ? .on : .off)])))
   }
 
+  public func focusWorkspace(_ name: String) {
+    mailbox.post(
+      .command(
+        CommandRequest(commands: [
+          .workspace(.name(name), wrapsAround: false, autoBackAndForth: false)
+        ])))
+  }
+
   public var configEditor: URL {
     configWatcher.file.editor
   }
@@ -172,6 +188,13 @@ public final class CoreDriver {
     nextTraceID += 1
     mailbox.post(.hotkeyPressed(hotkey))
     drain(trace: trace)
+  }
+
+  private func checkSecureInput() {
+    let isEnabled = IsSecureEventInputEnabled()
+    guard isEnabled != isSecureInputEnabled else { return }
+    isSecureInputEnabled = isEnabled
+    mailbox.post(.secureInputChanged(isEnabled: isEnabled))
   }
 
   private func handle(_ signal: SystemSignal) {
@@ -296,10 +319,18 @@ public final class CoreDriver {
         } else {
           routed[pid, default: []].append(effect)
         }
+      case .flashFocus(let frame):
+        if !options.observesOnly {
+          focusFlash.show(around: frame, gap: state.config.innerGap)
+        }
       case .registerHotkeys(let list):
         if !options.observesOnly {
           hotkeys?.register(list)
         }
+      case .hotkeyFailed(let hotkey, let message):
+        Diagnostics.hotkeys.notice(
+          "\(hotkey.description, privacy: .public): \(message, privacy: .public)")
+        NSSound.beep()
       case .spawn(let script):
         utility.async { Shell.spawn(script) }
       case .reloadConfig:

@@ -18,6 +18,12 @@ struct CoordinateTests {
     #expect(CocoaCoordinates.rect(rect, primaryHeight: 1000).y == -1080)
   }
 
+  @Test func coreRectsFlipBackToCocoa() {
+    let rect = CGRect(x: 100, y: 50, width: 400, height: 300)
+    let core = CocoaCoordinates.rect(rect, primaryHeight: 1000)
+    #expect(CocoaCoordinates.cocoaRect(core, primaryHeight: 1000) == rect)
+  }
+
   @Test func pointsAreFlipped() {
     #expect(
       CocoaCoordinates.point(CGPoint(x: 10, y: 990), primaryHeight: 1000) == Point(x: 10, y: 10))

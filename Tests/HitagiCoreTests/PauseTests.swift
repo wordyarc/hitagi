@@ -75,19 +75,26 @@ struct PauseTests {
 
   @Test func statusSummarisesWhatTheMenuBarShows() throws {
     var state = CoreState.make(windows: [1])
+    let workspaces = [
+      MonitorStatus(
+        name: "Built-in",
+        workspaces: [WorkspaceStatus(name: "1", windowCount: 1, isVisible: true, isFocused: true)])
+    ]
     #expect(
       state.status
         == Status(
-          workspace: "1", mode: Config.mainMode, isEnabled: true, isAccessibilityGranted: true,
-          configError: nil))
+          workspace: "1", monitors: workspaces, mode: Config.mainMode, isEnabled: true,
+          isAccessibilityGranted: true, isSecureInputEnabled: false, configError: nil))
     state.send(.accessibilityChanged(isGranted: false))
+    state.send(.secureInputChanged(isEnabled: true))
     try state.run("enable off")
     try state.run("mode service")
     state.send(.configFailed("hitagi.toml:1:1: Oops"))
     #expect(
       state.status
         == Status(
-          workspace: "1", mode: "service", isEnabled: false, isAccessibilityGranted: false,
+          workspace: "1", monitors: workspaces, mode: "service", isEnabled: false,
+          isAccessibilityGranted: false, isSecureInputEnabled: true,
           configError: "hitagi.toml:1:1: Oops"))
   }
 }

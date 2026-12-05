@@ -17,6 +17,7 @@ struct CodingTests {
           "workspace --wrap-around next; layout h_accordion; exec open .")
       )),
     .mouseButtonChanged(isPressed: true, location: Point(x: 5, y: 6)),
+    .secureInputChanged(isEnabled: true),
   ])
   func eventsSurviveJSON(_ event: Event) throws {
     let data = try JSONEncoder().encode(event)
@@ -49,7 +50,12 @@ struct CodingTests {
 
   @Test func effectsSurviveJSON() throws {
     var state = CoreState.make(windows: [1, 2])
-    let effects = try state.run("workspace 2") + [.reply(RequestID(rawValue: 1), .failure("x"))]
+    let effects =
+      try state.run("workspace 2") + [
+        .reply(RequestID(rawValue: 1), .failure("x")),
+        .flashFocus(Rect(x: 1, y: 2, width: 3, height: 4)),
+        .hotkeyFailed(Hotkey(.option, .h), "No window is focused"),
+      ]
     let data = try JSONEncoder().encode(effects)
     #expect(try JSONDecoder().decode([Effect].self, from: data) == effects)
   }

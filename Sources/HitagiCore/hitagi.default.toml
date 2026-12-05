@@ -11,6 +11,14 @@ alternate-nested-orientation = true
 persistent-workspaces = []
 startup-commands = []  # for example ["exec open -a Terminal"]
 
+# A window that would get a tile narrower or lower than this joins the most
+# recently focused window in an accordion instead. 0 turns the limit off.
+min-tile-width = 400
+min-tile-height = 250
+
+# Briefly outline the window that a hotkey or hitagi-cli moves the focus to.
+focus-flash = true
+
 # A monitor is "main", "secondary", a number from 1 or a part of its name.
 [workspace-to-monitor]
 # 9 = "secondary"

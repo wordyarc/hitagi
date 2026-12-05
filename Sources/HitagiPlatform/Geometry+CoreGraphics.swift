@@ -63,6 +63,10 @@ enum CocoaCoordinates {
   static func point(_ point: CGPoint, primaryHeight: Double) -> Point {
     Point(x: Double(point.x), y: primaryHeight - Double(point.y))
   }
+
+  static func cocoaRect(_ rect: Rect, primaryHeight: Double) -> CGRect {
+    CGRect(x: rect.x, y: primaryHeight - rect.maxY, width: rect.width, height: rect.height)
+  }
 }
 
 enum Displays {

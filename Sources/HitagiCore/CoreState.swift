@@ -14,6 +14,7 @@ public struct CoreState: Equatable, Sendable {
   public internal(set) var isEnabled = true
   public internal(set) var isSessionActive = true
   public internal(set) var isAccessibilityGranted = true
+  public internal(set) var isSecureInputEnabled = false
   public internal(set) var isTerminating = false
   public internal(set) var configError: String?
   var hasLoadedConfig = false
@@ -40,9 +41,23 @@ public struct CoreState: Equatable, Sendable {
   public var status: Status {
     Status(
       workspace: focusedWorkspace,
+      monitors: monitors.map { monitor in
+        MonitorStatus(
+          name: monitor.name,
+          workspaces: sortedWorkspaceNames(on: monitor.id).map { name in
+            WorkspaceStatus(
+              name: name,
+              windowCount: workspaces[name]?.windows.count ?? 0,
+              isVisible: visibleWorkspaces[monitor.id] == name,
+              isFocused: name == focusedWorkspace
+            )
+          }
+        )
+      },
       mode: mode,
       isEnabled: isEnabled,
       isAccessibilityGranted: isAccessibilityGranted,
+      isSecureInputEnabled: isSecureInputEnabled,
       configError: configError
     )
   }

@@ -66,15 +66,18 @@ extension CoreState {
       let resumes = isGranted && !isAccessibilityGranted
       isAccessibilityGranted = isGranted
       if resumes { resynchronize(effects: &effects) }
+    case .secureInputChanged(let isEnabled):
+      isSecureInputEnabled = isEnabled
     case .mouseButtonChanged(let isPressed, let location):
       isMouseDown = isPressed
       if !isPressed { settleDisplacedWindows(droppedAt: location) }
     case .hotkeyPressed(let hotkey):
-      if let binding = activeBindings.first(where: { $0.hotkey == hotkey }) {
-        _ = run(binding.commands, window: nil, effects: &effects)
+      guard let binding = activeBindings.first(where: { $0.hotkey == hotkey }) else { return }
+      if case .failure(let message) = runFlashingFocus(binding.commands, effects: &effects) {
+        effects.append(.hotkeyFailed(hotkey, message))
       }
     case .command(let request):
-      let result = run(request.commands, window: request.window, effects: &effects)
+      let result = runFlashingFocus(request.commands, window: request.window, effects: &effects)
       if let id = request.id {
         if result == .success, request.commands.contains(.reloadConfig) {
           pendingConfigReplies.append(id)
@@ -94,6 +97,19 @@ extension CoreState {
       isTerminating = true
       effects += revealAll()
     }
+  }
+
+  private mutating func runFlashingFocus(
+    _ commands: [Command], window: WindowID? = nil, effects: inout [Effect]
+  ) -> CommandResult {
+    let previous = focusedWindow
+    let result = run(commands, window: window, effects: &effects)
+    if config.flashesFocus, canManageWindows, let id = focusedWindow, id != previous,
+      let name = windows[id]?.workspace, let frame = frames(of: name)[id]
+    {
+      effects.append(.flashFocus(frame))
+    }
+    return result
   }
 
   func classify(_ info: WindowInfo) -> (kind: WindowKind, workspace: String?)? {
@@ -162,6 +178,10 @@ extension CoreState {
       if let anchor, var path = space.root.path(to: anchor) {
         path[path.count - 1] += 1
         workspaces[name]?.root.insert(.window(id), at: path)
+        if isCramped(id, in: name) {
+          workspaces[name]?.root.remove(id)
+          stack(id, onto: anchor, in: name)
+        }
       } else {
         let weight = space.root.averageWeight
         workspaces[name]?.root.children.append(Child(.window(id), weight: weight))
@@ -169,6 +189,28 @@ extension CoreState {
       normalize(name)
     }
     workspaces[name]?.recentWindows.append(id)
+  }
+
+  private func isCramped(_ id: WindowID, in name: String) -> Bool {
+    guard let space = workspaces[name], let path = space.root.path(to: id),
+      let frame = frames(of: name)[id]
+    else { return false }
+    let parent = space.root.container(at: path.dropLast())
+    let minimum =
+      parent.orientation == .horizontal ? config.minTileWidth : config.minTileHeight
+    return parent.layout == .tiles && frame.length(along: parent.orientation) < minimum
+  }
+
+  private mutating func stack(_ id: WindowID, onto anchor: WindowID, in name: String) {
+    guard let path = workspaces[name]?.root.path(to: anchor) else { return }
+    workspaces[name]?.root.modifyContainer(at: path.dropLast()) { parent in
+      parent.children[path[path.count - 1]].node = .container(
+        Container(
+          orientation: parent.orientation.opposite,
+          layout: .accordion,
+          children: [Child(.window(anchor)), Child(.window(id))]
+        ))
+    }
   }
 
   mutating func detach(_ id: WindowID) {

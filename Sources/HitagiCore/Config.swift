@@ -129,8 +129,11 @@ public struct Config: Hashable, Sendable, Codable {
   public var defaultOrientation: Orientation?
   public var defaultLayout: ContainerLayout
   public var accordionPadding: Double
+  public var minTileWidth: Double
+  public var minTileHeight: Double
   public var flattensSingleChildContainers: Bool
   public var alternatesNestedOrientation: Bool
+  public var flashesFocus: Bool
   public var persistentWorkspaces: [String]
   public var workspaceAssignments: [WorkspaceAssignment]
   public var modes: [BindingMode]
