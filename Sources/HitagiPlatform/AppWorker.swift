@@ -50,6 +50,7 @@ actor AppWorker {
     kAXWindowCreatedNotification,
     kAXFocusedWindowChangedNotification,
     kAXMainWindowChangedNotification,
+    kAXApplicationActivatedNotification,
   ]
   private static let windowNotifications = [
     kAXUIElementDestroyedNotification,
@@ -95,6 +96,8 @@ actor AppWorker {
   private var windowIDs: [AXUIElement: WindowID] = [:]
   private var observations = Observations()
   private var lastFocused: WindowID?
+  private var activation: Revision?
+  private var appliedFocus = Revision.initial
   private var health = Health.healthy
   private var isSubscribed = false
   private var subscriptionAttempts = 0
@@ -144,8 +147,13 @@ actor AppWorker {
     }
   }
 
-  nonisolated func reportFocus() {
-    executor.perform { [self] in assumeIsolated { $0.observations.focusChanged = true } }
+  nonisolated func reportActivation(stamp: Revision) {
+    executor.perform { [self] in
+      assumeIsolated { worker in
+        worker.activation = max(stamp, worker.appliedFocus)
+        worker.observations.focusChanged = true
+      }
+    }
   }
 
   nonisolated func barrier(_ body: @escaping @Sendable () -> Void) {
@@ -161,7 +169,8 @@ actor AppWorker {
     switch notification {
     case kAXWindowCreatedNotification:
       observations.created.append(element)
-    case kAXFocusedWindowChangedNotification, kAXMainWindowChangedNotification:
+    case kAXFocusedWindowChangedNotification, kAXMainWindowChangedNotification,
+      kAXApplicationActivatedNotification:
       observations.focusChanged = true
     case kAXUIElementDestroyedNotification:
       if let id = windowIDs[element] { observations.destroyed.insert(id) }
@@ -204,6 +213,7 @@ actor AppWorker {
     windowIDs = [:]
     observations = Observations()
     lastFocused = nil
+    activation = nil
   }
 
   private func subscribe() {
@@ -346,7 +356,7 @@ actor AppWorker {
   }
 
   private func observeFocus() -> [Event] {
-    let stamp = focusRevisions.lastApplied
+    let stamp = activation ?? focusRevisions.lastApplied
     let values: [CFTypeRef?]
     do {
       values = try element.values(of: [kAXFrontmostAttribute, kAXFocusedWindowAttribute])
@@ -355,6 +365,7 @@ actor AppWorker {
       return []
     }
     guard AX.bool(values[0]) == true else { return [] }
+    activation = nil
     var output: [Event] = []
     var focused: WindowID?
     if let window = AX.element(values[1]) {
@@ -642,6 +653,7 @@ actor AppWorker {
       events.post(contentsOf: handle(error, of: focus.window))
       return
     }
+    appliedFocus = focus.revision
     observations.focusChanged = true
   }
 

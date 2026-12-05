@@ -3,7 +3,7 @@ public enum ContainerLayout: Hashable, Sendable, Codable {
   case accordion
 }
 
-public struct Container: Hashable, Sendable {
+public struct Container: Hashable, Sendable, Codable {
   public var orientation: Orientation
   public var layout: ContainerLayout
   public var children: [Child]
@@ -15,7 +15,7 @@ public struct Container: Hashable, Sendable {
   }
 }
 
-public struct Child: Hashable, Sendable {
+public struct Child: Hashable, Sendable, Codable {
   public var node: Node
   public var weight: Double
 
@@ -25,7 +25,7 @@ public struct Child: Hashable, Sendable {
   }
 }
 
-public enum Node: Hashable, Sendable {
+public enum Node: Hashable, Sendable, Codable {
   case window(WindowID)
   case container(Container)
 
@@ -136,6 +136,20 @@ extension Container {
         continue
       }
     }
+  }
+
+  func pruned(keeping windows: Set<WindowID>) -> Container {
+    var pruned = self
+    pruned.children = children.compactMap { child in
+      switch child.node {
+      case .window(let id):
+        return windows.contains(id) ? child : nil
+      case .container(let container):
+        let inner = container.pruned(keeping: windows)
+        return inner.children.isEmpty ? nil : Child(.container(inner), weight: child.weight)
+      }
+    }
+    return pruned
   }
 
   var averageWeight: Double {

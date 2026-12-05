@@ -58,6 +58,8 @@ private struct ConfigDecoder {
           name, [("tiles", .tiles), ("accordion", .accordion)])
       case "accordion-padding":
         config.accordionPadding = try item.length(name)
+      case "accordion-tab-height":
+        config.accordionTabHeight = try item.length(name)
       case "min-tile-width":
         config.minTileWidth = try item.length(name)
       case "min-tile-height":

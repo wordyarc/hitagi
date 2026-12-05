@@ -20,6 +20,7 @@ public enum Event: Hashable, Sendable, Codable {
   case command(CommandRequest)
   case configLoaded(Config)
   case configFailed(String)
+  case layoutRestored(SavedLayout)
   case terminationRequested
 }
 
@@ -28,6 +29,7 @@ public enum Effect: Hashable, Sendable, Codable {
   case focus(WindowID, ProcessID, Revision)
   case releaseFocus(Revision)
   case flashFocus(Rect)
+  case showStackBars([StackBar])
   case close(WindowID, ProcessID)
   case requestSnapshot(ProcessID)
   case registerHotkeys([Hotkey])
@@ -60,6 +62,7 @@ public func coalesce(_ effects: [Effect]) -> [Effect] {
   var lastPlacement: [WindowID: Int] = [:]
   var lastFocus: Int?
   var lastFlash: Int?
+  var lastStackBars: Int?
   var lastHotkeys: Int?
   for (index, effect) in effects.enumerated() {
     switch effect {
@@ -67,6 +70,7 @@ public func coalesce(_ effects: [Effect]) -> [Effect] {
     case .close(let window, _): closed.insert(window)
     case .focus, .releaseFocus: lastFocus = index
     case .flashFocus: lastFlash = index
+    case .showStackBars: lastStackBars = index
     case .registerHotkeys: lastHotkeys = index
     default: break
     }
@@ -86,6 +90,8 @@ public func coalesce(_ effects: [Effect]) -> [Effect] {
       if index == lastFocus { focused.append(effect) }
     case .flashFocus:
       if index == lastFlash { rest.append(effect) }
+    case .showStackBars:
+      if index == lastStackBars { rest.append(effect) }
     case .registerHotkeys:
       if index == lastHotkeys { rest.append(effect) }
     case .requestSnapshot(let pid):

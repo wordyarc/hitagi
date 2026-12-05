@@ -35,6 +35,10 @@ public final class CoreDriver {
   private let snapshot: StateSnapshot
   private let accessibility: AccessibilityWatcher
   private let focusFlash = FocusFlash()
+  private let layoutStore = LayoutStore.standard()
+  private var stackBars: StackBars?
+  private var recovery: WindowRecovery.Helper?
+  private var savedLayout: SavedLayout?
   private var state = CoreState()
   private var publishedStatus: Status?
   private var recorder: EventRecorder?
@@ -69,6 +73,10 @@ public final class CoreDriver {
     guard !isStarted else { return }
     isStarted = true
     mailbox.setHandler { [weak self] in self?.drain() }
+    if !options.observesOnly {
+      recovery = WindowRecovery.startHelper()
+      stackBars = StackBars { [weak self] in self?.focusWindow($0) }
+    }
     if let url = options.recordingURL {
       do {
         recorder = try EventRecorder(url: url)
@@ -85,6 +93,9 @@ public final class CoreDriver {
     configWatcher.start()
     for app in NSWorkspace.shared.runningApplications where isEligible(app, eagerly: true) {
       mailbox.post(.appLaunched(App(app)))
+    }
+    if !options.observesOnly, let layout = layoutStore.load() {
+      mailbox.post(.layoutRestored(layout))
     }
 
     let accessibility = accessibility
@@ -177,7 +188,13 @@ public final class CoreDriver {
       worker.stop()
     }
     workers = [:]
+    utility.sync {}
+    recovery?.process.terminate()
     handler()
+  }
+
+  private func focusWindow(_ id: WindowID) {
+    mailbox.post(.command(CommandRequest(commands: [.focusWindow(id)])))
   }
 
   private func press(_ hotkey: Hotkey, delay: UInt64) {
@@ -216,7 +233,7 @@ public final class CoreDriver {
         mailbox.post(.appLaunched(App(app)))
         startWorker(for: app)
       }
-      workers[pid]?.reportFocus()
+      workers[pid]?.reportActivation(stamp: focusRevisions.lastApplied)
     case .appHiddenChanged(let pid, let isHidden):
       mailbox.post(.appHiddenChanged(pid, isHidden: isHidden))
     case .monitorsChanged(let monitors):
@@ -238,7 +255,7 @@ public final class CoreDriver {
       "reduce", id: signposter.makeSignpostID(), "\(messages.count) messages")
     var effects: [Effect] = []
     var admitted: [Event] = []
-    for message in messages {
+    for message in DriverMessage.deferringFocusObservations(messages) {
       for event in events(for: message) where admit(event) {
         admitted.append(event)
         effects += reduce(&state, event)
@@ -250,11 +267,20 @@ public final class CoreDriver {
     }
     recorder?.record(batch: batchCount, events: admitted)
     snapshot.publish(state)
+    saveLayout()
     perform(effects, trace: trace)
     latency.record(.reduce, since: start)
     signposter.endInterval(
       "reduce", interval, "\(effects.count) effects, revision \(self.state.revision.rawValue)")
     publishStatus()
+  }
+
+  private func saveLayout() {
+    guard !options.observesOnly, hasAccessibility, state.isSessionActive,
+      let layout = state.savedLayout, layout != savedLayout
+    else { return }
+    savedLayout = layout
+    utility.async { [layoutStore] in layoutStore.save(layout) }
   }
 
   private func publishStatus() {
@@ -340,6 +366,8 @@ public final class CoreDriver {
         if !options.observesOnly {
           focusFlash.show(around: frame, gap: state.config.innerGap)
         }
+      case .showStackBars(let bars):
+        stackBars?.show(bars)
       case .registerHotkeys(let list):
         if !options.observesOnly {
           hotkeys?.register(list)
@@ -384,7 +412,8 @@ public final class CoreDriver {
     }
     adoptsSystemFocus = true
     if let frontmost = NSWorkspace.shared.frontmostApplication {
-      workers[ProcessID(rawValue: frontmost.processIdentifier)]?.reportFocus()
+      workers[ProcessID(rawValue: frontmost.processIdentifier)]?.reportActivation(
+        stamp: focusRevisions.lastApplied)
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + Self.initialFocusTimeout) { [weak self] in
       MainActor.assumeIsolated { self?.adoptsSystemFocus = false }

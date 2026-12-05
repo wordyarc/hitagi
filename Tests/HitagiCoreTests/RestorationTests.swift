@@ -1,0 +1,105 @@
+import Foundation
+import Testing
+
+@testable import HitagiCore
+
+struct RestorationTests {
+  func arrangedState() throws -> CoreState {
+    var state = CoreState.make(windows: [1, 2, 3, 4, 5, 6])
+    try state.run("move-node-to-workspace 2")
+    try state.run("move-node-to-workspace 2")
+    try state.run("join-with left")
+    try state.run("focus left")
+    try state.run("layout floating")
+    try state.run("workspace 2")
+    #expect(state.tree("1") == "h[1 v[3 4]]")
+    #expect(state.workspaces["1"]?.floating == [window(2)])
+    #expect(state.tree("2") == "h[6 5]")
+    return state
+  }
+
+  func snapshot(_ raws: [UInt32]) -> Event {
+    .appSnapshot(pid, raws.map { info($0, frame: Rect(x: 999, y: 599, width: 300, height: 200)) })
+  }
+
+  @Test func restartRestoresWorkspacesAndTrees() throws {
+    let before = try arrangedState()
+    let layout = try #require(before.savedLayout)
+    var after = CoreState.make()
+    after.send(.layoutRestored(layout))
+    #expect(after.savedLayout == nil)
+    after.send(snapshot([1, 2, 3, 4, 5, 6]))
+    #expect(after.restoration == nil)
+    #expect(after.savedLayout == layout)
+    #expect(after.focusedWorkspace == "2")
+    #expect(after.tree("1") == before.tree("1"))
+    #expect(after.tree("2") == before.tree("2"))
+    #expect(after.workspaces["1"]?.floating == [window(2)])
+  }
+
+  @Test func windowsKnownBeforeTheRestoreMoveToTheirPlaces() throws {
+    let before = try arrangedState()
+    var after = CoreState.make()
+    after.send(snapshot([1, 2, 3, 4, 5, 6]))
+    #expect(after.workspaces["2"] == nil)
+    after.send(.layoutRestored(try #require(before.savedLayout)))
+    #expect(after.savedLayout == before.savedLayout)
+  }
+
+  @Test func closedWindowsEndTheRestoration() throws {
+    let before = try arrangedState()
+    var after = CoreState.make()
+    after.send(.layoutRestored(try #require(before.savedLayout)))
+    after.send(snapshot([1, 3, 5]))
+    #expect(after.restoration == nil)
+    #expect(after.tree("1") == "h[1 3]")
+    #expect(after.tree("2") == "h[5]")
+    after.send(.windowCreated(info(2)))
+    #expect(after.windows[window(2)]?.workspace == "2")
+    #expect(after.windows[window(2)]?.kind == .tiling)
+  }
+
+  @Test func inputEndsTheRestoration() throws {
+    let before = try arrangedState()
+    var after = CoreState.make()
+    after.send(.layoutRestored(try #require(before.savedLayout)))
+    try after.run("workspace 7")
+    after.send(snapshot([1, 2, 3, 4, 5, 6]))
+    #expect(Set(after.windows.values.map(\.workspace)) == ["7"])
+  }
+
+  @Test func windowsOfOtherProcessesAreNotClaimed() throws {
+    let before = try arrangedState()
+    var after = CoreState.make()
+    let stranger = ProcessID(rawValue: 300)
+    after.send(.appLaunched(App(pid: stranger, bundleID: nil, name: "Stranger")))
+    after.send(.layoutRestored(try #require(before.savedLayout)))
+    after.send(
+      .appSnapshot(
+        stranger,
+        [
+          WindowInfo(
+            id: window(4), pid: stranger, title: "", subrole: "AXStandardWindow",
+            frame: Rect(x: 10, y: 10, width: 300, height: 200))
+        ]
+      ))
+    #expect(after.windows[window(4)]?.workspace == after.focusedWorkspace)
+    #expect(after.workspaces[after.focusedWorkspace]?.root.windows == [window(4)])
+  }
+
+  @Test func layoutsOfQuitAppsAreIgnored() throws {
+    let before = try arrangedState()
+    var after = CoreState(config: gaplessConfig)
+    after.send(.configLoaded(gaplessConfig))
+    after.send(.monitorsChanged([mainMonitor]))
+    after.send(.layoutRestored(try #require(before.savedLayout)))
+    #expect(after.restoration == nil)
+    #expect(after.focusedWorkspace == "1")
+  }
+
+  @Test func savedLayoutsSurviveJSON() throws {
+    let layout = try #require(try arrangedState().savedLayout)
+    let data = try JSONEncoder().encode(layout)
+    #expect(try JSONDecoder().decode(SavedLayout.self, from: data) == layout)
+  }
+}

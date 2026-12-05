@@ -3,12 +3,14 @@ import Testing
 @testable import HitagiCore
 
 struct LayoutTests {
-  func context(_ windows: [UInt32], gap: Double = 0, padding: Double = 0, recent: [UInt32] = [])
-    -> LayoutContext
-  {
+  func context(
+    _ windows: [UInt32], gap: Double = 0, padding: Double = 0, tabHeight: Double = 0,
+    recent: [UInt32] = []
+  ) -> LayoutContext {
     LayoutContext(
       innerGap: gap,
       accordionPadding: padding,
+      tabHeight: tabHeight,
       tiled: Set(windows.map(window)),
       recency: Dictionary(uniqueKeysWithValues: recent.enumerated().map { (window($1), $0) })
     )
@@ -54,6 +56,46 @@ struct LayoutTests {
     #expect(frames[window(1)] == Rect(x: 0, y: 0, width: 160, height: 50))
     #expect(frames[window(2)] == Rect(x: 20, y: 0, width: 160, height: 50))
     #expect(frames[window(3)] == Rect(x: 40, y: 0, width: 160, height: 50))
+  }
+
+  @Test func accordionReservesTabsAboveItsWindows() {
+    let root = Container(
+      orientation: .horizontal, layout: .accordion,
+      children: (1...3).map { Child(.window(window($0))) })
+    let arrangement = root.arrangement(
+      in: Rect(x: 0, y: 0, width: 200, height: 100),
+      context: context([1, 2, 3], gap: 5, tabHeight: 20, recent: [2, 1, 3])
+    )
+    #expect(
+      arrangement.stacks == [
+        Stack(
+          frame: Rect(x: 0, y: 0, width: 200, height: 20), windows: [1, 2, 3].map(window),
+          active: 1)
+      ])
+    #expect(arrangement.frames[window(2)] == Rect(x: 0, y: 25, width: 200, height: 75))
+  }
+
+  @Test func singleWindowAccordionHasNoTabs() {
+    let root = Container(
+      orientation: .vertical, layout: .accordion,
+      children: [Child(.window(window(1))), Child(.window(window(2)))])
+    let arrangement = root.arrangement(
+      in: Rect(x: 0, y: 0, width: 200, height: 100), context: context([2], tabHeight: 20))
+    #expect(arrangement.stacks.isEmpty)
+    #expect(arrangement.frames[window(2)] == Rect(x: 0, y: 0, width: 200, height: 100))
+  }
+
+  @Test func nestedStacksNameTheirRecentWindow() {
+    let inner = Container(
+      orientation: .vertical, children: [Child(.window(window(2))), Child(.window(window(3)))])
+    let root = Container(
+      orientation: .horizontal, layout: .accordion,
+      children: [Child(.window(window(1))), Child(.container(inner))])
+    let arrangement = root.arrangement(
+      in: Rect(x: 0, y: 0, width: 200, height: 100),
+      context: context([1, 2, 3], tabHeight: 20, recent: [3, 1, 2]))
+    #expect(arrangement.stacks.map(\.windows) == [[window(1), window(3)]])
+    #expect(arrangement.stacks.map(\.active) == [1])
   }
 
   @Test func hiddenCornerAvoidsNeighbouringMonitor() {

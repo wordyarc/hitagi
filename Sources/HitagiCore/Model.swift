@@ -115,6 +115,17 @@ public struct Window: Hashable, Sendable {
   var isOnScreenCandidate: Bool { !isMinimized && !isNativeFullscreen }
 }
 
+public struct StackBar: Hashable, Sendable, Codable {
+  public struct Tab: Hashable, Sendable, Codable {
+    public var window: WindowID
+    public var title: String
+    public var isActive: Bool
+  }
+
+  public var frame: Rect
+  public var tabs: [Tab]
+}
+
 public struct Status: Hashable, Sendable {
   public var workspace: String
   public var monitors: [MonitorStatus]

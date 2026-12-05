@@ -23,6 +23,7 @@ let gaplessConfig = Config.default.with {
   $0.minTileWidth = 0
   $0.minTileHeight = 0
   $0.flashesFocus = false
+  $0.accordionTabHeight = 0
 }
 
 extension Config {

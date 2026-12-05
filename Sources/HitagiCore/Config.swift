@@ -129,6 +129,7 @@ public struct Config: Hashable, Sendable, Codable {
   public var defaultOrientation: Orientation?
   public var defaultLayout: ContainerLayout
   public var accordionPadding: Double
+  public var accordionTabHeight: Double
   public var minTileWidth: Double
   public var minTileHeight: Double
   public var flattensSingleChildContainers: Bool

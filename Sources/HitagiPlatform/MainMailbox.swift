@@ -53,3 +53,23 @@ final class MainMailbox: Sendable {
     }
   }
 }
+
+extension DriverMessage {
+  static func deferringFocusObservations(_ messages: [DriverMessage]) -> [DriverMessage] {
+    guard let last = messages.lastIndex(where: \.isDeparture) else { return messages }
+    let head = messages[...last]
+    return head.filter { !$0.isFocusObservation } + head.filter(\.isFocusObservation)
+      + messages[(last + 1)...]
+  }
+
+  private var isDeparture: Bool {
+    switch self {
+    case .event(.appTerminated), .event(.appHiddenChanged(_, isHidden: true)): true
+    default: false
+    }
+  }
+
+  private var isFocusObservation: Bool {
+    if case .event(.focusObserved) = self { true } else { false }
+  }
+}

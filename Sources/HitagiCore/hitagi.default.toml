@@ -6,6 +6,7 @@ outer-gaps = 8  # or { top = 8, left = 8, bottom = 8, right = 8 }
 default-orientation = "auto"  # "auto", "horizontal" or "vertical"
 default-layout = "tiles"  # "tiles" or "accordion"
 accordion-padding = 30
+accordion-tab-height = 24  # tabs above every accordion; 0 turns them off
 flatten-single-child-containers = true
 alternate-nested-orientation = true
 persistent-workspaces = []

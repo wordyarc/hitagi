@@ -37,6 +37,15 @@ extension CoreState {
     }
   }
 
+  mutating func focusEmptyMonitor(clickedAt location: Point) {
+    guard canManageWindows,
+      let monitor = monitors.first(where: { $0.visibleFrame.contains(location) }),
+      let name = visibleWorkspaces[monitor.id], name != focusedWorkspace, frames(of: name).isEmpty
+    else { return }
+    focusWorkspace(name)
+    focusTarget = nil
+  }
+
   private func visibleWorkspace(at location: Point) -> String? {
     monitors.first { $0.frame.contains(location) }.flatMap { visibleWorkspaces[$0.id] }
   }

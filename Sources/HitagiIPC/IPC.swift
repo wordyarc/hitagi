@@ -13,7 +13,7 @@ public enum IPC {
     return (userTemporaryDirectory() as NSString).appendingPathComponent(socketName)
   }
 
-  private static func userTemporaryDirectory() -> String {
+  public static func userTemporaryDirectory() -> String {
     let length = confstr(_CS_DARWIN_USER_TEMP_DIR, nil, 0)
     guard length > 0 else { return NSTemporaryDirectory() }
     var buffer = [CChar](repeating: 0, count: length)

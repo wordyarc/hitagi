@@ -19,6 +19,8 @@ while let argument = arguments.next() {
   case "--config":
     guard let path = arguments.next() else { fail("--config needs a file path") }
     options.configURL = URL(filePath: path)
+  case WindowRecovery.argument:
+    WindowRecovery.runHelper()
   case "--print-default-config":
     print(Config.defaultTOML, terminator: "")
     exit(0)

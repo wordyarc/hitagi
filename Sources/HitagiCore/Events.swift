@@ -8,6 +8,7 @@ extension CoreState {
         removeWindow(id)
       }
       apps[pid] = nil
+      forgetPendingRestoration { $0.pid == pid }
     case .appHiddenChanged(let pid, let isHidden):
       apps[pid]?.isHidden = isHidden
       forgetRequests { $0.pid == pid }
@@ -29,6 +30,7 @@ extension CoreState {
         for id in windows.keys.sorted() where windows[id]?.pid == pid && !present.contains(id) {
           removeWindow(id)
         }
+        forgetPendingRestoration { $0.pid == pid && !present.contains($0.id) }
       }
     case .windowCreated(let info):
       if windows[info.id] == nil {
@@ -43,9 +45,7 @@ extension CoreState {
     case .windowFrameObserved(let id, let frame, let revision):
       observe(frame, of: id, after: revision)
     case .windowMinimizedChanged(let id, let isMinimized):
-      guard windows[id]?.isMinimized != isMinimized else { return }
-      windows[id]?.isMinimized = isMinimized
-      windows[id]?.requested = nil
+      setMinimized(id, isMinimized)
     case .windowNativeFullscreenChanged(let id, let isFullscreen):
       guard windows[id]?.isNativeFullscreen != isFullscreen else { return }
       windows[id]?.isNativeFullscreen = isFullscreen
@@ -54,6 +54,7 @@ extension CoreState {
       windows[id]?.title = title
     case .focusObserved(_, let id, let revision):
       guard revision >= pendingFocusRevision, let id, windows[id] != nil else { return }
+      setMinimized(id, false)
       requestedFocus = id
       focus(id)
     case .monitorsChanged(let monitors):
@@ -69,14 +70,21 @@ extension CoreState {
     case .secureInputChanged(let isEnabled):
       isSecureInputEnabled = isEnabled
     case .mouseButtonChanged(let isPressed, let location):
+      restoration = nil
       isMouseDown = isPressed
-      if !isPressed { settleDisplacedWindows(droppedAt: location) }
+      if isPressed {
+        focusEmptyMonitor(clickedAt: location)
+      } else {
+        settleDisplacedWindows(droppedAt: location)
+      }
     case .hotkeyPressed(let hotkey):
+      restoration = nil
       guard let binding = activeBindings.first(where: { $0.hotkey == hotkey }) else { return }
       if case .failure(let message) = runFlashingFocus(binding.commands, effects: &effects) {
         effects.append(.hotkeyFailed(hotkey, message))
       }
     case .command(let request):
+      restoration = nil
       let result = runFlashingFocus(request.commands, window: request.window, effects: &effects)
       if let id = request.id {
         if result == .success, request.commands.contains(.reloadConfig) {
@@ -93,6 +101,8 @@ extension CoreState {
         load(config, effects: &effects)
       }
       finishConfigReload(error: message, effects: &effects)
+    case .layoutRestored(let layout):
+      restore(layout)
     case .terminationRequested:
       isTerminating = true
       effects += revealAll()
@@ -148,6 +158,11 @@ extension CoreState {
 
   mutating func adopt(_ info: WindowInfo, into preferred: String) {
     guard let (kind, ruleWorkspace) = classify(info) else { return }
+    if let saved = pendingPlacement(of: info.id, pid: info.pid) {
+      windows[info.id] = Window(info: info, workspace: saved.workspace, kind: kind)
+      settle(info.id, as: saved)
+      return
+    }
     let name = ruleWorkspace ?? preferred
     ensureWorkspace(name)
     windows[info.id] = Window(info: info, workspace: name, kind: kind)
@@ -160,10 +175,19 @@ extension CoreState {
   mutating func update(with info: WindowInfo) {
     guard let window = windows[info.id] else { return }
     windows[info.id]?.title = info.title
-    if window.isMinimized != info.isMinimized || window.isNativeFullscreen != info.isFullscreen {
-      windows[info.id]?.isMinimized = info.isMinimized
+    if window.isNativeFullscreen != info.isFullscreen {
       windows[info.id]?.isNativeFullscreen = info.isFullscreen
       windows[info.id]?.requested = nil
+    }
+    setMinimized(info.id, info.isMinimized)
+  }
+
+  mutating func setMinimized(_ id: WindowID, _ isMinimized: Bool) {
+    guard let window = windows[id], window.isMinimized != isMinimized else { return }
+    windows[id]?.isMinimized = isMinimized
+    windows[id]?.requested = nil
+    if !isMinimized, !isVisible(window.workspace) {
+      reassign(id, to: focusedWorkspace)
     }
   }
 
@@ -227,6 +251,7 @@ extension CoreState {
   mutating func removeWindow(_ id: WindowID) {
     detach(id)
     windows[id] = nil
+    forgetPendingRestoration { $0.id == id }
     if requestedFocus == id {
       requestedFocus = nil
     }

@@ -14,6 +14,7 @@ struct ConfigFileFormatTests {
       $0.defaultOrientation = .vertical
       $0.defaultLayout = .accordion
       $0.accordionPadding = 1
+      $0.accordionTabHeight = 1
       $0.minTileWidth = 1
       $0.minTileHeight = 1
       $0.flattensSingleChildContainers.toggle()
@@ -35,6 +36,7 @@ struct ConfigFileFormatTests {
     #expect(config.defaultLayout == .tiles)
     #expect(config.minTileWidth == 400)
     #expect(config.minTileHeight == 250)
+    #expect(config.accordionTabHeight == 24)
     #expect(config.flashesFocus)
     #expect(config.modes.map(\.name) == [Config.mainMode, "service"])
   }
@@ -70,6 +72,7 @@ struct ConfigFileFormatTests {
         default-orientation = "vertical"
         default-layout = "accordion"
         accordion-padding = 12.5
+        accordion-tab-height = 0
         min-tile-width = 0
         min-tile-height = 120
         flatten-single-child-containers = false
@@ -89,6 +92,7 @@ struct ConfigFileFormatTests {
     expected.defaultOrientation = .vertical
     expected.defaultLayout = .accordion
     expected.accordionPadding = 12.5
+    expected.accordionTabHeight = 0
     expected.minTileWidth = 0
     expected.minTileHeight = 120
     expected.flattensSingleChildContainers = false

@@ -16,6 +16,7 @@ extension Config {
     defaultOrientation: nil,
     defaultLayout: .tiles,
     accordionPadding: 0,
+    accordionTabHeight: 0,
     minTileWidth: 0,
     minTileHeight: 0,
     flattensSingleChildContainers: false,

@@ -445,6 +445,15 @@ extension CoreState {
 
   private mutating func transfer(_ id: WindowID, to name: String, follows: Bool) {
     guard let window = windows[id], window.workspace != name else { return }
+    reassign(id, to: name)
+    workspaces[name]?.markRecent(id)
+    if follows {
+      focus(id)
+    }
+  }
+
+  mutating func reassign(_ id: WindowID, to name: String) {
+    guard let window = windows[id], window.workspace != name else { return }
     ensureWorkspace(name)
     let source = monitor(of: window.workspace)
     let target = monitor(of: name)
@@ -454,10 +463,6 @@ extension CoreState {
         from: source.visibleFrame, to: target.visibleFrame)
     }
     insert(id, into: name)
-    workspaces[name]?.markRecent(id)
-    if follows {
-      focus(id)
-    }
   }
 }
 

@@ -73,11 +73,16 @@ extension CoreState {
       announcedWindow = focusedWindow
       effects.append(.broadcast(.windowFocused(focusedWindow)))
     }
+    let bars = stackBars
+    if announcedStackBars != bars {
+      announcedStackBars = bars
+      effects.append(.showStackBars(bars))
+    }
     return effects
   }
 
   private func needsFocusRelease(after previous: WindowID) -> Bool {
-    guard let window = windows[previous] else { return true }
+    guard let window = windows[previous], apps[window.pid]?.isHidden != true else { return true }
     return isLaidOut(previous) && !isVisible(window.workspace)
   }
 
