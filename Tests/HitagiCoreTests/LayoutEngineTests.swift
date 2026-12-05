@@ -258,6 +258,17 @@ struct MasterTests {
     #expect(state.tree("2") == "h[v[4] v[5]]")
   }
 
+  @Test func smartResizeOfALoneMasterChangesTheMasterShare() throws {
+    var state = CoreState.make(config: config(.master), windows: [1, 2, 3])
+    state.send(.focusObserved(pid, window(1), afterRevision: state.revision))
+    try state.run("resize smart +50")
+    #expect(state.frame(of: 1)?.width == 600)
+    state.send(.focusObserved(pid, window(2), afterRevision: state.revision))
+    try state.run("resize smart +50")
+    #expect(state.frame(of: 2)?.height == 350)
+    #expect(state.frame(of: 1)?.width == 600)
+  }
+
   @Test func editingAMasterSettingResetsWhatTheCommandsChanged() throws {
     var state = CoreState.make(config: config(.master), windows: [1, 2, 3])
     try state.run("master-size 30%")
@@ -327,19 +338,35 @@ struct LayoutSwitchTests {
     #expect(state.workspaces["1"]?.layout == .master)
   }
 
+  private func restart(_ state: CoreState, with config: Config) throws -> CoreState {
+    var after = CoreState.make(config: config)
+    after.send(.layoutRestored(try #require(state.savedLayout)))
+    after.send(
+      .appSnapshot(
+        pid, [1, 2, 3].map { info($0, frame: Rect(x: 999, y: 599, width: 300, height: 200)) }))
+    return after
+  }
+
   @Test func restartsKeepEachWorkspaceLayout() throws {
     var before = CoreState.make(config: config(.dwindle), windows: [1, 2, 3])
     try before.run("layout master")
     try before.run("promote")
     try before.run("orientation vertical")
     try before.run("master-count 2")
-    let layout = try #require(before.savedLayout)
-    var after = CoreState.make(config: config(.dwindle))
-    after.send(.layoutRestored(layout))
-    after.send(
-      .appSnapshot(
-        pid, [1, 2, 3].map { info($0, frame: Rect(x: 999, y: 599, width: 300, height: 200)) }))
+    let after = try restart(before, with: config(.dwindle))
     #expect(after.workspaces["1"]?.layout == .master)
     #expect(after.tree() == before.tree())
+  }
+
+  @Test func restartsFollowConfigChangesMadeWhileStopped() throws {
+    let tree = CoreState.make(config: config(.tree), windows: [1, 2, 3])
+    let switched = try restart(tree, with: config(.master))
+    #expect(switched.workspaces["1"]?.layout == .master)
+    #expect(switched.tree() == "h[v[1] v[2 3]]")
+    var master = CoreState.make(config: config(.master), windows: [1, 2, 3])
+    try master.run("master-count 2")
+    let recounted = try restart(master, with: config(.master) { $0.layout.master.count = 3 })
+    #expect(recounted.workspaces["1"]?.masterCount == nil)
+    #expect(recounted.tree() == "h[v[1 2 3] v[]]")
   }
 }

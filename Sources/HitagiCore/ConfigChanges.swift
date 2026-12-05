@@ -9,6 +9,7 @@ struct ConfigChanges: Sendable {
     var path: [String]
     var value: String
     var origin: Origin
+    var overridden: Origin?
   }
 
   private struct Rule: Sendable {
@@ -21,6 +22,9 @@ struct ConfigChanges: Sendable {
 
   mutating func set(_ path: [String], to value: String, from origin: Origin) {
     if let index = settings.firstIndex(where: { $0.path == path }) {
+      if settings[index].origin != origin {
+        settings[index].overridden = settings[index].origin
+      }
       settings[index].value = value
       settings[index].origin = origin
     } else {
@@ -59,7 +63,7 @@ struct ConfigChanges: Sendable {
       let isDefault =
         defaults[setting.path] == setting.value
         || (defaults[setting.path] == nil && setting.value == TOMLValue.string("unbind").rendered)
-      return isClearedBinding || !isDefault
+      return isClearedBinding || !isDefault || setting.overridden != nil
     }
     var tables: [[String]] = []
     var lines: [[String]: [String]] = [:]
@@ -69,7 +73,10 @@ struct ConfigChanges: Sendable {
         tables.append(table)
       }
       let key = setting.path.last.map(tomlKey) ?? ""
-      lines[table, default: []].append("\(key) = \(setting.value)  # \(label(setting.origin))")
+      let source =
+        setting.overridden.map { "\(label(setting.origin)), over \(label($0))" }
+        ?? label(setting.origin)
+      lines[table, default: []].append("\(key) = \(setting.value)  # \(source)")
     }
     let sectionOrder = ["gaps", "layout", "workspace", "mode"]
     let ordered = tables.enumerated().sorted {

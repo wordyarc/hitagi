@@ -10,6 +10,7 @@ public struct SavedLayout: Hashable, Sendable, Codable {
   struct WorkspaceEntry: Hashable, Sendable, Codable {
     var name: String
     var layout: LayoutKind
+    var configuredLayout: LayoutKind
     var masterPosition: MasterPosition
     var masterOrientation: Orientation?
     var masterCount: Int?
@@ -22,6 +23,7 @@ public struct SavedLayout: Hashable, Sendable, Codable {
 
   var windows: [WindowEntry]
   var workspaces: [WorkspaceEntry]
+  var configuredMaster: LayoutSettings.Master
   var visibleWorkspaces: [MonitorID: String]
   var focusedWorkspace: String
   var previousWorkspace: String?
@@ -30,6 +32,7 @@ public struct SavedLayout: Hashable, Sendable, Codable {
 struct Restoration: Hashable, Sendable {
   var pending: [WindowID: SavedLayout.WindowEntry]
   var templates: [String: SavedLayout.WorkspaceEntry]
+  var configuredMaster: LayoutSettings.Master
 }
 
 extension CoreState {
@@ -48,13 +51,15 @@ extension CoreState {
           space.isEmpty
             ? nil
             : SavedLayout.WorkspaceEntry(
-              name: name, layout: space.layout, masterPosition: space.masterPosition,
+              name: name, layout: space.layout, configuredLayout: configuredLayout(of: name),
+              masterPosition: space.masterPosition,
               masterOrientation: space.masterOrientation, masterCount: space.masterCount,
               root: space.root, floating: space.floating,
               recentWindows: space.recentWindows, monitor: space.monitor,
               homeMonitor: space.homeMonitor)
         }
       },
+      configuredMaster: config.layout.master,
       visibleWorkspaces: visibleWorkspaces,
       focusedWorkspace: focusedWorkspace,
       previousWorkspace: previousWorkspace
@@ -66,7 +71,8 @@ extension CoreState {
     guard !pending.isEmpty else { return }
     restoration = Restoration(
       pending: Dictionary(pending.map { ($0.id, $0) }) { first, _ in first },
-      templates: Dictionary(layout.workspaces.map { ($0.name, $0) }) { first, _ in first }
+      templates: Dictionary(layout.workspaces.map { ($0.name, $0) }) { first, _ in first },
+      configuredMaster: layout.configuredMaster
     )
     let shown = layout.visibleWorkspaces.sorted { $0.key.rawValue < $1.key.rawValue }
     for (monitor, name) in shown
@@ -121,7 +127,9 @@ extension CoreState {
   }
 
   private mutating func applyRestoredTree(of name: String) {
-    guard let template = restoration?.templates[name], let space = workspaces[name] else { return }
+    guard let restoration, let template = restoration.templates[name],
+      let space = workspaces[name]
+    else { return }
     let root = template.root.pruned(keeping: Set(space.root.windows))
     let restored = Set(root.windows)
     let present = Set(space.windows)
@@ -137,6 +145,7 @@ extension CoreState {
     for id in space.root.windows where !restored.contains(id) {
       insertTile(id, into: name, beside: nil, before: nil)
     }
-    normalize(name)
+    followConfig(
+      name, configuredLayout: template.configuredLayout, master: restoration.configuredMaster)
   }
 }

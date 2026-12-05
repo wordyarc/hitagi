@@ -269,8 +269,8 @@ extension CoreState {
     let previous = config
     let configuredLayouts = sortedWorkspaceNames().map { ($0, configuredLayout(of: $0)) }
     config = newConfig
-    for (name, layout) in configuredLayouts where configuredLayout(of: name) != layout {
-      switchLayout(of: name, to: configuredLayout(of: name))
+    for (name, layout) in configuredLayouts {
+      followConfig(name, configuredLayout: layout, master: previous.layout.master)
     }
     if !config.modes.contains(where: { $0.name == mode }) {
       mode = Config.mainMode
@@ -280,13 +280,6 @@ extension CoreState {
     }
     for name in config.persistentWorkspaces {
       ensureWorkspace(name)
-    }
-    let (before, after) = (previous.layout.master, config.layout.master)
-    for name in sortedWorkspaceNames() {
-      if before.position != after.position { workspaces[name]?.masterOrientation = nil }
-      if before.count != after.count { workspaces[name]?.masterCount = nil }
-      if before.size != after.size { arrangeMaster(name, share: after.size) }
-      normalize(name)
     }
     for settings in config.workspaces where !isVisible(settings.name) {
       if workspaces[settings.name] != nil, let monitor = settings.monitor?.resolve(in: monitors) {
@@ -299,6 +292,20 @@ extension CoreState {
         _ = run([command], window: nil, effects: &effects)
       }
     }
+  }
+
+  mutating func followConfig(
+    _ name: String, configuredLayout layout: LayoutKind, master: LayoutSettings.Master
+  ) {
+    let configured = configuredLayout(of: name)
+    if configured != layout {
+      switchLayout(of: name, to: configured)
+    }
+    let current = config.layout.master
+    if master.position != current.position { workspaces[name]?.masterOrientation = nil }
+    if master.count != current.count { workspaces[name]?.masterCount = nil }
+    if master.size != current.size { arrangeMaster(name, share: current.size) }
+    normalize(name)
   }
 }
 

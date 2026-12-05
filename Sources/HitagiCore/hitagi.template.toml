@@ -9,18 +9,20 @@
 # defaults never reach you. `hitagi-cli config show` prints what this file and
 # its preset change, and where each value comes from.
 #
-# The layout of new workspaces: "dwindle" (the default), "master" or "tree".
+# Pick a style with one line. Without a preset hitagi tiles like Hyprland's
+# dwindle. A preset is a layout together with the bindings that suit it; this
+# file can still override any of it. `hitagi-cli config preset <name>` prints
+# one, and your own go in presets/<name>.toml next to this file.
+#
+# preset = "dwm"        # the master layout with dwm's keys
+# preset = "aerospace"  # the tree layout, shaped with join-with, as in AeroSpace
+# preset = "i3"         # the tree layout with i3's keys, still without split
+#
+# The layout alone: "dwindle", "master" or "tree". It changes new workspaces
+# and keeps the bindings of the defaults or of your preset.
 #
 # [layout]
 # default = "master"
-#
-# A preset is a layout together with the bindings that suit it; this file can
-# still override any of it. `hitagi-cli config preset <name>` prints one, and
-# your own go in presets/<name>.toml next to this file.
-#
-# preset = "aerospace"  # the tree layout, shaped with join-with, as in AeroSpace
-# preset = "dwm"        # the master layout with dwm's keys
-# preset = "i3"         # the tree layout with i3's keys, still without split
 #
 # Bindings add to the defaults. "unbind" gives a key back, for example a letter
 # you type with Option:

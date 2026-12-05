@@ -1,6 +1,9 @@
 # dwm: a master area and a stack. alt-j and alt-k walk the windows in order,
 # alt-h and alt-l size the master area, alt-i and alt-d change how many windows
-# it holds, and alt-enter swaps the focused window with the master.
+# it holds, and alt-enter swaps the focused window with the master. alt-comma and
+# alt-period focus the previous and next monitor; with shift they send the window
+# there. The master keys work only on workspaces with the master layout, and
+# alt-i and alt-d replace the keys of workspaces I and D.
 
 [layout]
 default = "master"
@@ -15,3 +18,7 @@ alt-l = "master-size +5%"
 alt-i = "master-count +1"
 alt-d = "master-count -1"
 alt-enter = "promote"
+alt-comma = "focus-monitor --wrap-around prev"
+alt-period = "focus-monitor --wrap-around next"
+alt-shift-comma = "move-to-monitor --wrap-around prev"
+alt-shift-period = "move-to-monitor --wrap-around next"

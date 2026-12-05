@@ -1,5 +1,6 @@
 # i3: the tree layout with i3's keys. Directions stay on hjkl and also take the
-# arrows; i3 itself uses jkl;.
+# arrows; i3 itself uses jkl;. alt-e, alt-f and alt-r replace the keys of
+# workspaces E, F and R.
 # TODO: split, focus parent, stacking and tabbed. Until then, nest windows
 # with join-with in the service mode.
 

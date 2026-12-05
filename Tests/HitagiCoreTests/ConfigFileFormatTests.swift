@@ -55,6 +55,10 @@ struct ConfigFileFormatTests {
     #expect(commands(.i) == [.masterCount(.by(1))])
     #expect(commands(.d) == [.masterCount(.by(-1))])
     #expect(commands(.enter) == [.promote])
+    #expect(commands(.comma) == [.focusMonitor(.previous, wrapsAround: true)])
+    #expect(commands(.period) == [.focusMonitor(.next, wrapsAround: true)])
+    let send = main.first { $0.hotkey == Hotkey([.option, .shift], .period) }?.commands
+    #expect(send == [.moveToMonitor(.next, wrapsAround: true, focusFollowsWindow: false)])
   }
 
   @Test func theI3PresetBindsI3Keys() throws {
@@ -361,10 +365,11 @@ struct ConfigFileFormatTests {
         # is a default: `hitagi-cli config defaults` prints those.
 
         preset = "mine"  # hitagi.toml
+        startup-commands = []  # hitagi.toml, over preset mine
 
         [gaps]
-        inner = 2  # hitagi.toml
-        outer = { top = 30, left = 4, bottom = 4, right = 4 }  # hitagi.toml
+        inner = 2  # hitagi.toml, over preset mine
+        outer = { top = 30, left = 4, bottom = 4, right = 4 }  # hitagi.toml, over preset mine
 
         [layout]
         default = "master"  # preset mine
@@ -376,7 +381,7 @@ struct ConfigFileFormatTests {
         layout = "tree"  # hitagi.toml
 
         [mode.main.binding]
-        alt-enter = "exec open -a \\"Visual Studio Code\\""  # hitagi.toml
+        alt-enter = "exec open -a \\"Visual Studio Code\\""  # hitagi.toml, over preset mine
         alt-e = "unbind"  # hitagi.toml
         alt-q = "unbind"  # hitagi.toml
 

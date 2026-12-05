@@ -525,15 +525,20 @@ extension CoreState {
     else {
       return
     }
-    let parent = space.root.container(at: path.dropLast())
+    let context = layoutContext(for: space)
+    let split =
+      stride(from: path.count - 1, through: 0, by: -1).lazy
+      .map { space.root.container(at: path[..<$0]) }
+      .first { container in
+        container.children.count(where: { context.participates($0.node) }) > 1
+      } ?? space.root.container(at: path.dropLast())
     let axis: Orientation =
       switch dimension {
       case .width: .horizontal
       case .height: .vertical
-      case .smart: parent.orientation
-      case .smartOpposite: parent.orientation.opposite
+      case .smart: split.orientation
+      case .smartOpposite: split.orientation.opposite
       }
-    let context = layoutContext(for: space)
     let frames = frames(of: name)
     for depth in stride(from: path.count - 1, through: 0, by: -1) {
       let containerPath = Array(path[..<depth])
