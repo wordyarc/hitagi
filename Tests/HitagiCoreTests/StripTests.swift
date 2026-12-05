@@ -7,7 +7,8 @@ private let area = Rect(x: 0, y: 0, width: 1000, height: 600)
 private func context(_ laidOut: [UInt32], recent: [UInt32] = []) -> LayoutContext {
   LayoutContext(
     innerGap: 10, tiled: Set(laidOut.map(window)),
-    recency: Dictionary(uniqueKeysWithValues: recent.enumerated().map { (window($1), $0) }))
+    recency: Dictionary(uniqueKeysWithValues: recent.enumerated().map { (window($1), $0) }),
+    settings: Config.default.layout)
 }
 
 private func strip(_ columns: [[UInt32]], width: Double = 0.5) -> StripLayout {

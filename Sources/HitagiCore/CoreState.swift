@@ -131,17 +131,6 @@ public struct CoreState: Equatable, Sendable {
     monitor.visibleFrame.inset(by: config.outerGaps).rounded()
   }
 
-  func layoutContext(for workspace: Workspace) -> LayoutContext {
-    LayoutContext(
-      innerGap: config.innerGap,
-      tiled: Set(workspace.root.windows.filter(isLaidOut)),
-      recency: Dictionary(
-        workspace.recentWindows.enumerated().map { ($1, $0) },
-        uniquingKeysWith: min
-      )
-    )
-  }
-
   func sortedWorkspaceNames(on monitor: MonitorID? = nil) -> [String] {
     workspaces.values
       .filter { monitor == nil || $0.monitor == monitor }
@@ -154,14 +143,9 @@ public struct CoreState: Equatable, Sendable {
     let assigned = config.settings(of: name)?.monitor?.resolve(in: monitors)
     let monitor =
       assigned ?? preferred.flatMap(monitor(withID:)) ?? focusedMonitor ?? monitors.first
-    let layout = configuredLayout(of: name)
-    workspaces[name] = Workspace(
-      name: name,
-      layout: layout,
-      orientation: rootOrientation(for: layout, on: monitor),
-      monitor: monitor?.id
-    )
-    normalize(name)
+    let tiling = Tiling(
+      configuredLayout(of: name), windows: [], context: layoutContext(for: name, on: monitor))
+    workspaces[name] = Workspace(name: name, tiling: tiling, monitor: monitor?.id)
   }
 
   mutating func show(_ name: String) {

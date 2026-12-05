@@ -84,7 +84,7 @@ struct RestorationTests {
         ]
       ))
     #expect(after.windows[window(4)]?.workspace == after.focusedWorkspace)
-    #expect(after.workspaces[after.focusedWorkspace]?.root.windows == [window(4)])
+    #expect(after.workspaces[after.focusedWorkspace]?.tiling.windows == [window(4)])
   }
 
   @Test func layoutsOfQuitAppsAreIgnored() throws {

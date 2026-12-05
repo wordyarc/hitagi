@@ -366,7 +366,7 @@ struct LayoutSwitchTests {
     var master = CoreState.make(config: config(.master), windows: [1, 2, 3])
     try master.run("master-count 2")
     let recounted = try restart(master, with: config(.master) { $0.layout.master.count = 3 })
-    #expect(recounted.workspaces["1"]?.masterCount == nil)
+    #expect(recounted.treeLayout("1")?.master.count == nil)
     #expect(recounted.tree() == "h[v[1 2 3] v[]]")
   }
 }

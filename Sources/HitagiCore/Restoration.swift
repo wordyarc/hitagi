@@ -9,12 +9,8 @@ public struct SavedLayout: Hashable, Sendable, Codable {
 
   struct WorkspaceEntry: Hashable, Sendable, Codable {
     var name: String
-    var layout: LayoutKind
     var configuredLayout: LayoutKind
-    var masterPosition: MasterPosition
-    var masterOrientation: Orientation?
-    var masterCount: Int?
-    var root: Container
+    var tiling: Tiling
     var floating: [WindowID]
     var recentWindows: [WindowID]
     var monitor: MonitorID?
@@ -23,7 +19,7 @@ public struct SavedLayout: Hashable, Sendable, Codable {
 
   var windows: [WindowEntry]
   var workspaces: [WorkspaceEntry]
-  var configuredMaster: LayoutSettings.Master
+  var configuredSettings: LayoutSettings
   var visibleWorkspaces: [MonitorID: String]
   var focusedWorkspace: String
   var previousWorkspace: String?
@@ -32,7 +28,7 @@ public struct SavedLayout: Hashable, Sendable, Codable {
 struct Restoration: Hashable, Sendable {
   var pending: [WindowID: SavedLayout.WindowEntry]
   var templates: [String: SavedLayout.WorkspaceEntry]
-  var configuredMaster: LayoutSettings.Master
+  var configuredSettings: LayoutSettings
 }
 
 extension CoreState {
@@ -51,15 +47,13 @@ extension CoreState {
           space.isEmpty
             ? nil
             : SavedLayout.WorkspaceEntry(
-              name: name, layout: space.layout, configuredLayout: configuredLayout(of: name),
-              masterPosition: space.masterPosition,
-              masterOrientation: space.masterOrientation, masterCount: space.masterCount,
-              root: space.root, floating: space.floating,
+              name: name, configuredLayout: configuredLayout(of: name), tiling: space.tiling,
+              floating: space.floating,
               recentWindows: space.recentWindows, monitor: space.monitor,
               homeMonitor: space.homeMonitor)
         }
       },
-      configuredMaster: config.layout.master,
+      configuredSettings: config.layout,
       visibleWorkspaces: visibleWorkspaces,
       focusedWorkspace: focusedWorkspace,
       previousWorkspace: previousWorkspace
@@ -72,7 +66,7 @@ extension CoreState {
     restoration = Restoration(
       pending: Dictionary(pending.map { ($0.id, $0) }) { first, _ in first },
       templates: Dictionary(layout.workspaces.map { ($0.name, $0) }) { first, _ in first },
-      configuredMaster: layout.configuredMaster
+      configuredSettings: layout.configuredSettings
     )
     let shown = layout.visibleWorkspaces.sorted { $0.key.rawValue < $1.key.rawValue }
     for (monitor, name) in shown
@@ -130,22 +124,18 @@ extension CoreState {
     guard let restoration, let template = restoration.templates[name],
       let space = workspaces[name]
     else { return }
-    let root = template.root.pruned(keeping: Set(space.root.windows))
-    let restored = Set(root.windows)
+    let tiling = template.tiling.pruned(keeping: Set(space.tiling.windows))
+    let restored = Set(tiling.windows)
     let present = Set(space.windows)
     let floating = template.floating.filter { space.floating.contains($0) }
     let recent = template.recentWindows.filter(present.contains)
-    workspaces[name]?.layout = template.layout
-    workspaces[name]?.masterPosition = template.masterPosition
-    workspaces[name]?.masterOrientation = template.masterOrientation
-    workspaces[name]?.masterCount = template.masterCount
-    workspaces[name]?.root = root
+    workspaces[name]?.tiling = tiling
     workspaces[name]?.floating = floating + space.floating.filter { !floating.contains($0) }
     workspaces[name]?.recentWindows = recent + space.recentWindows.filter { !recent.contains($0) }
-    for id in space.root.windows where !restored.contains(id) {
+    for id in space.tiling.windows where !restored.contains(id) {
       insertTile(id, into: name, beside: nil, before: nil)
     }
     followConfig(
-      name, configuredLayout: template.configuredLayout, master: restoration.configuredMaster)
+      name, configuredLayout: template.configuredLayout, settings: restoration.configuredSettings)
   }
 }

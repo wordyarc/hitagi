@@ -134,31 +134,27 @@ public struct WorkspaceStatus: Hashable, Sendable {
 
 public struct Workspace: Hashable, Sendable {
   public let name: String
-  public internal(set) var layout: LayoutKind
-  public internal(set) var root: Container
+  var tiling: Tiling
   public internal(set) var floating: [WindowID] = []
   public internal(set) var recentWindows: [WindowID] = []
   public internal(set) var fullscreenWindow: WindowID?
   public internal(set) var fullscreenKeepsOuterGaps = true
   public internal(set) var monitor: MonitorID?
   var homeMonitor: MonitorID?
-  var masterPosition = MasterPosition.left
-  var masterOrientation: Orientation?
-  var masterCount: Int?
 
-  init(name: String, layout: LayoutKind, orientation: Orientation, monitor: MonitorID?) {
+  init(name: String, tiling: Tiling, monitor: MonitorID?) {
     self.name = name
-    self.layout = layout
-    root = Container(orientation: orientation)
+    self.tiling = tiling
     self.monitor = monitor
     homeMonitor = monitor
   }
 
-  public var windows: [WindowID] { root.windows + floating }
-  public var isEmpty: Bool { root.windows.isEmpty && floating.isEmpty }
+  public var layout: LayoutKind { tiling.kind }
+  public var windows: [WindowID] { tiling.windows + floating }
+  public var isEmpty: Bool { tiling.windows.isEmpty && floating.isEmpty }
 
   func contains(_ window: WindowID) -> Bool {
-    floating.contains(window) || root.contains(window)
+    floating.contains(window) || tiling.contains(window)
   }
 
   mutating func markRecent(_ window: WindowID) {
@@ -169,7 +165,6 @@ public struct Workspace: Hashable, Sendable {
   mutating func forget(_ window: WindowID) {
     recentWindows.removeAll { $0 == window }
     floating.removeAll { $0 == window }
-    root.remove(window)
     if fullscreenWindow == window {
       fullscreenWindow = nil
     }

@@ -4,7 +4,8 @@ import Testing
 
 struct LayoutTests {
   func context(_ windows: [UInt32], gap: Double = 0) -> LayoutContext {
-    LayoutContext(innerGap: gap, tiled: Set(windows.map(window)), recency: [:])
+    LayoutContext(
+      innerGap: gap, tiled: Set(windows.map(window)), recency: [:], settings: Config.default.layout)
   }
 
   @Test func tilesSplitByWeightWithGaps() {

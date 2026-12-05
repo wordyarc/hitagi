@@ -196,7 +196,8 @@ extension CoreState {
   mutating func detach(_ id: WindowID) {
     guard let name = windows[id]?.workspace else { return }
     workspaces[name]?.forget(id)
-    normalize(name)
+    let context = layoutContext(for: name)
+    workspaces[name]?.tiling.remove(id, context: context)
   }
 
   mutating func removeWindow(_ id: WindowID) {
@@ -229,15 +230,7 @@ extension CoreState {
   }
 
   mutating func swapWindows(_ first: WindowID, _ second: WindowID, in name: String) {
-    guard let space = workspaces[name], let a = space.root.path(to: first),
-      let b = space.root.path(to: second)
-    else { return }
-    workspaces[name]?.root.modifyContainer(at: a.dropLast()) {
-      $0.children[a[a.count - 1]].node = .window(second)
-    }
-    workspaces[name]?.root.modifyContainer(at: b.dropLast()) {
-      $0.children[b[b.count - 1]].node = .window(first)
-    }
+    workspaces[name]?.tiling.swap(first, second)
   }
 
   mutating func forgetRequests(where predicate: (Window) -> Bool) {
@@ -270,7 +263,7 @@ extension CoreState {
     let configuredLayouts = sortedWorkspaceNames().map { ($0, configuredLayout(of: $0)) }
     config = newConfig
     for (name, layout) in configuredLayouts {
-      followConfig(name, configuredLayout: layout, master: previous.layout.master)
+      followConfig(name, configuredLayout: layout, settings: previous.layout)
     }
     if !config.modes.contains(where: { $0.name == mode }) {
       mode = Config.mainMode
@@ -295,17 +288,14 @@ extension CoreState {
   }
 
   mutating func followConfig(
-    _ name: String, configuredLayout layout: LayoutKind, master: LayoutSettings.Master
+    _ name: String, configuredLayout layout: LayoutKind, settings previous: LayoutSettings
   ) {
     let configured = configuredLayout(of: name)
     if configured != layout {
       switchLayout(of: name, to: configured)
     }
-    let current = config.layout.master
-    if master.position != current.position { workspaces[name]?.masterOrientation = nil }
-    if master.count != current.count { workspaces[name]?.masterCount = nil }
-    if master.size != current.size { arrangeMaster(name, share: current.size) }
-    normalize(name)
+    let context = layoutContext(for: name)
+    workspaces[name]?.tiling.follow(previous, context: context)
   }
 }
 

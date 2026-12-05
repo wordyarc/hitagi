@@ -89,7 +89,7 @@ struct InvariantTests {
         let monitor = state.monitor(of: name)
       {
         let area = state.tilingArea(of: monitor)
-        let frames = state.frames(of: name).filter { space.root.contains($0.key) }.sorted {
+        let frames = state.frames(of: name).filter { space.tiling.contains($0.key) }.sorted {
           $0.key < $1.key
         }
         for (offset, entry) in frames.enumerated() {
@@ -116,22 +116,29 @@ struct InvariantTests {
   }
 
   func checkStructure(of space: Workspace, comment: Comment) {
-    switch space.layout {
+    switch space.tiling {
+    case .tree(let tree):
+      checkStructure(of: tree, comment: comment)
+    }
+  }
+
+  func checkStructure(of tree: TreeLayout, comment: Comment) {
+    switch tree.style {
     case .tree:
-      checkTree(space.root, isRoot: true, alternates: true, comment: comment)
+      checkTree(tree.root, isRoot: true, alternates: true, comment: comment)
     case .dwindle:
-      checkTree(space.root, isRoot: true, alternates: false, comment: comment)
+      checkTree(tree.root, isRoot: true, alternates: false, comment: comment)
     case .master:
-      #expect(space.root.children.count == 2, comment)
-      #expect(space.root.orientation == space.masterPosition.orientation, comment)
-      #expect((space.masterCount ?? 1) >= 1, comment)
-      for child in space.root.children {
+      #expect(tree.root.children.count == 2, comment)
+      #expect(tree.root.orientation == tree.master.position.orientation, comment)
+      #expect((tree.master.count ?? 1) >= 1, comment)
+      for child in tree.root.children {
         #expect(child.weight > 0, comment)
         guard case .container(let area) = child.node else {
           Issue.record("a master area isn't a container: \(comment)")
           continue
         }
-        #expect(area.orientation == space.root.orientation.opposite, comment)
+        #expect(area.orientation == tree.root.orientation.opposite, comment)
         for leaf in area.children {
           guard case .window = leaf.node else {
             Issue.record("a master area nests a container: \(comment)")

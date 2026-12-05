@@ -1,7 +1,11 @@
 struct LayoutContext {
+  var area: Rect?
+  var monitorAxis: Orientation?
   var innerGap: Double
   var tiled: Set<WindowID>
   var recency: [WindowID: Int]
+  var knownFrames: [WindowID: Rect] = [:]
+  var settings: LayoutSettings
 
   func participates(_ node: Node) -> Bool {
     node.containsAny(of: tiled)

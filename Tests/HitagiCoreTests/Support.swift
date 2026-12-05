@@ -1,4 +1,4 @@
-import HitagiCore
+@testable import HitagiCore
 
 let mainMonitor = Monitor(
   id: MonitorID(rawValue: "main"),
@@ -77,7 +77,18 @@ extension CoreState {
   }
 
   func tree(_ workspace: String? = nil) -> String {
-    workspaces[workspace ?? focusedWorkspace].map { describe(.container($0.root)) } ?? "-"
+    workspaces[workspace ?? focusedWorkspace].map { describe($0.tiling) } ?? "-"
+  }
+
+  func treeLayout(_ workspace: String) -> TreeLayout? {
+    guard case .tree(let tree)? = workspaces[workspace]?.tiling else { return nil }
+    return tree
+  }
+}
+
+func describe(_ tiling: Tiling) -> String {
+  switch tiling {
+  case .tree(let tree): describe(.container(tree.root))
   }
 }
 

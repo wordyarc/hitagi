@@ -50,7 +50,7 @@ public func reduce(_ state: inout CoreState, _ event: Event) -> [Effect] {
   state.revision = state.revision.next()
   var effects: [Effect] = []
   state.handle(event, effects: &effects)
-  state.arrangeMasterLayouts()
+  state.arrangeLayouts()
   state.collectGarbage()
   effects += state.reconcile()
   return coalesce(effects)
