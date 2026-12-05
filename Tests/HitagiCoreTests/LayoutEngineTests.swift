@@ -1,0 +1,264 @@
+import Testing
+
+@testable import HitagiCore
+
+private let tallMonitor = Monitor(
+  id: MonitorID(rawValue: "tall"),
+  name: "Portrait",
+  frame: Rect(x: 0, y: 0, width: 600, height: 1000),
+  visibleFrame: Rect(x: 0, y: 0, width: 600, height: 1000),
+  isMain: true
+)
+
+private func config(_ layout: LayoutKind, _ change: (inout Config) -> Void = { _ in }) -> Config {
+  gaplessConfig.with {
+    $0.layout.defaultKind = layout
+    change(&$0)
+  }
+}
+
+extension CoreState {
+  fileprivate mutating func result(of text: String) throws -> CommandResult? {
+    let id = RequestID(rawValue: 1)
+    let effects = send(.command(CommandRequest(id: id, commands: try Command.parse(text))))
+    for case .reply(id, let result) in effects {
+      return result
+    }
+    return nil
+  }
+}
+
+struct DwindleTests {
+  @Test func eachWindowSplitsTheFocusedOneAlongItsLongerSide() {
+    let state = CoreState.make(config: config(.dwindle), windows: [1, 2, 3, 4])
+    #expect(state.tree() == "h[1 v[2 h[3 4]]]")
+    #expect(state.frame(of: 1) == Rect(x: 0, y: 0, width: 500, height: 600))
+    #expect(state.frame(of: 2) == Rect(x: 500, y: 0, width: 500, height: 300))
+    #expect(state.frame(of: 4) == Rect(x: 750, y: 300, width: 250, height: 300))
+  }
+
+  @Test func newWindowsCanGoBeforeTheFocusedOne() {
+    let state = CoreState.make(
+      config: config(.dwindle) { $0.layout.dwindle.placesNewWindowFirst = true },
+      windows: [1, 2, 3])
+    #expect(state.tree() == "h[v[3 2] 1]")
+  }
+
+  @Test func tallMonitorsSplitTopToBottomFirst() {
+    let state = CoreState.make(config: config(.dwindle), monitors: [tallMonitor], windows: [1, 2])
+    #expect(state.tree() == "v[1 2]")
+  }
+
+  @Test func closingAWindowGivesItsSpaceToItsSibling() {
+    var state = CoreState.make(config: config(.dwindle), windows: [1, 2, 3])
+    state.send(.windowDestroyed(window(2)))
+    #expect(state.tree() == "h[1 3]")
+  }
+
+  @Test func movingAlongTheSplitSwapsSides() throws {
+    var state = CoreState.make(config: config(.dwindle), windows: [1, 2])
+    try state.run("move left")
+    #expect(state.tree() == "h[2 1]")
+    #expect(state.focusedWindow == window(2))
+  }
+
+  @Test func movingAcrossASplitKeepsTheOtherCoordinate() throws {
+    var state = CoreState.make(config: config(.dwindle), windows: [1, 2, 3])
+    try state.run("move left")
+    #expect(state.tree() == "h[v[1 3] 2]")
+    try state.run("move right")
+    #expect(state.tree() == "h[1 v[2 3]]")
+    try state.run("move up")
+    #expect(state.tree() == "h[1 v[3 2]]")
+  }
+
+  @Test func movingOffTheEdgeGoesToTheNextMonitor() throws {
+    var state = CoreState.make(
+      config: config(.dwindle), monitors: [mainMonitor, rightMonitor], windows: [1, 2])
+    try state.run("move right")
+    #expect(state.windows[window(2)]?.workspace == state.visibleWorkspaces[rightMonitor.id])
+    #expect(state.tree("1") == "h[1]")
+  }
+
+  @Test func orientationTurnsOnlyTheFocusedSplit() throws {
+    var state = CoreState.make(config: config(.dwindle), windows: [1, 2, 3])
+    try state.run("orientation horizontal vertical")
+    #expect(state.tree() == "h[1 h[2 3]]")
+  }
+
+  @Test func treeCommandsExplainWhichLayoutTheyNeed() throws {
+    var state = CoreState.make(config: config(.dwindle), windows: [1, 2])
+    #expect(
+      try state.result(of: "join-with left")
+        == .failure("'join-with' needs the tree layout; this workspace uses dwindle"))
+    #expect(
+      try state.result(of: "promote")
+        == .failure("'promote' needs the master layout; this workspace uses dwindle"))
+  }
+
+  @Test func droppingAWindowSplitsTheTileUnderThePointer() throws {
+    var state = CoreState.make(
+      config: config(.dwindle), monitors: [mainMonitor, rightMonitor], windows: [1, 2])
+    try state.run("focus-monitor right")
+    state.send(.windowCreated(info(3)))
+    state.send(.focusObserved(pid, window(3), afterRevision: state.revision))
+    state.send(.mouseButtonChanged(isPressed: true, location: Point(x: 1400, y: 300)))
+    state.send(
+      .windowFrameObserved(
+        window(3), Rect(x: 300, y: 0, width: 800, height: 600), afterRevision: state.revision))
+    state.send(.mouseButtonChanged(isPressed: false, location: Point(x: 510, y: 590)))
+    #expect(state.tree("1") == "h[1 v[2 3]]")
+  }
+}
+
+struct MasterTests {
+  @Test func theFirstWindowIsTheMasterAndTheRestStack() {
+    let state = CoreState.make(config: config(.master), windows: [1, 2, 3])
+    #expect(state.tree() == "h[v[1] v[2 3]]")
+    #expect(state.frame(of: 1) == Rect(x: 0, y: 0, width: 550, height: 600))
+    #expect(state.frame(of: 2) == Rect(x: 550, y: 0, width: 450, height: 300))
+    #expect(state.frame(of: 3) == Rect(x: 550, y: 300, width: 450, height: 300))
+  }
+
+  @Test func aLoneWindowFillsTheMonitor() {
+    let state = CoreState.make(config: config(.master), windows: [1])
+    #expect(state.frame(of: 1) == Rect(x: 0, y: 0, width: 1000, height: 600))
+  }
+
+  @Test func newWindowsCanTakeTheMasterArea() {
+    let state = CoreState.make(
+      config: config(.master) { $0.layout.master.placesNewWindowInMaster = true },
+      windows: [1, 2, 3])
+    #expect(state.tree() == "h[v[3] v[2 1]]")
+  }
+
+  @Test func theMasterAreaFollowsPositionCountAndShape() {
+    let right = CoreState.make(
+      config: config(.master) {
+        $0.layout.master.position = .right
+        $0.layout.master.count = 2
+      },
+      windows: [1, 2, 3])
+    #expect(right.tree() == "h[v[3] v[1 2]]")
+    #expect(right.frame(of: 1) == Rect(x: 450, y: 0, width: 550, height: 300))
+    let tall = CoreState.make(config: config(.master), monitors: [tallMonitor], windows: [1, 2, 3])
+    #expect(tall.tree() == "v[h[1] h[2 3]]")
+  }
+
+  @Test func promoteSwapsWithTheMaster() throws {
+    var state = CoreState.make(config: config(.master), windows: [1, 2, 3])
+    try state.run("promote")
+    #expect(state.tree() == "h[v[3] v[2 1]]")
+    #expect(state.focusedWindow == window(3))
+    try state.run("promote")
+    #expect(state.tree() == "h[v[2] v[3 1]]")
+  }
+
+  @Test func theNextWindowStandsInForAMissingMaster() {
+    var state = CoreState.make(config: config(.master), windows: [1, 2, 3])
+    state.send(.windowMinimizedChanged(window(1), isMinimized: true))
+    #expect(state.frame(of: 2) == Rect(x: 0, y: 0, width: 550, height: 600))
+    #expect(state.frame(of: 3) == Rect(x: 550, y: 0, width: 450, height: 600))
+    state.send(.windowMinimizedChanged(window(1), isMinimized: false))
+    #expect(state.tree() == "h[v[1] v[2 3]]")
+    state.send(.windowDestroyed(window(1)))
+    #expect(state.tree() == "h[v[2] v[3]]")
+  }
+
+  @Test func resizingTheMasterChangesItsShareUntilBalanced() throws {
+    var state = CoreState.make(config: config(.master), windows: [1, 2])
+    try state.run("focus left")
+    try state.run("resize width +50")
+    #expect(state.frame(of: 1)?.width == 600)
+    state.send(.windowCreated(info(3)))
+    #expect(state.frame(of: 1)?.width == 600)
+    try state.run("balance-sizes")
+    #expect(state.frame(of: 1)?.width == 550)
+  }
+
+  @Test func directionalMovesSwapWindows() throws {
+    var state = CoreState.make(config: config(.master), windows: [1, 2, 3])
+    try state.run("move left")
+    #expect(state.tree() == "h[v[3] v[2 1]]")
+    try state.run("move right")
+    #expect(state.tree() == "h[v[2] v[3 1]]")
+  }
+
+  @Test func nextAndPreviousFollowTheMasterOrder() throws {
+    var state = CoreState.make(config: config(.master), windows: [1, 2, 3])
+    try state.run("focus next")
+    #expect(state.focusedWindow == window(1))
+    try state.run("focus next")
+    #expect(state.focusedWindow == window(2))
+    try state.run("focus prev")
+    #expect(state.focusedWindow == window(1))
+    try state.run("move next")
+    #expect(state.tree() == "h[v[2] v[1 3]]")
+    #expect(state.focusedWindow == window(1))
+  }
+
+  @Test func splitsCannotBeTurned() throws {
+    var state = CoreState.make(config: config(.master), windows: [1, 2])
+    #expect(
+      try state.result(of: "orientation vertical")
+        == .failure(
+          "The master layout has no splits to turn; set master-position in [layout.master]"))
+  }
+}
+
+struct LayoutSwitchTests {
+  @Test func switchingRebuildsTheLayoutFromTheWindowOrder() throws {
+    var state = CoreState.make(config: config(.dwindle), windows: [1, 2, 3])
+    try state.run("layout tree master")
+    #expect(state.workspaces["1"]?.layout == .tree)
+    #expect(state.tree() == "h[1 2 3]")
+    try state.run("layout tree master")
+    #expect(state.tree() == "h[v[1] v[2 3]]")
+    try state.run("layout dwindle")
+    #expect(state.tree() == "h[1 v[2 3]]")
+    #expect(state.focusedWindow == window(3))
+  }
+
+  @Test func anEmptyWorkspaceSwitchesToo() throws {
+    var state = CoreState.make(config: config(.dwindle))
+    try state.run("layout master")
+    state.send(.windowCreated(info(1)))
+    state.send(.windowCreated(info(2)))
+    #expect(state.tree() == "h[v[1] v[2]]")
+  }
+
+  @Test func workspacesStartWithTheirConfiguredLayout() throws {
+    var state = CoreState.make(
+      config: config(.dwindle) { $0.workspaces = [WorkspaceSettings(name: "2", layout: .master)] })
+    try state.run("workspace 2")
+    #expect(state.workspaces["2"]?.layout == .master)
+    try state.run("workspace 3")
+    #expect(state.workspaces["3"]?.layout == .dwindle)
+  }
+
+  @Test func reloadingSwitchesOnlyWorkspacesWhoseConfiguredLayoutChanged() throws {
+    var state = CoreState.make(config: config(.dwindle), windows: [1, 2])
+    try state.run("move-node-to-workspace 2")
+    try state.run("layout master")
+    state.send(.configLoaded(config(.tree)))
+    #expect(state.workspaces["1"]?.layout == .tree)
+    #expect(state.workspaces["2"]?.layout == .tree)
+    try state.run("layout master")
+    state.send(.configLoaded(config(.tree) { $0.innerGap = 4 }))
+    #expect(state.workspaces["1"]?.layout == .master)
+  }
+
+  @Test func restartsKeepEachWorkspaceLayout() throws {
+    var before = CoreState.make(config: config(.dwindle), windows: [1, 2, 3])
+    try before.run("layout master")
+    try before.run("promote")
+    let layout = try #require(before.savedLayout)
+    var after = CoreState.make(config: config(.dwindle))
+    after.send(.layoutRestored(layout))
+    after.send(
+      .appSnapshot(
+        pid, [1, 2, 3].map { info($0, frame: Rect(x: 999, y: 599, width: 300, height: 200)) }))
+    #expect(after.workspaces["1"]?.layout == .master)
+    #expect(after.tree() == before.tree())
+  }
+}

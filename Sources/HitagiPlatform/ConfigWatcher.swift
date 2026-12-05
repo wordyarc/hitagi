@@ -10,7 +10,7 @@ actor ConfigWatcher {
   private let deliver: @Sendable (Event) -> Void
   private var stream: FSEventStreamRef?
   private var directories: [String] = []
-  private var contents: ConfigFile.Contents?
+  private var snapshot: ConfigFile.Snapshot?
 
   nonisolated var unownedExecutor: UnownedSerialExecutor {
     queue.asUnownedSerialExecutor()
@@ -48,10 +48,10 @@ actor ConfigWatcher {
     if stream != nil, file.watchedDirectories != directories {
       watch()
     }
-    let contents = file.read()
-    guard force || contents != self.contents else { return }
-    self.contents = contents
-    deliver(file.decode(contents))
+    let snapshot = file.read()
+    guard force || snapshot != self.snapshot else { return }
+    self.snapshot = snapshot
+    deliver(file.decode(snapshot))
   }
 
   private func watch() {

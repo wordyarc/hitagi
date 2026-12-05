@@ -7,7 +7,8 @@ struct InvariantTests {
     "focus left", "focus right", "focus up", "focus down",
     "move left", "move right", "move up", "move down",
     "swap left", "swap down", "join-with right", "join-with up",
-    "layout horizontal vertical", "layout floating tiling",
+    "orientation horizontal vertical", "float toggle", "layout dwindle master tree", "promote",
+    "focus next", "focus prev", "move next", "move prev",
     "resize smart +50", "resize smart-opposite -70", "balance-sizes", "flatten-workspace-tree",
     "fullscreen",
     "workspace 1", "workspace 2", "workspace 3", "workspace next --wrap-around",
@@ -17,13 +18,15 @@ struct InvariantTests {
     "move-node-to-monitor next", "enable toggle",
   ]
 
-  @Test(arguments: 1...24)
-  func randomSessionsKeepInvariants(seed: UInt64) throws {
+  @Test(arguments: LayoutKind.allCases, 1...12)
+  func randomSessionsKeepInvariants(layout: LayoutKind, seed: UInt64) throws {
     var generator = SeededGenerator(state: seed)
     var state = CoreState.make(
       config: Config.default.with {
         $0.innerGap = 6
         $0.outerGaps = Insets(all: 10)
+        $0.layout.defaultKind = layout
+        $0.layout.master.count = Int(seed % 3) + 1
       },
       monitors: [mainMonitor])
     var nextWindow: UInt32 = 1
@@ -81,7 +84,7 @@ struct InvariantTests {
         #expect((state.windows[id]?.kind == .floating) == space.floating.contains(id), comment)
       }
       #expect(Set(space.recentWindows) == Set(space.windows), comment)
-      checkStructure(space.root, isRoot: true, comment: comment)
+      checkStructure(of: space, comment: comment)
       if state.isVisible(name), space.fullscreenWindow == nil,
         let monitor = state.monitor(of: name)
       {
@@ -112,17 +115,47 @@ struct InvariantTests {
     }
   }
 
-  func checkStructure(_ container: Container, isRoot: Bool, comment: Comment) {
+  func checkStructure(of space: Workspace, comment: Comment) {
+    switch space.layout {
+    case .tree:
+      checkTree(space.root, isRoot: true, alternates: true, comment: comment)
+    case .dwindle:
+      checkTree(space.root, isRoot: true, alternates: false, comment: comment)
+    case .master:
+      #expect(space.root.children.count == 2, comment)
+      for child in space.root.children {
+        #expect(child.weight > 0, comment)
+        guard case .container(let area) = child.node else {
+          Issue.record("a master area isn't a container: \(comment)")
+          continue
+        }
+        #expect(area.orientation == space.root.orientation.opposite, comment)
+        for leaf in area.children {
+          guard case .window = leaf.node else {
+            Issue.record("a master area nests a container: \(comment)")
+            continue
+          }
+        }
+      }
+    }
+  }
+
+  func checkTree(_ container: Container, isRoot: Bool, alternates: Bool, comment: Comment) {
     if !isRoot {
       #expect(container.children.count > 1, comment)
     } else if container.children.count == 1, case .container = container.children[0].node {
       Issue.record("root wraps a single container: \(comment)")
     }
+    if !alternates {
+      #expect(container.children.count <= 2, comment)
+    }
     for child in container.children {
       #expect(child.weight > 0, comment)
       if case .container(let nested) = child.node {
-        #expect(nested.orientation != container.orientation, comment)
-        checkStructure(nested, isRoot: false, comment: comment)
+        if alternates {
+          #expect(nested.orientation != container.orientation, comment)
+        }
+        checkTree(nested, isRoot: false, alternates: alternates, comment: comment)
       }
     }
   }

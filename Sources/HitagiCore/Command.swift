@@ -2,12 +2,17 @@ import Foundation
 
 public enum Command: Hashable, Sendable, Codable {
   case focus(Direction)
+  case focusInOrder(Order)
   case focusWindow(WindowID)
   case focusKind([WindowKind])
   case move(Direction)
+  case moveInOrder(Order)
   case swap(Direction)
+  case promote
   case joinWith(Direction)
-  case layout([LayoutDescriptor])
+  case layout([LayoutKind])
+  case orientation([Orientation])
+  case float(Toggle)
   case resize(ResizeDimension, ResizeAmount)
   case balanceSizes
   case flattenWorkspaceTree
@@ -30,11 +35,9 @@ extension Command {
   }
 }
 
-public enum LayoutDescriptor: Hashable, Sendable, Codable {
-  case horizontal
-  case vertical
-  case tiling
-  case floating
+public enum Order: Hashable, Sendable, Codable {
+  case next
+  case previous
 }
 
 public enum ResizeDimension: Hashable, Sendable, Codable {

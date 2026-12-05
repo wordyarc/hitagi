@@ -8,6 +8,11 @@ struct ConfigFile: Sendable {
     case unreadable(String)
   }
 
+  struct Snapshot: Hashable, Sendable {
+    var contents: Contents
+    var presets: [String: Data] = [:]
+  }
+
   let url: URL
 
   static func defaultURL(environment: [String: String]) -> URL {
@@ -22,11 +27,16 @@ struct ConfigFile: Sendable {
     (url.path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath
   }
 
+  var presetsDirectory: URL {
+    url.deletingLastPathComponent().appending(path: "presets", directoryHint: .isDirectory)
+  }
+
   var watchedDirectories: [String] {
     let path = url.path(percentEncoded: false)
     let entry = Self.resolvingExistingPrefix(of: (path as NSString).deletingLastPathComponent)
     let target = (Self.resolvingExistingPrefix(of: path) as NSString).deletingLastPathComponent
-    return Set([entry, target]).sorted()
+    let presets = Self.resolvingExistingPrefix(of: presetsDirectory.path(percentEncoded: false))
+    return Set([entry, target, presets]).sorted()
   }
 
   static func resolvingExistingPrefix(of path: String) -> String {
@@ -53,18 +63,36 @@ struct ConfigFile: Sendable {
       ?? URL(filePath: "/System/Applications/TextEdit.app", directoryHint: .isDirectory)
   }
 
-  func read() -> Contents {
+  func read() -> Snapshot {
+    let contents: Contents
     do {
-      return .data(try Data(contentsOf: url))
+      contents = .data(try Data(contentsOf: url))
     } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
-      return .missing
+      contents = .missing
     } catch {
-      return .unreadable(error.localizedDescription)
+      contents = .unreadable(error.localizedDescription)
     }
+    return Snapshot(contents: contents, presets: readPresets())
   }
 
-  func decode(_ contents: Contents) -> Event {
-    switch contents {
+  func preset(named name: String) -> String? {
+    readPresets()[name].flatMap { String(validating: $0, as: UTF8.self) }
+      ?? Config.builtInPresets[name]
+  }
+
+  private func readPresets() -> [String: Data] {
+    let files =
+      (try? FileManager.default.contentsOfDirectory(
+        at: presetsDirectory, includingPropertiesForKeys: nil)) ?? []
+    var presets: [String: Data] = [:]
+    for file in files where file.pathExtension == "toml" {
+      presets[file.deletingPathExtension().lastPathComponent] = try? Data(contentsOf: file)
+    }
+    return presets
+  }
+
+  func decode(_ snapshot: Snapshot) -> Event {
+    switch snapshot.contents {
     case .missing:
       Diagnostics.config.notice("No config at \(displayPath, privacy: .public), using defaults")
       return .configLoaded(.default)
@@ -75,7 +103,9 @@ struct ConfigFile: Sendable {
         return failure("\(displayPath): The file is not valid UTF-8")
       }
       do {
-        let config = try Config(toml: text)
+        let config = try Config(
+          toml: text,
+          presets: snapshot.presets.compactMapValues { String(validating: $0, as: UTF8.self) })
         Diagnostics.config.notice("Loaded \(displayPath, privacy: .public)")
         return .configLoaded(config)
       } catch {
@@ -89,8 +119,8 @@ struct ConfigFile: Sendable {
     try FileManager.default.createDirectory(
       at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
     do {
-      try Data(Config.defaultTOML.utf8).write(to: url, options: .withoutOverwriting)
-      Diagnostics.config.notice("Created \(displayPath, privacy: .public) from the defaults")
+      try Data(Config.templateTOML.utf8).write(to: url, options: .withoutOverwriting)
+      Diagnostics.config.notice("Created \(displayPath, privacy: .public) from the template")
     } catch let error as CocoaError where error.code == .fileWriteFileExists {
     }
   }

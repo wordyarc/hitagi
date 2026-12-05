@@ -103,7 +103,7 @@ public struct CoreState: Equatable, Sendable {
     guard let space = workspaces[workspace], let monitor = monitor(of: workspace) else {
       return [:]
     }
-    var frames = space.root.frames(in: tilingArea(of: monitor), context: layoutContext(for: space))
+    var frames = tileFrames(of: workspace)
     for id in space.floating where isLaidOut(id) {
       frames[id] = windows[id]?.floatingFrame
     }
@@ -151,26 +151,17 @@ public struct CoreState: Equatable, Sendable {
 
   mutating func ensureWorkspace(_ name: String, preferring preferred: MonitorID? = nil) {
     guard workspaces[name] == nil else { return }
-    let assigned = config.workspaceAssignments.first { $0.workspace == name }?.monitor.resolve(
-      in: monitors)
+    let assigned = config.settings(of: name)?.monitor?.resolve(in: monitors)
     let monitor =
       assigned ?? preferred.flatMap(monitor(withID:)) ?? focusedMonitor ?? monitors.first
-    let orientation =
-      config.defaultOrientation
-      ?? monitor.map { $0.visibleFrame.width >= $0.visibleFrame.height ? .horizontal : .vertical }
-      ?? .horizontal
+    let layout = configuredLayout(of: name)
     workspaces[name] = Workspace(
       name: name,
-      orientation: orientation,
+      layout: layout,
+      orientation: rootOrientation(for: layout, on: monitor),
       monitor: monitor?.id
     )
-  }
-
-  mutating func normalize(_ workspace: String) {
-    workspaces[workspace]?.root.normalize(
-      flattening: config.flattensSingleChildContainers,
-      alternatingOrientation: config.alternatesNestedOrientation
-    )
+    normalize(name)
   }
 
   mutating func show(_ name: String) {

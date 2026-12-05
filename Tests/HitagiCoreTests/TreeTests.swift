@@ -14,7 +14,7 @@ struct TreeTests {
           weight: 3),
       ]
     )
-    root.normalize(flattening: true, alternatingOrientation: true)
+    root.normalize(alternatingOrientation: true)
     #expect(root.children == [Child(.window(window(1))), Child(.window(window(2)), weight: 3)])
   }
 
@@ -31,7 +31,7 @@ struct TreeTests {
         )
       ]
     )
-    root.normalize(flattening: true, alternatingOrientation: true)
+    root.normalize(alternatingOrientation: true)
     #expect(describe(.container(root)) == "v[1 2]")
   }
 
@@ -40,16 +40,17 @@ struct TreeTests {
       orientation: .horizontal, children: [Child(.window(window(2))), Child(.window(window(3)))])
     var root = Container(
       orientation: .horizontal, children: [Child(.window(window(1))), Child(.container(inner))])
-    root.normalize(flattening: true, alternatingOrientation: true)
+    root.normalize(alternatingOrientation: true)
     #expect(describe(.container(root)) == "h[1 v[2 3]]")
   }
 
-  @Test func normalizationKeepsStructureWhenDisabled() {
-    let inner = Container(orientation: .horizontal, children: [Child(.window(window(2)))])
+  @Test func nestedOrientationStaysWithoutAlternation() {
+    let inner = Container(
+      orientation: .horizontal, children: [Child(.window(window(2))), Child(.window(window(3)))])
     var root = Container(
       orientation: .horizontal, children: [Child(.window(window(1))), Child(.container(inner))])
-    root.normalize(flattening: false, alternatingOrientation: false)
-    #expect(describe(.container(root)) == "h[1 h[2]]")
+    root.normalize(alternatingOrientation: false)
+    #expect(describe(.container(root)) == "h[1 h[2 3]]")
   }
 
   @Test func pathsAddressNestedWindows() {

@@ -56,13 +56,13 @@ extension CoreState {
       guard let space = workspaces[name], let path = space.root.path(to: target),
         let frame = frames(of: name)[target]
       else { return nil }
-      return switch space.root.container(at: path.dropLast()).orientation {
-      case .horizontal: location.x < frame.center.x
-      case .vertical: location.y < frame.center.y
-      }
+      let axis =
+        space.layout == .dwindle
+        ? frame.longAxis : space.root.container(at: path.dropLast()).orientation
+      return location.coordinate(along: axis) < frame.middle(along: axis)
     }
     detach(id)
-    insert(id, into: name, beside: target, before: before ?? false)
+    insert(id, into: name, beside: target, before: before)
     focus(id)
   }
 

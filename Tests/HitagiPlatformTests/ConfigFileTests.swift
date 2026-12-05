@@ -44,29 +44,30 @@ struct ConfigFileTests {
     let directory = try TemporaryDirectory()
     defer { directory.remove() }
     let file = ConfigFile(url: directory.file("hitagi.toml"))
-    #expect(file.read() == .missing)
-    #expect(file.decode(.missing) == .configLoaded(.default))
+    #expect(file.read() == ConfigFile.Snapshot(contents: .missing))
+    #expect(file.decode(ConfigFile.Snapshot(contents: .missing)) == .configLoaded(.default))
   }
 
   @Test func fileIsParsed() throws {
     let directory = try TemporaryDirectory()
     defer { directory.remove() }
     let file = ConfigFile(url: directory.file("hitagi.toml"))
-    try write("inner-gap = 2\n", to: file.url)
+    try write("gaps = { inner = 2 }\n", to: file.url)
     #expect(file.decode(file.read()) == .configLoaded(config(innerGap: 2)))
   }
 
   @Test func errorsNameTheFileAndThePosition() {
     let file = ConfigFile(url: URL(filePath: "/tmp/hitagi.toml"))
     #expect(
-      file.decode(.data(Data("inner-gap = true\n".utf8)))
-        == .configFailed("/tmp/hitagi.toml:1:13: 'inner-gap' must be a number"))
+      file.decode(ConfigFile.Snapshot(contents: .data(Data("gaps = true\n".utf8))))
+        == .configFailed(
+          "/tmp/hitagi.toml:1:8: 'gaps' must be a number or a table of inner and outer"))
   }
 
   @Test func invalidUTF8IsReported() {
     let file = ConfigFile(url: URL(filePath: "/tmp/hitagi.toml"))
     #expect(
-      file.decode(.data(Data([0x61, 0xFF, 0xFE])))
+      file.decode(ConfigFile.Snapshot(contents: .data(Data([0x61, 0xFF, 0xFE]))))
         == .configFailed("/tmp/hitagi.toml: The file is not valid UTF-8"))
   }
 
@@ -74,21 +75,35 @@ struct ConfigFileTests {
     let directory = try TemporaryDirectory()
     defer { directory.remove() }
     let file = ConfigFile(url: directory.url)
-    guard case .unreadable = file.read() else {
+    guard case .unreadable = file.read().contents else {
       Issue.record("A directory was read as a config file")
       return
     }
   }
 
-  @Test func creatingWritesTheDefaultsOnlyOnce() throws {
+  @Test func creatingWritesTheTemplateOnlyOnce() throws {
     let directory = try TemporaryDirectory()
     defer { directory.remove() }
     let file = ConfigFile(url: directory.file("nested/hitagi/hitagi.toml"))
     try file.createIfMissing()
-    #expect(file.read() == .data(Data(Config.defaultTOML.utf8)))
-    try write("inner-gap = 2\n", to: file.url)
+    #expect(file.read().contents == .data(Data(Config.templateTOML.utf8)))
+    #expect(file.decode(file.read()) == .configLoaded(.default))
+    try write("gaps = { inner = 2 }\n", to: file.url)
     try file.createIfMissing()
-    #expect(file.read() == .data(Data("inner-gap = 2\n".utf8)))
+    #expect(file.read().contents == .data(Data("gaps = { inner = 2 }\n".utf8)))
+  }
+
+  @Test func presetsComeFromThePresetsDirectoryBeforeTheBuiltInOnes() throws {
+    let directory = try TemporaryDirectory()
+    defer { directory.remove() }
+    let file = ConfigFile(url: directory.file("hitagi.toml"))
+    try write("gaps = { inner = 3 }\n", to: directory.file("presets/mine.toml"))
+    try write("[layout]\ndefault = \"master\"\n", to: directory.file("presets/dwm.toml"))
+    try write("preset = \"mine\"\n", to: file.url)
+    #expect(file.decode(file.read()) == .configLoaded(config(innerGap: 3)))
+    #expect(file.preset(named: "dwm") == "[layout]\ndefault = \"master\"\n")
+    #expect(file.preset(named: "aerospace") == Config.builtInPresets["aerospace"])
+    #expect(file.preset(named: "missing") == nil)
   }
 
   @Test func symlinkedFilesAreWatchedWhereTheyLive() throws {
@@ -102,14 +117,19 @@ struct ConfigFileTests {
     try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
     #expect(
       ConfigFile(url: link).watchedDirectories
-        == [directory.realPath("config/hitagi"), directory.realPath("dotfiles")])
+        == [
+          directory.realPath("config/hitagi"), directory.realPath("config/hitagi/presets"),
+          directory.realPath("dotfiles"),
+        ])
   }
 
   @Test func missingDirectoriesAreWatchedBelowTheirResolvedParent() throws {
     let directory = try TemporaryDirectory()
     defer { directory.remove() }
     let file = ConfigFile(url: directory.file("config/hitagi/hitagi.toml"))
-    #expect(file.watchedDirectories == [directory.realPath("config/hitagi")])
+    #expect(
+      file.watchedDirectories
+        == [directory.realPath("config/hitagi"), directory.realPath("config/hitagi/presets")])
     #expect(ConfigFile.resolvingExistingPrefix(of: "/") == "/")
   }
 
@@ -144,12 +164,12 @@ struct ConfigWatcherTests {
     defer { watcher.stop() }
     #expect(await received.next() == .configLoaded(.default))
 
-    try write("inner-gap = 1\n", to: url)
+    try write("gaps = { inner = 1 }\n", to: url)
     #expect(await received.next() == .configLoaded(config(innerGap: 1)))
 
-    try write("inner-gap = 1\n", to: url)
+    try write("gaps = { inner = 1 }\n", to: url)
     try await Task.sleep(for: .milliseconds(600))
-    try write("inner-gap = true\n", to: url)
+    try write("gaps = true\n", to: url)
     guard case .configFailed = await received.next() else {
       Issue.record("A broken file was not reported")
       return
@@ -164,7 +184,7 @@ struct ConfigWatcherTests {
     defer { directory.remove() }
     let target = directory.file("dotfiles/hitagi.toml")
     let link = directory.file("config/hitagi/hitagi.toml")
-    try write("inner-gap = 1\n", to: target)
+    try write("gaps = { inner = 1 }\n", to: target)
     var (watcher, received) = watch(link)
     defer { watcher.stop() }
     #expect(await received.next() == .configLoaded(.default))
@@ -174,7 +194,21 @@ struct ConfigWatcherTests {
     try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
     #expect(await received.next() == .configLoaded(config(innerGap: 1)))
 
-    try write("inner-gap = 2\n", to: target)
+    try write("gaps = { inner = 2 }\n", to: target)
+    #expect(await received.next() == .configLoaded(config(innerGap: 2)))
+  }
+
+  @Test func reloadsWhenAPresetChanges() async throws {
+    let directory = try TemporaryDirectory()
+    defer { directory.remove() }
+    let url = directory.file("hitagi/hitagi.toml")
+    try write("gaps = { inner = 1 }\n", to: directory.file("hitagi/presets/mine.toml"))
+    try write("preset = \"mine\"\n", to: url)
+    var (watcher, received) = watch(url)
+    defer { watcher.stop() }
+    #expect(await received.next() == .configLoaded(config(innerGap: 1)))
+
+    try write("gaps = { inner = 2 }\n", to: directory.file("hitagi/presets/mine.toml"))
     #expect(await received.next() == .configLoaded(config(innerGap: 2)))
   }
 
@@ -182,7 +216,7 @@ struct ConfigWatcherTests {
     let directory = try TemporaryDirectory()
     defer { directory.remove() }
     let url = directory.file("hitagi.toml")
-    try write("inner-gap = 3\n", to: url)
+    try write("gaps = { inner = 3 }\n", to: url)
     var (watcher, received) = watch(url)
     defer { watcher.stop() }
     #expect(await received.next() == .configLoaded(config(innerGap: 3)))

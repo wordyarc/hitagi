@@ -31,9 +31,11 @@ extension Container {
     let visible = children.filter { context.participates($0.node) }
     guard !visible.isEmpty else { return }
     let axis = orientation
-    let gap = context.innerGap.rounded()
+    let length = rect.length(along: axis)
+    let fitting = (length / Double(max(visible.count - 1, 1))).rounded(.down)
+    let gap = min(context.innerGap.rounded(), fitting)
     let start = rect.start(along: axis)
-    let available = max(0, rect.length(along: axis) - gap * Double(visible.count - 1))
+    let available = max(0, length - gap * Double(visible.count - 1))
     let weights = visible.map { $0.weight > 0 ? $0.weight : 0 }
     let total = weights.reduce(0, +)
     var accumulated = 0.0

@@ -101,6 +101,14 @@ public struct Rect: Hashable, Sendable, Codable {
     orientation == .horizontal ? minX : minY
   }
 
+  func middle(along orientation: Orientation) -> Double {
+    start(along: orientation) + length(along: orientation) / 2
+  }
+
+  var longAxis: Orientation {
+    width >= height ? .horizontal : .vertical
+  }
+
   func length(along orientation: Orientation) -> Double {
     orientation == .horizontal ? width : height
   }
@@ -158,4 +166,10 @@ public enum Direction: Hashable, Sendable, Codable, CaseIterable {
   }
 
   public var isForward: Bool { self == .right || self == .down }
+}
+
+extension Point {
+  func coordinate(along orientation: Orientation) -> Double {
+    orientation == .horizontal ? x : y
+  }
 }

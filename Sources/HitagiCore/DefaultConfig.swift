@@ -2,6 +2,9 @@ extension Config {
   public static let defaultTOML = String(
     decoding: PackageResources.hitagi_default_toml, as: UTF8.self)
 
+  public static let templateTOML = String(
+    decoding: PackageResources.hitagi_template_toml, as: UTF8.self)
+
   public static let `default`: Config = {
     do {
       return try Config(toml: defaultTOML, base: blank)
@@ -13,11 +16,14 @@ extension Config {
   static let blank = Config(
     innerGap: 0,
     outerGaps: .zero,
-    defaultOrientation: nil,
-    flattensSingleChildContainers: false,
-    alternatesNestedOrientation: false,
-    persistentWorkspaces: [],
-    workspaceAssignments: [],
+    layout: LayoutSettings(
+      defaultKind: .tree,
+      dwindle: LayoutSettings.Dwindle(placesNewWindowFirst: false),
+      master: LayoutSettings.Master(
+        position: nil, size: 0.5, count: 1, placesNewWindowInMaster: false),
+      tree: LayoutSettings.Tree(orientation: nil)
+    ),
+    workspaces: [],
     modes: [],
     windowRules: [],
     startupCommands: []

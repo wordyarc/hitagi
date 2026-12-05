@@ -134,6 +134,7 @@ public struct WorkspaceStatus: Hashable, Sendable {
 
 public struct Workspace: Hashable, Sendable {
   public let name: String
+  public internal(set) var layout: LayoutKind
   public internal(set) var root: Container
   public internal(set) var floating: [WindowID] = []
   public internal(set) var recentWindows: [WindowID] = []
@@ -141,16 +142,18 @@ public struct Workspace: Hashable, Sendable {
   public internal(set) var fullscreenKeepsOuterGaps = true
   public internal(set) var monitor: MonitorID?
   var homeMonitor: MonitorID?
+  var masterPosition = MasterPosition.left
 
-  init(name: String, orientation: Orientation, monitor: MonitorID?) {
+  init(name: String, layout: LayoutKind, orientation: Orientation, monitor: MonitorID?) {
     self.name = name
+    self.layout = layout
     root = Container(orientation: orientation)
     self.monitor = monitor
     homeMonitor = monitor
   }
 
   public var windows: [WindowID] { root.windows + floating }
-  public var isEmpty: Bool { root.children.isEmpty && floating.isEmpty }
+  public var isEmpty: Bool { root.windows.isEmpty && floating.isEmpty }
 
   func contains(_ window: WindowID) -> Bool {
     floating.contains(window) || root.contains(window)

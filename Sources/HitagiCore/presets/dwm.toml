@@ -1,0 +1,11 @@
+# dwm: a master area and a stack; alt-j and alt-k walk the windows in order.
+
+[layout]
+default = "master"
+
+[mode.main.binding]
+alt-j = "focus next"
+alt-k = "focus prev"
+alt-shift-j = "move next"
+alt-shift-k = "move prev"
+alt-enter = "promote"

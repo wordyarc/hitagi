@@ -11,11 +11,13 @@ struct ConfigFileFormatTests {
     let unrelated = Config.blank.with {
       $0.innerGap = 1
       $0.outerGaps = Insets(all: 1)
-      $0.defaultOrientation = .vertical
-      $0.flattensSingleChildContainers.toggle()
-      $0.alternatesNestedOrientation.toggle()
-      $0.persistentWorkspaces = ["x"]
-      $0.workspaceAssignments = [WorkspaceAssignment(workspace: "x", monitor: .main)]
+      $0.layout = LayoutSettings(
+        defaultKind: .tree,
+        dwindle: LayoutSettings.Dwindle(placesNewWindowFirst: true),
+        master: LayoutSettings.Master(
+          position: .bottom, size: 0.3, count: 3, placesNewWindowInMaster: true),
+        tree: LayoutSettings.Tree(orientation: .vertical)
+      )
       $0.modes = [BindingMode(name: Config.mainMode, bindings: [])]
       $0.startupCommands = [.close]
     }
@@ -26,8 +28,23 @@ struct ConfigFileFormatTests {
     let config = Config.default
     #expect(config.innerGap == 8)
     #expect(config.outerGaps == Insets(all: 8))
-    #expect(config.defaultOrientation == nil)
+    #expect(config.layout.defaultKind == .dwindle)
+    #expect(config.layout.master.position == nil)
+    #expect(config.layout.master.size == 0.55)
+    #expect(config.layout.tree.orientation == nil)
+    #expect(config.workspaces.isEmpty)
     #expect(config.modes.map(\.name) == [Config.mainMode, "service"])
+  }
+
+  @Test func theTemplateChangesNothing() throws {
+    #expect(try Config(toml: Config.templateTOML) == .default)
+  }
+
+  @Test(arguments: [("aerospace", LayoutKind.tree), ("dwm", .master)])
+  func builtInPresetsChooseTheirLayout(_ name: String, _ layout: LayoutKind) throws {
+    let config = try Config(toml: "preset = \"\(name)\"")
+    #expect(config.layout.defaultKind == layout)
+    #expect(config.bindings(in: Config.mainMode).count >= Config.default.bindings(in: "main").count)
   }
 
   @Test func everyDigitAndLetterButHJKLSwitchesWorkspaces() {
@@ -56,71 +73,167 @@ struct ConfigFileFormatTests {
   @Test func settingsOverrideDefaults() throws {
     let config = try Config(
       toml: """
-        inner-gap = 4
-        outer-gaps = { top = 30, bottom = 0 }
-        default-orientation = "vertical"
-        flatten-single-child-containers = false
-        alternate-nested-orientation = false
-        persistent-workspaces = [1, "web"]
+        gaps = { inner = 4, outer = { top = 30, bottom = 0 } }
         startup-commands = ["exec open -a Terminal; workspace web"]
 
-        [workspace-to-monitor]
-        web = "secondary"
-        1 = 2
-        mail = "DELL"
+        [layout]
+        default = "master"
+
+        [layout.dwindle]
+        new-window = "before"
+
+        [layout.master]
+        master-position = "right"
+        master-size = "60%"
+        master-count = 2
+        new-window = "master"
+
+        [layout.tree]
+        orientation = "vertical"
+
+        [workspace.web]
+        monitor = "secondary"
+        persistent = true
+        layout = "tree"
+
+        [workspace.1]
+        monitor = 2
+        persistent = true
+
+        [workspace.mail]
+        monitor = "DELL"
         """)
     var expected = Config.default
     expected.innerGap = 4
     expected.outerGaps = Insets(top: 30, left: 8, bottom: 0, right: 8)
-    expected.defaultOrientation = .vertical
-    expected.flattensSingleChildContainers = false
-    expected.alternatesNestedOrientation = false
-    expected.persistentWorkspaces = ["1", "web"]
+    expected.layout = LayoutSettings(
+      defaultKind: .master,
+      dwindle: LayoutSettings.Dwindle(placesNewWindowFirst: true),
+      master: LayoutSettings.Master(
+        position: .right, size: 0.6, count: 2, placesNewWindowInMaster: true),
+      tree: LayoutSettings.Tree(orientation: .vertical)
+    )
     expected.startupCommands = [
       .exec("open -a Terminal"),
       .workspace(.name("web"), wrapsAround: false, autoBackAndForth: false),
     ]
-    expected.workspaceAssignments = [
-      WorkspaceAssignment(workspace: "web", monitor: .secondary),
-      WorkspaceAssignment(workspace: "1", monitor: .index(2)),
-      WorkspaceAssignment(workspace: "mail", monitor: .name("DELL")),
+    expected.workspaces = [
+      WorkspaceSettings(name: "web", monitor: .secondary, isPersistent: true, layout: .tree),
+      WorkspaceSettings(name: "1", monitor: .index(2), isPersistent: true),
+      WorkspaceSettings(name: "mail", monitor: .name("DELL")),
     ]
     #expect(config == expected)
+    #expect(config.persistentWorkspaces == ["web", "1"])
   }
 
-  @Test func modesReplaceTheDefaultModes() throws {
+  @Test func aSingleGapSetsBothGaps() throws {
+    let config = try Config(toml: "gaps = 3")
+    #expect(config.innerGap == 3)
+    #expect(config.outerGaps == Insets(all: 3))
+  }
+
+  @Test func bindingsMergeIntoTheDefaultModes() throws {
     let config = try Config(
       toml: """
         [mode.main.binding]
-        Alt-Shift-H = "move left"
+        Alt-H = "close"
+        alt-1 = "unbind"
         cmd-ctrl-leftSquareBracket = ["workspace prev", "mode resize"]
-        opt-esc = "close"
 
         [mode.resize.binding]
         h = "resize width -50"
         enter = "mode main"
         """)
+    let defaults = Config.default.bindings(in: Config.mainMode)
+    let main = config.bindings(in: Config.mainMode)
+    #expect(main.count == defaults.count)
+    #expect(main.first { $0.hotkey == Hotkey(.option, .h) }?.commands == [.close])
+    #expect(main.firstIndex { $0.hotkey == Hotkey(.option, .h) } == 0)
+    #expect(!main.contains { $0.hotkey == Hotkey(.option, .digit1) })
     #expect(
-      config.modes == [
-        BindingMode(
-          name: "main",
-          bindings: [
-            Keybinding(Hotkey([.option, .shift], .h), [.move(.left)]),
-            Keybinding(
-              Hotkey([.command, .control], .leftSquareBracket),
-              [
-                .workspace(.previous, wrapsAround: false, autoBackAndForth: false),
-                .mode("resize"),
-              ]),
-            Keybinding(Hotkey(.option, .escape), [.close]),
-          ]),
-        BindingMode(
+      main.last
+        == Keybinding(
+          Hotkey([.command, .control], .leftSquareBracket),
+          [.workspace(.previous, wrapsAround: false, autoBackAndForth: false), .mode("resize")]))
+    #expect(config.bindings(in: "service") == Config.default.bindings(in: "service"))
+    #expect(
+      config.modes.last
+        == BindingMode(
           name: "resize",
           bindings: [
             Keybinding(Hotkey([], .h), [.resize(.width, .by(-50))]),
             Keybinding(Hotkey([], .enter), [.mode("main")]),
-          ]),
+          ]))
+  }
+
+  @Test func clearingAModeDropsItsInheritedBindings() throws {
+    let config = try Config(
+      toml: """
+        [mode.main]
+        clear-bindings = true
+
+        [mode.main.binding]
+        alt-enter = "exec open -a Terminal"
+        """)
+    #expect(
+      config.bindings(in: Config.mainMode) == [
+        Keybinding(Hotkey(.option, .enter), [.exec("open -a Terminal")])
       ])
+    #expect(config.bindings(in: "service") == Config.default.bindings(in: "service"))
+  }
+
+  @Test func presetsSitBetweenTheDefaultsAndYourFile() throws {
+    let preset = """
+      gaps = { inner = 5, outer = 3 }
+      [layout]
+      default = "tree"
+      [mode.main.binding]
+      alt-enter = "close"
+      [[rule]]
+      app-name = "A"
+      action = "float"
+      """
+    let config = try Config(
+      toml: """
+        preset = "mine"
+        gaps = { inner = 2 }
+        [mode.main.binding]
+        alt-enter = "unbind"
+        [[rule]]
+        app-name = "B"
+        action = "float"
+        """,
+      presets: ["mine": preset])
+    #expect(config.innerGap == 2)
+    #expect(config.outerGaps == Insets(all: 3))
+    #expect(config.layout.defaultKind == .tree)
+    #expect(!config.bindings(in: Config.mainMode).contains { $0.hotkey == Hotkey(.option, .enter) })
+    #expect(config.windowRules.map(\.appName) == ["A", "B"])
+  }
+
+  @Test func yourPresetsReplaceBuiltInOnes() throws {
+    let config = try Config(toml: "preset = \"dwm\"", presets: ["dwm": "gaps = 1"])
+    #expect(config.layout.defaultKind == .dwindle)
+    #expect(config.innerGap == 1)
+  }
+
+  @Test func presetErrorsNameThePreset() {
+    #expect(
+      throws: ConfigError(
+        line: 1, column: 1, message: "Only your own file can set 'preset'", preset: "bad")
+    ) {
+      try Config(toml: "preset = \"bad\"", presets: ["bad": "preset = \"dwm\""])
+    }
+    #expect(
+      throws: ConfigError(line: 1, column: 1, message: "Unknown key 'inner-gap'", preset: "old")
+    ) {
+      try Config(toml: "preset = \"old\"", presets: ["old": "inner-gap = 1"])
+    }
+  }
+
+  @Test func modesStartEmptyWhenNew() throws {
+    let config = try Config(toml: "[mode.resize]\nclear-bindings = true")
+    #expect(config.modes.last == BindingMode(name: "resize", bindings: []))
   }
 
   @Test func rulesMatchAndAct() throws {
@@ -146,29 +259,40 @@ struct ConfigFileFormatTests {
   }
 
   @Test(arguments: [
-    ("inner-gapp = 4", 1, 1, "Unknown key 'inner-gapp'"),
-    ("inner-gap = \"8\"", 1, 13, "'inner-gap' must be a number"),
-    ("inner-gap = -1", 1, 13, "'inner-gap' must not be negative"),
-    ("inner-gap = ", 1, 13, "Expected a value"),
-    (
-      "default-orientation = \"diagonal\"", 1, 23,
-      "'default-orientation' must be one of \"auto\", \"horizontal\", \"vertical\""
-    ),
+    ("inner-gap = 4", 1, 1, "Unknown key 'inner-gap'"),
+    ("gaps = { inner = \"8\" }", 1, 18, "'gaps.inner' must be a number"),
+    ("gaps = -1", 1, 8, "'gaps' must not be negative"),
+    ("gaps = ", 1, 8, "Expected a value"),
+    ("gaps = { outer = { top = 1, middle = 2 } }", 1, 29, "Unknown key 'gaps.outer.middle'"),
     ("min-tile-width = 400", 1, 1, "Unknown key 'min-tile-width'"),
-    ("outer-gaps = { top = 1, middle = 2 }", 1, 25, "Unknown key 'outer-gaps.middle'"),
     (
-      "flatten-single-child-containers = 1", 1, 35,
-      "'flatten-single-child-containers' must be true or false"
+      "[layout]\ndefault = \"spiral\"", 2, 11,
+      "'layout.default' must be one of \"dwindle\", \"master\", \"tree\""
     ),
     (
-      "persistent-workspaces = [\"\"]", 1, 26,
-      "Workspace names in 'persistent-workspaces' must be non-empty strings"
+      "[layout.tree]\norientation = \"diagonal\"", 2, 15,
+      "'layout.tree.orientation' must be one of \"auto\", \"horizontal\", \"vertical\""
+    ),
+    (
+      "[layout.master]\nmaster-size = 0.5", 2, 15,
+      "'layout.master.master-size' must be a percentage from 5% to 95%, such as \"55%\""
+    ),
+    (
+      "[layout.master]\nmaster-count = 0", 2, 16,
+      "'layout.master.master-count' must be a whole number from 1"
+    ),
+    ("[layout.scroll]", 1, 9, "Unknown key 'layout.scroll'"),
+    (
+      "[workspace.1]\nmonitor = 0", 2, 11,
+      "'workspace.1.monitor' must be \"main\", \"secondary\", a monitor name or a number from 1"
+    ),
+    ("[workspace.web]\npersistent = 1", 2, 14, "'workspace.web.persistent' must be true or false"),
+    ("preset = \"nope\"", 1, 10, "Unknown preset 'nope'; the presets are aerospace, dwm"),
+    (
+      "[mode.main]\nclear-bindings = \"yes\"", 2, 18,
+      "'mode.main.clear-bindings' must be true or false"
     ),
     ("startup-commands = \"exec\"", 1, 20, "'exec' needs an argument in 'startup-commands'"),
-    (
-      "[workspace-to-monitor]\n1 = 0", 2, 5,
-      "'workspace-to-monitor.1' must be \"main\", \"secondary\", a monitor name or a number from 1"
-    ),
     (
       "[mode.main.binding]\nalt-h = \"focuss left\"", 2, 9,
       "Unknown command 'focuss' in 'mode.main.binding.alt-h'"
@@ -188,7 +312,6 @@ struct ConfigFileFormatTests {
       "Unknown mode 'servce' in 'mode.main.binding.alt-s'"
     ),
     ("[mode.main.bindings]", 1, 12, "Unknown key 'mode.main.bindings'"),
-    ("[mode.service.binding]\nesc = \"mode main\"", 1, 2, "Mode 'main' is not defined"),
     ("[[rule]]\nbundle-id = \"x\"", 1, 1, "A rule needs an 'action'"),
     (
       "[[rule]]\naction = \"fly\"", 2, 10,
@@ -223,6 +346,9 @@ struct ConfigFileFormatTests {
 
   @Test func errorsDescribeThemselvesLikeCompilers() {
     #expect(ConfigError(line: 2, column: 9, message: "Oops").description == "2:9: Oops")
+    #expect(
+      ConfigError(line: 1, column: 1, message: "Oops", preset: "dwm").description
+        == "1:1: Oops in preset 'dwm'")
   }
 }
 

@@ -1,28 +1,45 @@
-# hitagi configuration. Keys left out keep the values shown here.
-# hitagi applies the file as soon as it is saved; errors show up in the menu bar.
+# The defaults of hitagi. Your own file only needs the settings you change:
+# tables merge key by key, other values replace these. A preset sits between
+# these defaults and your file.
 
-inner-gap = 8
-outer-gaps = 8  # or { top = 8, left = 8, bottom = 8, right = 8 }
-default-orientation = "auto"  # "auto", "horizontal" or "vertical"
-flatten-single-child-containers = true
-alternate-nested-orientation = true
-persistent-workspaces = []
+gaps = { inner = 8, outer = 8 }  # outer: a number or { top, left, bottom, right }
 startup-commands = []  # for example ["exec open -a Terminal"]
 
-# A monitor is "main", "secondary", a number from 1 or a part of its name.
-[workspace-to-monitor]
-# 9 = "secondary"
+[layout]
+default = "dwindle"  # "dwindle", "master" or "tree"
+
+[layout.dwindle]
+new-window = "after"  # after or before the focused window, along its longer side
+
+[layout.master]
+master-position = "auto"  # "left", "right", "top", "bottom" or "auto": left if wide, top if tall
+master-size = "55%"
+master-count = 1
+new-window = "stack"  # "stack" or "master"
+
+[layout.tree]
+orientation = "auto"  # of a new workspace: "auto", "horizontal" or "vertical"
+
+# Settings of one workspace. A monitor is "main", "secondary", a number from 1
+# or a part of its name. A persistent workspace exists even when it is empty.
+# [workspace.9]
+# monitor = "secondary"
+# persistent = true
+# layout = "master"
 
 # Rules apply to new windows. Matchers: bundle-id, app-name, title (a regular
 # expression) and subrole. Actions: float, tile, ignore and workspace <name>.
+# Rules add up across the defaults, the preset and your file.
 # [[rule]]
-# bundle-id = "com.apple.systempreferences"
+# bundle-id = "com.example.app"
 # action = "float"
 
 # Modifiers: ctrl, alt (or opt), shift and cmd. Keys are physical US positions.
 # A value is a command, several commands separated by ';' or an array of commands.
-# Defining any mode replaces all modes below. Alt with a digit or a letter other
-# than h, j, k and l switches workspaces; drop the ones you do not need.
+# Your bindings add to these: "unbind" removes one, and clear-bindings = true in
+# [mode.<name>] drops every binding of that mode inherited from here and the
+# preset. Alt with a digit or a letter other than h, j, k and l switches
+# workspaces; unbind the ones you need for typing.
 # "enable toggle" pauses and resumes hitagi; while paused only bindings that run
 # enable stay registered, so bind it to a free key if you want it on the keyboard.
 [mode.main.binding]
@@ -98,18 +115,20 @@ alt-shift-w = "move-node-to-workspace W"
 alt-shift-x = "move-node-to-workspace X"
 alt-shift-y = "move-node-to-workspace Y"
 alt-shift-z = "move-node-to-workspace Z"
-alt-slash = "layout horizontal vertical"
+alt-slash = "orientation horizontal vertical"
 alt-minus = "resize smart -50"
 alt-equal = "resize smart +50"
 alt-space = "focus floating tiling"
-alt-shift-space = "layout floating tiling"
+alt-shift-space = "float toggle"
 alt-tab = "workspace-back-and-forth"
 alt-shift-tab = "move-workspace-to-monitor --wrap-around next"
 alt-shift-semicolon = "mode service"
 
 [mode.service.binding]
 escape = ["reload-config", "mode main"]
-r = ["flatten-workspace-tree", "mode main"]
+d = ["layout dwindle", "mode main"]
+m = ["layout master", "mode main"]
+t = ["layout tree", "mode main"]
 f = ["fullscreen", "mode main"]
 b = ["balance-sizes", "mode main"]
 backspace = ["close", "mode main"]

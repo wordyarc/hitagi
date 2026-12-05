@@ -9,6 +9,8 @@ public struct SavedLayout: Hashable, Sendable, Codable {
 
   struct WorkspaceEntry: Hashable, Sendable, Codable {
     var name: String
+    var layout: LayoutKind
+    var masterPosition: MasterPosition
     var root: Container
     var floating: [WindowID]
     var recentWindows: [WindowID]
@@ -44,7 +46,8 @@ extension CoreState {
           space.isEmpty
             ? nil
             : SavedLayout.WorkspaceEntry(
-              name: name, root: space.root, floating: space.floating,
+              name: name, layout: space.layout, masterPosition: space.masterPosition,
+              root: space.root, floating: space.floating,
               recentWindows: space.recentWindows, monitor: space.monitor,
               homeMonitor: space.homeMonitor)
         }
@@ -116,18 +119,19 @@ extension CoreState {
 
   private mutating func applyRestoredTree(of name: String) {
     guard let template = restoration?.templates[name], let space = workspaces[name] else { return }
-    let tiled = Set(space.root.windows)
-    var root = template.root.pruned(keeping: tiled)
+    let root = template.root.pruned(keeping: Set(space.root.windows))
     let restored = Set(root.windows)
-    for id in space.root.windows where !restored.contains(id) {
-      root.children.append(Child(.window(id), weight: root.averageWeight))
-    }
     let present = Set(space.windows)
     let floating = template.floating.filter { space.floating.contains($0) }
     let recent = template.recentWindows.filter(present.contains)
+    workspaces[name]?.layout = template.layout
+    workspaces[name]?.masterPosition = template.masterPosition
     workspaces[name]?.root = root
     workspaces[name]?.floating = floating + space.floating.filter { !floating.contains($0) }
     workspaces[name]?.recentWindows = recent + space.recentWindows.filter { !recent.contains($0) }
+    for id in space.root.windows where !restored.contains(id) {
+      insertTile(id, into: name, beside: nil, before: nil)
+    }
     normalize(name)
   }
 }

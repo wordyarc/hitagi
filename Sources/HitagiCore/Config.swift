@@ -111,13 +111,64 @@ public struct TitlePattern: Hashable, Sendable, Codable {
   }
 }
 
-public struct WorkspaceAssignment: Hashable, Sendable, Codable {
-  public var workspace: String
-  public var monitor: MonitorPattern
+public enum LayoutKind: String, Hashable, Sendable, Codable, CaseIterable {
+  case dwindle
+  case master
+  case tree
+}
 
-  public init(workspace: String, monitor: MonitorPattern) {
-    self.workspace = workspace
+public enum MasterPosition: String, Hashable, Sendable, Codable {
+  case left
+  case right
+  case top
+  case bottom
+
+  var orientation: Orientation {
+    switch self {
+    case .left, .right: .horizontal
+    case .top, .bottom: .vertical
+    }
+  }
+
+  var isLast: Bool { self == .right || self == .bottom }
+}
+
+public struct LayoutSettings: Hashable, Sendable, Codable {
+  public struct Dwindle: Hashable, Sendable, Codable {
+    public var placesNewWindowFirst: Bool
+  }
+
+  public struct Master: Hashable, Sendable, Codable {
+    public var position: MasterPosition?
+    public var size: Double
+    public var count: Int
+    public var placesNewWindowInMaster: Bool
+  }
+
+  public struct Tree: Hashable, Sendable, Codable {
+    public var orientation: Orientation?
+  }
+
+  public var defaultKind: LayoutKind
+  public var dwindle: Dwindle
+  public var master: Master
+  public var tree: Tree
+}
+
+public struct WorkspaceSettings: Hashable, Sendable, Codable {
+  public var name: String
+  public var monitor: MonitorPattern?
+  public var isPersistent: Bool
+  public var layout: LayoutKind?
+
+  public init(
+    name: String, monitor: MonitorPattern? = nil, isPersistent: Bool = false,
+    layout: LayoutKind? = nil
+  ) {
+    self.name = name
     self.monitor = monitor
+    self.isPersistent = isPersistent
+    self.layout = layout
   }
 }
 
@@ -126,16 +177,21 @@ public struct Config: Hashable, Sendable, Codable {
 
   public var innerGap: Double
   public var outerGaps: Insets
-  public var defaultOrientation: Orientation?
-  public var flattensSingleChildContainers: Bool
-  public var alternatesNestedOrientation: Bool
-  public var persistentWorkspaces: [String]
-  public var workspaceAssignments: [WorkspaceAssignment]
+  public var layout: LayoutSettings
+  public var workspaces: [WorkspaceSettings]
   public var modes: [BindingMode]
   public var windowRules: [WindowRule]
   public var startupCommands: [Command]
 
   public func bindings(in mode: String) -> [Keybinding] {
     modes.first { $0.name == mode }?.bindings ?? []
+  }
+
+  func settings(of workspace: String) -> WorkspaceSettings? {
+    workspaces.first { $0.name == workspace }
+  }
+
+  var persistentWorkspaces: [String] {
+    workspaces.filter(\.isPersistent).map(\.name)
   }
 }

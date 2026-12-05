@@ -20,6 +20,7 @@ let pid = ProcessID(rawValue: 100)
 let gaplessConfig = Config.default.with {
   $0.innerGap = 0
   $0.outerGaps = .zero
+  $0.layout.defaultKind = .tree
 }
 
 extension Config {

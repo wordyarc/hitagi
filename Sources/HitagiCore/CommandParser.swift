@@ -51,6 +51,8 @@ extension Command {
         let argument = try parser.positional()
         if let direction = Direction(argument) {
           command = .focus(direction)
+        } else if let order = Order(argument) {
+          command = .focusInOrder(order)
         } else if let kind = WindowKind(argument) {
           var kinds = [kind]
           while let argument = parser.nextPositional() {
@@ -65,21 +67,26 @@ extension Command {
         }
       }
     case "move":
-      command = .move(try parser.direction())
+      let argument = try parser.positional()
+      if let direction = Direction(argument) {
+        command = .move(direction)
+      } else if let order = Order(argument) {
+        command = .moveInOrder(order)
+      } else {
+        throw .invalidArgument(command: name, argument: argument)
+      }
     case "swap":
       command = .swap(try parser.direction())
+    case "promote":
+      command = .promote
     case "join-with":
       command = .joinWith(try parser.direction())
     case "layout":
-      var descriptors: [LayoutDescriptor] = []
-      while let argument = parser.nextPositional() {
-        guard let descriptor = LayoutDescriptor(argument) else {
-          throw .invalidArgument(command: name, argument: argument)
-        }
-        descriptors.append(descriptor)
-      }
-      guard !descriptors.isEmpty else { throw .missingArgument(command: name) }
-      command = .layout(descriptors)
+      command = .layout(try parser.list(LayoutKind.init(rawValue:)))
+    case "orientation":
+      command = .orientation(try parser.list(Orientation.init))
+    case "float":
+      command = .float(try parser.toggle(default: .toggle))
     case "resize":
       let dimensionText = try parser.positional()
       let amountText = try parser.positional()
@@ -178,6 +185,18 @@ private struct ArgumentParser {
     return arguments
   }
 
+  mutating func list<Value>(_ parse: (String) -> Value?) throws(CommandParseError) -> [Value] {
+    var values: [Value] = []
+    while let argument = nextPositional() {
+      guard let value = parse(argument) else {
+        throw .invalidArgument(command: command, argument: argument)
+      }
+      values.append(value)
+    }
+    guard !values.isEmpty else { throw .missingArgument(command: command) }
+    return values
+  }
+
   mutating func direction() throws(CommandParseError) -> Direction {
     let argument = try positional()
     guard let direction = Direction(argument) else {
@@ -253,13 +272,21 @@ extension Toggle {
   }
 }
 
-extension LayoutDescriptor {
+extension Order {
+  init?(_ text: String) {
+    switch text {
+    case "next": self = .next
+    case "prev": self = .previous
+    default: return nil
+    }
+  }
+}
+
+extension Orientation {
   init?(_ text: String) {
     switch text {
     case "horizontal": self = .horizontal
     case "vertical": self = .vertical
-    case "tiling": self = .tiling
-    case "floating": self = .floating
     default: return nil
     }
   }

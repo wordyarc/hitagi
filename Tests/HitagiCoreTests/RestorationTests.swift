@@ -10,7 +10,7 @@ struct RestorationTests {
     try state.run("move-node-to-workspace 2")
     try state.run("join-with left")
     try state.run("focus left")
-    try state.run("layout floating")
+    try state.run("float on")
     try state.run("workspace 2")
     #expect(state.tree("1") == "h[1 v[3 4]]")
     #expect(state.workspaces["1"]?.floating == [window(2)])

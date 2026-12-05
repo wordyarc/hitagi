@@ -2,27 +2,56 @@ public struct ConfigError: Error, Hashable, Sendable, CustomStringConvertible {
   public var line: Int
   public var column: Int
   public var message: String
+  public var preset: String?
 
-  public init(line: Int, column: Int, message: String) {
+  public init(line: Int, column: Int, message: String, preset: String? = nil) {
     self.line = line
     self.column = column
     self.message = message
+    self.preset = preset
   }
 
   init(_ message: String, at position: TOMLPosition) {
     self.init(line: position.line, column: position.column, message: message)
   }
 
-  public var description: String { "\(line):\(column): \(message)" }
+  public var description: String {
+    "\(line):\(column): \(message)" + (preset.map { " in preset '\($0)'" } ?? "")
+  }
 }
 
 extension Config {
-  public init(toml text: String) throws(ConfigError) {
-    try self.init(toml: text, base: .default)
+  public static let builtInPresets = [
+    "aerospace": String(decoding: PackageResources.aerospace_toml, as: UTF8.self),
+    "dwm": String(decoding: PackageResources.dwm_toml, as: UTF8.self),
+  ]
+
+  public init(toml text: String, presets: [String: String] = [:]) throws(ConfigError) {
+    let root = try TOML.parse(text)
+    var base = Config.default
+    if let entry = root.entries.first(where: { $0.key == "preset" }) {
+      let name = try entry.item.string("preset")
+      guard let preset = presets[name] ?? Self.builtInPresets[name] else {
+        let names = (Set(presets.keys).union(Self.builtInPresets.keys)).sorted()
+        throw ConfigError(
+          "Unknown preset '\(name)'; the presets are \(names.joined(separator: ", "))",
+          at: entry.item.position)
+      }
+      do {
+        var decoder = ConfigDecoder(config: base, allowsPreset: false)
+        base = try decoder.decode(try TOML.parse(preset))
+      } catch {
+        var error = error
+        error.preset = name
+        throw error
+      }
+    }
+    var decoder = ConfigDecoder(config: base, allowsPreset: true)
+    self = try decoder.decode(root)
   }
 
   init(toml text: String, base: Config) throws(ConfigError) {
-    var decoder = ConfigDecoder(config: base)
+    var decoder = ConfigDecoder(config: base, allowsPreset: false)
     self = try decoder.decode(try TOML.parse(text))
   }
 }
@@ -35,10 +64,12 @@ private struct ModeReference {
 
 private struct ConfigDecoder {
   private var config: Config
+  private let allowsPreset: Bool
   private var modeReferences: [ModeReference] = []
 
-  init(config: Config) {
+  init(config: Config, allowsPreset: Bool) {
     self.config = config
+    self.allowsPreset = allowsPreset
   }
 
   mutating func decode(_ root: TOMLTable) throws(ConfigError) -> Config {
@@ -46,27 +77,22 @@ private struct ConfigDecoder {
       let item = entry.item
       let name = entry.key
       switch name {
-      case "inner-gap":
-        config.innerGap = try item.length(name)
-      case "outer-gaps":
-        config.outerGaps = try outerGaps(item)
-      case "default-orientation":
-        config.defaultOrientation = try item.choice(
-          name, [("auto", nil), ("horizontal", .horizontal), ("vertical", .vertical)])
-      case "flatten-single-child-containers":
-        config.flattensSingleChildContainers = try item.bool(name)
-      case "alternate-nested-orientation":
-        config.alternatesNestedOrientation = try item.bool(name)
-      case "persistent-workspaces":
-        config.persistentWorkspaces = try workspaceNames(item, name)
+      case "preset":
+        guard allowsPreset else {
+          throw ConfigError("Only your own file can set 'preset'", at: entry.position)
+        }
+      case "gaps":
+        try gaps(item)
       case "startup-commands":
         config.startupCommands = try commands(item, name, allowsEmpty: true)
-      case "workspace-to-monitor":
-        config.workspaceAssignments = try assignments(item, name)
+      case "layout":
+        try layout(item)
+      case "workspace":
+        try workspaces(item)
       case "mode":
-        config.modes = try modes(item, name, at: entry.position)
+        try modes(item)
       case "rule":
-        config.windowRules = try rules(item, name)
+        config.windowRules += try rules(item, name)
       default:
         throw ConfigError("Unknown key '\(name)'", at: entry.position)
       }
@@ -79,14 +105,33 @@ private struct ConfigDecoder {
     return config
   }
 
+  private mutating func gaps(_ item: TOMLItem) throws(ConfigError) {
+    switch item.value {
+    case .integer, .float:
+      let gap = try item.length("gaps")
+      config.innerGap = gap
+      config.outerGaps = Insets(all: gap)
+    case .table(let table):
+      for entry in table.entries {
+        switch entry.key {
+        case "inner": config.innerGap = try entry.item.length("gaps.inner")
+        case "outer": config.outerGaps = try outerGaps(entry.item)
+        default: throw ConfigError("Unknown key 'gaps.\(entry.key)'", at: entry.position)
+        }
+      }
+    default:
+      throw ConfigError("'gaps' must be a number or a table of inner and outer", at: item.position)
+    }
+  }
+
   private func outerGaps(_ item: TOMLItem) throws(ConfigError) -> Insets {
     switch item.value {
     case .integer, .float:
-      return Insets(all: try item.length("outer-gaps"))
+      return Insets(all: try item.length("gaps.outer"))
     case .table(let table):
       var insets = config.outerGaps
       for entry in table.entries {
-        let name = "outer-gaps.\(entry.key)"
+        let name = "gaps.outer.\(entry.key)"
         let side: WritableKeyPath<Insets, Double>
         switch entry.key {
         case "top": side = \.top
@@ -100,25 +145,86 @@ private struct ConfigDecoder {
       return insets
     default:
       throw ConfigError(
-        "'outer-gaps' must be a number or a table of top, left, bottom and right",
+        "'gaps.outer' must be a number or a table of top, left, bottom and right",
         at: item.position)
     }
   }
 
-  private func workspaceNames(_ item: TOMLItem, _ name: String) throws(ConfigError) -> [String] {
-    var names: [String] = []
-    for element in try item.array(name) {
-      switch element.value {
-      case .string(let text) where !text.isEmpty:
-        names.append(text)
-      case .integer(let number) where number >= 0:
-        names.append(String(number))
+  private mutating func layout(_ item: TOMLItem) throws(ConfigError) {
+    for entry in try item.table("layout").entries {
+      let name = "layout.\(entry.key)"
+      switch entry.key {
+      case "default":
+        config.layout.defaultKind = try entry.item.layoutKind(name)
+      case "dwindle":
+        for field in try entry.item.table(name).entries {
+          let key = "\(name).\(field.key)"
+          switch field.key {
+          case "new-window":
+            config.layout.dwindle.placesNewWindowFirst = try field.item.choice(
+              key, [("after", false), ("before", true)])
+          default: throw ConfigError("Unknown key '\(key)'", at: field.position)
+          }
+        }
+      case "master":
+        for field in try entry.item.table(name).entries {
+          let key = "\(name).\(field.key)"
+          switch field.key {
+          case "master-position":
+            config.layout.master.position = try field.item.choice(
+              key,
+              [
+                ("auto", nil), ("left", .left), ("right", .right), ("top", .top),
+                ("bottom", .bottom),
+              ])
+          case "master-size":
+            config.layout.master.size = try field.item.share(key)
+          case "master-count":
+            config.layout.master.count = try field.item.count(key)
+          case "new-window":
+            config.layout.master.placesNewWindowInMaster = try field.item.choice(
+              key, [("stack", false), ("master", true)])
+          default: throw ConfigError("Unknown key '\(key)'", at: field.position)
+          }
+        }
+      case "tree":
+        for field in try entry.item.table(name).entries {
+          let key = "\(name).\(field.key)"
+          switch field.key {
+          case "orientation":
+            config.layout.tree.orientation = try field.item.choice(
+              key, [("auto", nil), ("horizontal", .horizontal), ("vertical", .vertical)])
+          default: throw ConfigError("Unknown key '\(key)'", at: field.position)
+          }
+        }
       default:
-        throw ConfigError(
-          "Workspace names in '\(name)' must be non-empty strings", at: element.position)
+        throw ConfigError("Unknown key '\(name)'", at: entry.position)
       }
     }
-    return names
+  }
+
+  private mutating func workspaces(_ item: TOMLItem) throws(ConfigError) {
+    for entry in try item.table("workspace").entries {
+      guard !entry.key.isEmpty else {
+        throw ConfigError("Workspace names must not be empty", at: entry.position)
+      }
+      let prefix = "workspace.\(entry.key)"
+      var settings = config.settings(of: entry.key) ?? WorkspaceSettings(name: entry.key)
+      for field in try entry.item.table(prefix).entries {
+        let name = "\(prefix).\(field.key)"
+        switch field.key {
+        case "monitor": settings.monitor = try field.item.monitor(name)
+        case "persistent": settings.isPersistent = try field.item.bool(name)
+        case "layout": settings.layout = try field.item.layoutKind(name)
+        default: throw ConfigError("Unknown key '\(name)'", at: field.position)
+        }
+      }
+      if let index = config.workspaces.firstIndex(where: { $0.name == entry.key }) {
+        config.workspaces[index] = settings
+      } else {
+        config.workspaces.append(settings)
+      }
+    }
   }
 
   private mutating func commands(_ item: TOMLItem, _ name: String, allowsEmpty: Bool)
@@ -143,58 +249,37 @@ private struct ConfigDecoder {
     return commands
   }
 
-  private func assignments(_ item: TOMLItem, _ name: String) throws(ConfigError)
-    -> [WorkspaceAssignment]
-  {
-    var assignments: [WorkspaceAssignment] = []
-    for entry in try item.table(name).entries {
-      guard !entry.key.isEmpty else {
-        throw ConfigError("Workspace names must not be empty", at: entry.position)
-      }
-      let monitor: MonitorPattern
-      switch entry.item.value {
-      case .integer(let index) where index >= 1:
-        monitor = .index(index)
-      case .string(let text) where !text.isEmpty:
-        monitor = MonitorPattern(text)
-      default:
-        throw ConfigError(
-          "'\(name).\(entry.key)' must be \"main\", \"secondary\", a monitor name or a number from 1",
-          at: entry.item.position)
-      }
-      assignments.append(WorkspaceAssignment(workspace: entry.key, monitor: monitor))
-    }
-    return assignments
-  }
-
-  private mutating func modes(_ item: TOMLItem, _ name: String, at position: TOMLPosition)
-    throws(ConfigError) -> [BindingMode]
-  {
-    var modes: [BindingMode] = []
-    for entry in try item.table(name).entries {
+  private mutating func modes(_ item: TOMLItem) throws(ConfigError) {
+    for entry in try item.table("mode").entries {
       guard !entry.key.isEmpty else {
         throw ConfigError("Mode names must not be empty", at: entry.position)
       }
-      let modeName = "\(name).\(entry.key)"
-      var bindings: [Keybinding] = []
-      for field in try entry.item.table(modeName).entries {
-        guard field.key == "binding" else {
-          throw ConfigError("Unknown key '\(modeName).\(field.key)'", at: field.position)
-        }
-        bindings = try self.bindings(field.item, "\(modeName).binding")
+      let prefix = "mode.\(entry.key)"
+      let table = try entry.item.table(prefix)
+      var bindings = config.bindings(in: entry.key)
+      if let clear = table.entries.first(where: { $0.key == "clear-bindings" }),
+        try clear.item.bool("\(prefix).clear-bindings")
+      {
+        bindings = []
       }
-      modes.append(BindingMode(name: entry.key, bindings: bindings))
+      for field in table.entries where field.key != "clear-bindings" {
+        guard field.key == "binding" else {
+          throw ConfigError("Unknown key '\(prefix).\(field.key)'", at: field.position)
+        }
+        try merge(field.item, "\(prefix).binding", into: &bindings)
+      }
+      if let index = config.modes.firstIndex(where: { $0.name == entry.key }) {
+        config.modes[index].bindings = bindings
+      } else {
+        config.modes.append(BindingMode(name: entry.key, bindings: bindings))
+      }
     }
-    guard modes.contains(where: { $0.name == Config.mainMode }) else {
-      throw ConfigError("Mode '\(Config.mainMode)' is not defined", at: position)
-    }
-    return modes
   }
 
-  private mutating func bindings(_ item: TOMLItem, _ name: String) throws(ConfigError)
-    -> [Keybinding]
-  {
-    var bindings: [Keybinding] = []
+  private mutating func merge(
+    _ item: TOMLItem, _ name: String, into bindings: inout [Keybinding]
+  ) throws(ConfigError) {
+    var seen: Set<Hotkey> = []
     for entry in try item.table(name).entries {
       let hotkey: Hotkey
       do {
@@ -202,14 +287,22 @@ private struct ConfigDecoder {
       } catch {
         throw ConfigError(error.description, at: entry.position)
       }
-      guard !bindings.contains(where: { $0.hotkey == hotkey }) else {
+      guard seen.insert(hotkey).inserted else {
         throw ConfigError(
           "Hotkey '\(hotkey)' is bound more than once in '\(name)'", at: entry.position)
       }
-      let commands = try commands(entry.item, "\(name).\(entry.key)", allowsEmpty: false)
-      bindings.append(Keybinding(hotkey, commands))
+      if entry.item.value == .string("unbind") {
+        bindings.removeAll { $0.hotkey == hotkey }
+        continue
+      }
+      let binding = Keybinding(
+        hotkey, try commands(entry.item, "\(name).\(entry.key)", allowsEmpty: false))
+      if let index = bindings.firstIndex(where: { $0.hotkey == hotkey }) {
+        bindings[index] = binding
+      } else {
+        bindings.append(binding)
+      }
     }
-    return bindings
   }
 
   private func rules(_ item: TOMLItem, _ name: String) throws(ConfigError) -> [WindowRule] {
@@ -282,6 +375,40 @@ extension TOMLItem {
     return number
   }
 
+  fileprivate func share(_ name: String) throws(ConfigError) -> Double {
+    if case .string(let text) = value, text.hasSuffix("%"),
+      let percent = Double(text.dropLast()), (5...95).contains(percent)
+    {
+      return percent / 100
+    }
+    throw ConfigError(
+      "'\(name)' must be a percentage from 5% to 95%, such as \"55%\"", at: position)
+  }
+
+  fileprivate func count(_ name: String) throws(ConfigError) -> Int {
+    guard case .integer(let count) = value, count >= 1 else {
+      throw ConfigError("'\(name)' must be a whole number from 1", at: position)
+    }
+    return count
+  }
+
+  fileprivate func layoutKind(_ name: String) throws(ConfigError) -> LayoutKind {
+    try choice(name, LayoutKind.allCases.map { ($0.rawValue, $0) })
+  }
+
+  fileprivate func monitor(_ name: String) throws(ConfigError) -> MonitorPattern {
+    switch value {
+    case .integer(let index) where index >= 1:
+      return .index(index)
+    case .string(let text) where !text.isEmpty:
+      return MonitorPattern(text)
+    default:
+      throw ConfigError(
+        "'\(name)' must be \"main\", \"secondary\", a monitor name or a number from 1",
+        at: position)
+    }
+  }
+
   fileprivate func bool(_ name: String) throws(ConfigError) -> Bool {
     guard case .boolean(let flag) = value else {
       throw ConfigError("'\(name)' must be true or false", at: position)
@@ -289,7 +416,7 @@ extension TOMLItem {
     return flag
   }
 
-  fileprivate func string(_ name: String) throws(ConfigError) -> String {
+  func string(_ name: String) throws(ConfigError) -> String {
     guard case .string(let text) = value else {
       throw ConfigError("'\(name)' must be a string", at: position)
     }

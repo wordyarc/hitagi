@@ -180,26 +180,13 @@ extension CoreState {
   }
 
   mutating func insert(
-    _ id: WindowID, into name: String, beside neighbor: WindowID? = nil, before: Bool = false
+    _ id: WindowID, into name: String, beside neighbor: WindowID? = nil, before: Bool? = nil
   ) {
-    guard let window = windows[id], let space = workspaces[name] else { return }
+    guard let window = windows[id], workspaces[name] != nil else { return }
     windows[id]?.workspace = name
     switch window.kind {
-    case .floating:
-      workspaces[name]?.floating.append(id)
-    case .tiling:
-      let anchor =
-        neighbor ?? space.recentWindows.first { space.root.contains($0) && isLaidOut($0) }
-      if let anchor, var path = space.root.path(to: anchor) {
-        if !before {
-          path[path.count - 1] += 1
-        }
-        workspaces[name]?.root.insert(.window(id), at: path)
-      } else {
-        let weight = space.root.averageWeight
-        workspaces[name]?.root.children.append(Child(.window(id), weight: weight))
-      }
-      normalize(name)
+    case .floating: workspaces[name]?.floating.append(id)
+    case .tiling: insertTile(id, into: name, beside: neighbor, before: before)
     }
     workspaces[name]?.recentWindows.append(id)
   }
@@ -276,7 +263,11 @@ extension CoreState {
 
   mutating func load(_ newConfig: Config, effects: inout [Effect]) {
     let previous = config
+    let configuredLayouts = sortedWorkspaceNames().map { ($0, configuredLayout(of: $0)) }
     config = newConfig
+    for (name, layout) in configuredLayouts where configuredLayout(of: name) != layout {
+      switchLayout(of: name, to: configuredLayout(of: name))
+    }
     if !config.modes.contains(where: { $0.name == mode }) {
       mode = Config.mainMode
     }
@@ -289,11 +280,9 @@ extension CoreState {
     for name in sortedWorkspaceNames() {
       normalize(name)
     }
-    for assignment in config.workspaceAssignments where !isVisible(assignment.workspace) {
-      if workspaces[assignment.workspace] != nil,
-        let monitor = assignment.monitor.resolve(in: monitors)
-      {
-        relocate(assignment.workspace, to: monitor.id, rehoming: true)
+    for settings in config.workspaces where !isVisible(settings.name) {
+      if workspaces[settings.name] != nil, let monitor = settings.monitor?.resolve(in: monitors) {
+        relocate(settings.name, to: monitor.id, rehoming: true)
       }
     }
     if !hasLoadedConfig {

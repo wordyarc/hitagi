@@ -56,23 +56,25 @@ struct TreeCommandTests {
     #expect(state.frame(of: 1) == Rect(x: 700, y: 0, width: 300, height: 600))
   }
 
-  @Test func layoutCyclesThroughDescriptors() throws {
+  @Test func orientationCyclesThroughTheGivenOrientations() throws {
     var state = CoreState.make(windows: [1, 2])
-    try state.run("layout horizontal vertical")
+    try state.run("orientation horizontal vertical")
     #expect(state.tree() == "v[1 2]")
-    try state.run("layout horizontal vertical")
+    try state.run("orientation horizontal vertical")
     #expect(state.tree() == "h[1 2]")
-    try state.run("layout horizontal")
+    try state.run("orientation horizontal")
     #expect(state.tree() == "h[1 2]")
   }
 
-  @Test func floatingToggleRemovesWindowFromTree() throws {
+  @Test func floatToggleRemovesWindowFromTree() throws {
     var state = CoreState.make(windows: [1, 2])
-    try state.run("layout floating tiling")
+    try state.run("float toggle")
     #expect(state.tree() == "h[1]")
     #expect(
       state.windows[window(2)]?.floatingFrame == Rect(x: 600, y: 200, width: 300, height: 200))
-    try state.run("layout floating tiling")
+    try state.run("float")
+    #expect(state.tree() == "h[1 2]")
+    try state.run("float off")
     #expect(state.tree() == "h[1 2]")
   }
 
@@ -80,7 +82,7 @@ struct TreeCommandTests {
     var state = CoreState.make(windows: [1])
     state.send(.windowCreated(info(2, frame: Rect(x: 0, y: 0, width: 900, height: 500))))
     state.send(.focusObserved(pid, window(2), afterRevision: state.revision))
-    let effects = try state.run("layout floating")
+    let effects = try state.run("float on")
     let restored = Rect(x: 100, y: 50, width: 900, height: 500)
     #expect(state.windows[window(2)]?.floatingFrame == restored)
     #expect(placements(in: effects)[window(2)] == .frame(restored))
@@ -151,7 +153,9 @@ struct WorkspaceCommandTests {
   }
 
   @Test func nextAndPreviousUseNaturalOrder() throws {
-    let config = gaplessConfig.with { $0.persistentWorkspaces = ["1", "2", "10"] }
+    let config = gaplessConfig.with {
+      $0.workspaces = ["1", "2", "10"].map { WorkspaceSettings(name: $0, isPersistent: true) }
+    }
     var state = CoreState.make(config: config)
     try state.run("workspace next")
     #expect(state.focusedWorkspace == "2")

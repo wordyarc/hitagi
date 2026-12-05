@@ -4,14 +4,31 @@ import Testing
 struct CommandParserTests {
   @Test func parsesBatchesWithFlags() throws {
     let commands = try Command.parse(
-      "focus left; move-node-to-workspace web --focus-follows-window; layout floating vertical")
+      "focus left; move-node-to-workspace web --focus-follows-window; layout master dwindle")
     #expect(
       commands == [
         .focus(.left),
         .moveNodeToWorkspace(.name("web"), wrapsAround: false, focusFollowsWindow: true),
-        .layout([.floating, .vertical]),
+        .layout([.master, .dwindle]),
       ]
     )
+  }
+
+  @Test func parsesTheLayoutVocabulary() throws {
+    #expect(
+      try Command.parse("orientation horizontal vertical")
+        == [.orientation([.horizontal, .vertical])])
+    #expect(try Command.parse("float") == [.float(.toggle)])
+    #expect(try Command.parse("float on") == [.float(.on)])
+    #expect(try Command.parse("promote") == [.promote])
+    #expect(try Command.parse("focus next") == [.focusInOrder(.next)])
+    #expect(try Command.parse("move prev") == [.moveInOrder(.previous)])
+    #expect(throws: CommandParseError.invalidArgument(command: "layout", argument: "floating")) {
+      try Command.parse("layout floating")
+    }
+    #expect(throws: CommandParseError.missingArgument(command: "orientation")) {
+      try Command.parse("orientation")
+    }
   }
 
   @Test func parsesFocusByKind() throws {

@@ -1,0 +1,18 @@
+# hitagi configuration
+#
+# hitagi has a default for every setting, so this file only needs the settings
+# you change. It applies as soon as you save it; errors show up in the menu bar.
+# `hitagi-cli config defaults` prints every setting with its default value.
+#
+# A preset is a ready-made set of settings that this file can still override.
+# `hitagi-cli config preset <name>` prints one.
+#
+# preset = "aerospace"  # the tree layout, shaped with join-with, as in AeroSpace
+# preset = "dwm"        # a master area and a stack, as in dwm
+#
+# For example, wider gaps and one more binding:
+#
+# gaps = { inner = 12 }
+#
+# [mode.main.binding]
+# alt-enter = "exec open -a Terminal"

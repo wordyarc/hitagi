@@ -28,6 +28,7 @@ actor IPCServer {
   private let snapshot: StateSnapshot
   private let latency: LatencyMonitor
   private let mailbox: MainMailbox
+  private let configFile: ConfigFile
   private var listener: (any DispatchSourceRead)?
   private var connections: [UInt64: Connection] = [:]
   private var cancelling: [UInt64: Connection] = [:]
@@ -39,7 +40,11 @@ actor IPCServer {
     queue.asUnownedSerialExecutor()
   }
 
-  init(path: String, snapshot: StateSnapshot, latency: LatencyMonitor, mailbox: MainMailbox) {
+  init(
+    path: String, snapshot: StateSnapshot, latency: LatencyMonitor, mailbox: MainMailbox,
+    configFile: ConfigFile
+  ) {
+    self.configFile = configFile
     self.path = path
     self.snapshot = snapshot
     self.latency = latency
@@ -221,6 +226,14 @@ actor IPCServer {
       finish(id, IPCResponse(stdout: output, exitCode: 0))
     case .subscribe(let json):
       connections[id]?.subscription = json
+    case .config(.defaults):
+      finish(id, IPCResponse(stdout: Config.defaultTOML, exitCode: 0))
+    case .config(.preset(let name)):
+      if let text = configFile.preset(named: name) {
+        finish(id, IPCResponse(stdout: text, exitCode: 0))
+      } else {
+        finish(id, IPCResponse(stderr: "Unknown preset '\(name)'\n", exitCode: 1))
+      }
     case .help:
       finish(id, IPCResponse(stdout: IPCAction.usage, exitCode: 0))
     case .version:

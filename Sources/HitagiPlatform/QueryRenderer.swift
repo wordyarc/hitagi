@@ -4,6 +4,7 @@ import HitagiCore
 enum QueryRenderer {
   private struct WorkspaceView: Encodable {
     let name: String
+    let layout: String
     let monitor: String?
     let isVisible: Bool
     let isFocused: Bool
@@ -79,7 +80,7 @@ enum QueryRenderer {
           if workspace.isVisible, let monitor = workspace.monitor {
             line += " on \(state.monitors.first { $0.id.rawValue == monitor }?.name ?? monitor)"
           }
-          return line + " (\(workspace.windows.count) windows)"
+          return line + " (\(workspace.layout), \(workspace.windows.count) windows)"
         }
     case .windows:
       let views = state.windows.keys.sorted().compactMap { window(for: $0, in: state) }
@@ -190,6 +191,7 @@ enum QueryRenderer {
         state.workspaces[name].map { workspace in
           WorkspaceView(
             name: name,
+            layout: workspace.layout.rawValue,
             monitor: workspace.monitor?.rawValue,
             isVisible: state.isVisible(name),
             isFocused: state.focusedWorkspace == name,

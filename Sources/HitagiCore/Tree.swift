@@ -149,9 +149,18 @@ extension Container {
     children.isEmpty ? 1 : children.reduce(0) { $0 + $1.weight } / Double(children.count)
   }
 
-  mutating func normalize(flattening: Bool, alternatingOrientation: Bool) {
-    normalizeChildren(flattening: flattening)
-    if flattening, children.count == 1, case .container(let only) = children[0].node {
+  var leaves: [Child] {
+    children.flatMap { child in
+      switch child.node {
+      case .window: [child]
+      case .container(let container): container.windows.map { Child(.window($0)) }
+      }
+    }
+  }
+
+  mutating func normalize(alternatingOrientation: Bool) {
+    normalizeChildren()
+    if children.count == 1, case .container(let only) = children[0].node {
       self = only
     }
     if alternatingOrientation {
@@ -159,14 +168,14 @@ extension Container {
     }
   }
 
-  private mutating func normalizeChildren(flattening: Bool) {
+  private mutating func normalizeChildren() {
     children = children.compactMap { child in
       guard case .container(var container) = child.node else { return child }
-      container.normalizeChildren(flattening: flattening)
+      container.normalizeChildren()
       if container.children.isEmpty {
         return nil
       }
-      if flattening, container.children.count == 1 {
+      if container.children.count == 1 {
         return Child(container.children[0].node, weight: child.weight)
       }
       return Child(.container(container), weight: child.weight)

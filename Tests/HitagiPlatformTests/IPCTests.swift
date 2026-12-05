@@ -61,6 +61,12 @@ struct IPCActionTests {
       try IPCAction(arguments: ["query", "monitors", "--json"]) == .query(.monitors, json: true))
     #expect(try IPCAction(arguments: ["events", "-j"]) == .subscribe(json: true))
     #expect(try IPCAction(arguments: ["reload"]) == .commands([.reloadConfig]))
+    #expect(try IPCAction(arguments: ["config", "defaults"]) == .config(.defaults))
+    #expect(try IPCAction(arguments: ["config", "preset", "dwm"]) == .config(.preset("dwm")))
+    #expect(throws: IPCAction.UsageError.self) { try IPCAction(arguments: ["config"]) }
+    #expect(throws: IPCAction.UsageError.self) {
+      try IPCAction(arguments: ["config", "preset"])
+    }
     #expect(try IPCAction(arguments: []) == .help)
   }
 
@@ -120,7 +126,7 @@ struct QueryRendererTests {
   @Test func workspacesAreListedInNaturalOrder() {
     #expect(
       QueryRenderer.render(.workspaces, state: state(), json: false)
-        == "1 * on Studio Display (1 windows)\n")
+        == "1 * on Studio Display (dwindle, 1 windows)\n")
   }
 
   @Test func windowsMentionAppAndWorkspace() {

@@ -14,7 +14,7 @@ struct CodingTests {
       CommandRequest(
         id: RequestID(rawValue: 3),
         commands: try! Command.parse(
-          "workspace --wrap-around next; layout vertical; exec open .")
+          "workspace --wrap-around next; orientation vertical; layout master; exec open .")
       )),
     .mouseButtonChanged(isPressed: true, location: Point(x: 5, y: 6)),
     .secureInputChanged(isEnabled: true),
@@ -27,8 +27,9 @@ struct CodingTests {
   @Test func configSurvivesJSON() throws {
     let pattern = try TitlePattern("^Prefs")
     let config = Config.default.with {
-      $0.persistentWorkspaces = ["web"]
-      $0.workspaceAssignments = [WorkspaceAssignment(workspace: "web", monitor: .secondary)]
+      $0.workspaces = [
+        WorkspaceSettings(name: "web", monitor: .secondary, isPersistent: true, layout: .master)
+      ]
       $0.windowRules = [
         WindowRule(bundleID: "com.example", titlePattern: pattern, actions: [.float])
       ]

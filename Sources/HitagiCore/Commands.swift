@@ -61,29 +61,58 @@ extension CoreState {
     case .focus(let direction) where (window ?? focusedWindow) == nil:
       if let name = adjacentWorkspace(of: focusedWorkspace, direction) { focusWorkspace(name) }
       return .success
+    case .layout(let kinds):
+      let name = window.flatMap { windows[$0]?.workspace } ?? focusedWorkspace
+      ensureWorkspace(name)
+      if let layout = workspaces[name]?.layout {
+        switchLayout(of: name, to: kinds.cycled(after: layout))
+      }
+      return .success
     default:
       break
     }
     guard let id = window ?? focusedWindow, let current = windows[id] else {
       return .failure("No window is focused")
     }
+    let layout = workspaces[current.workspace]?.layout ?? config.layout.defaultKind
     switch command {
     case .focus(let direction):
       focus(from: id, direction)
+    case .focusInOrder(let order):
+      if let other = windowInOrder(from: id, order, includingFloating: true) { focus(other) }
     case .move(let direction):
       guard current.kind == .tiling else {
-        return .failure("Floating windows can't be moved in the tree")
+        return .failure("Floating windows can't be moved in the layout")
       }
       move(id, direction)
+    case .moveInOrder(let order):
+      guard current.kind == .tiling else {
+        return .failure("Floating windows can't be moved in the layout")
+      }
+      if let other = windowInOrder(from: id, order, includingFloating: false) {
+        exchange(id, other)
+      }
     case .swap(let direction):
       if let other = neighbor(of: id, direction) ?? neighborAcrossMonitors(of: id, direction) {
         exchange(id, other)
       }
+    case .promote:
+      guard layout == .master else { return unsupported("promote", needs: .master, in: layout) }
+      guard current.kind == .tiling else { return .failure("Floating windows can't be promoted") }
+      promote(id)
     case .joinWith(let direction):
+      guard layout == .tree else { return unsupported("join-with", needs: .tree, in: layout) }
       guard current.kind == .tiling else { return .failure("Floating windows can't be joined") }
       join(id, direction)
-    case .layout(let descriptors):
-      return applyLayout(descriptors, to: id)
+    case .orientation(let orientations):
+      guard layout != .master else {
+        return .failure(
+          "The master layout has no splits to turn; set master-position in [layout.master]")
+      }
+      guard current.kind == .tiling else { return .failure("Floating windows have no split") }
+      turn(id, to: orientations)
+    case .float(let toggle):
+      setFloating(id, toggle.resolve(current.kind == .floating))
     case .resize(let dimension, let amount):
       guard current.kind == .tiling else {
         return .failure("Floating windows can't be resized by weight")
@@ -91,7 +120,11 @@ extension CoreState {
       resize(id, dimension, amount)
     case .balanceSizes:
       workspaces[current.workspace]?.root.balance()
+      arrangeMaster(current.workspace, share: config.layout.master.size)
     case .flattenWorkspaceTree:
+      guard layout == .tree else {
+        return unsupported("flatten-workspace-tree", needs: .tree, in: layout)
+      }
       flatten(current.workspace)
     case .fullscreen(let toggle, let keepsOuterGaps):
       let isOn = workspaces[current.workspace]?.fullscreenWindow == id
@@ -114,10 +147,45 @@ extension CoreState {
     case .close:
       effects.append(.close(id, current.pid))
     case .mode, .exec, .reloadConfig, .enable, .workspace, .focusMonitor,
-      .moveWorkspaceToMonitor, .focusWindow, .focusKind:
+      .moveWorkspaceToMonitor, .focusWindow, .focusKind, .layout:
       break
     }
     return .success
+  }
+
+  private func unsupported(_ command: String, needs kind: LayoutKind, in layout: LayoutKind)
+    -> CommandResult
+  {
+    .failure(
+      "'\(command)' needs the \(kind.rawValue) layout; this workspace uses \(layout.rawValue)")
+  }
+
+  private func windowInOrder(from id: WindowID, _ order: Order, includingFloating: Bool)
+    -> WindowID?
+  {
+    guard let space = windows[id].flatMap({ workspaces[$0.workspace] }) else { return nil }
+    let cycle = (layoutOrder(of: space) + (includingFloating ? space.floating : [])).filter(
+      isLaidOut)
+    guard cycle.count > 1, let index = cycle.firstIndex(of: id) else { return nil }
+    return step(cycle, from: index, forward: order == .next, wrapsAround: true)
+  }
+
+  private mutating func promote(_ id: WindowID) {
+    guard let space = windows[id].flatMap({ workspaces[$0.workspace] }) else { return }
+    let order = layoutOrder(of: space).filter(isLaidOut)
+    guard let first = order.first, let other = first == id ? order.dropFirst().first : first
+    else { return }
+    exchange(id, other)
+  }
+
+  private mutating func turn(_ id: WindowID, to orientations: [Orientation]) {
+    guard let name = windows[id]?.workspace, let space = workspaces[name],
+      let path = space.root.path(to: id)
+    else { return }
+    let parent = path.dropLast()
+    let orientation = orientations.cycled(after: space.root.container(at: parent).orientation)
+    workspaces[name]?.root.modifyContainer(at: parent) { $0.orientation = orientation }
+    normalize(name)
   }
 
   private var unmanagedReason: String {
@@ -245,6 +313,43 @@ extension CoreState {
   }
 
   private mutating func move(_ id: WindowID, _ direction: Direction) {
+    guard let name = windows[id]?.workspace, let layout = workspaces[name]?.layout else { return }
+    switch layout {
+    case .tree:
+      moveInTree(id, direction)
+    case .dwindle:
+      moveInDwindle(id, direction)
+    case .master:
+      if let other = neighbor(of: id, direction) {
+        exchange(id, other)
+      } else if let target = adjacentWorkspace(of: name, direction) {
+        transfer(id, to: target, follows: true)
+      }
+    }
+  }
+
+  private mutating func moveInDwindle(_ id: WindowID, _ direction: Direction) {
+    guard let window = windows[id] else { return }
+    let name = window.workspace
+    guard let target = neighbor(of: id, direction) else {
+      if let other = adjacentWorkspace(of: name, direction) {
+        transfer(id, to: other, follows: true)
+      }
+      return
+    }
+    let origin = tileFrames(of: name)[id] ?? window.frame
+    workspaces[name]?.root.remove(id)
+    normalize(name)
+    let frame = tileFrames(of: name)[target] ?? windows[target]?.frame ?? origin
+    let axis = frame.longAxis
+    let before =
+      axis == direction.orientation
+      ? !direction.isForward : origin.middle(along: axis) < frame.middle(along: axis)
+    split(target, in: name, with: id, along: axis, before: before)
+    normalize(name)
+  }
+
+  private mutating func moveInTree(_ id: WindowID, _ direction: Direction) {
     guard let name = windows[id]?.workspace, let space = workspaces[name],
       let path = space.root.path(to: id)
     else {
@@ -360,23 +465,9 @@ extension CoreState {
     normalize(name)
   }
 
-  private mutating func applyLayout(_ descriptors: [LayoutDescriptor], to id: WindowID)
-    -> CommandResult
-  {
-    guard let window = windows[id], let space = workspaces[window.workspace] else {
-      return .success
-    }
-    let path = space.root.path(to: id)
-    let parent = path.map { space.root.container(at: $0.dropLast()) }
-    let applicable = descriptors.filter { parent != nil || $0 == .tiling || $0 == .floating }
-    guard !applicable.isEmpty else { return .failure("The window isn't tiled") }
-    guard
-      let descriptor = applicable.first(where: { !$0.describes(kind: window.kind, parent: parent) })
-    else {
-      return .success
-    }
-    switch descriptor {
-    case .floating:
+  private mutating func setFloating(_ id: WindowID, _ isFloating: Bool) {
+    guard let window = windows[id], (window.kind == .floating) != isFloating else { return }
+    if isFloating {
       let tile = frames(of: window.workspace)[id] ?? window.frame
       let remembered = window.floatingFrame
       let bounds = monitor(of: window.workspace)?.visibleFrame ?? tile
@@ -386,20 +477,12 @@ extension CoreState {
         remembered.width >= 1 && remembered.height >= 1
         ? remembered.centered(on: tile.center, within: bounds) : tile
       workspaces[window.workspace]?.floating.append(id)
-      workspaces[window.workspace]?.markRecent(id)
-    case .tiling:
+    } else {
       detach(id)
       windows[id]?.kind = .tiling
       insert(id, into: window.workspace)
-      workspaces[window.workspace]?.markRecent(id)
-    default:
-      guard let path, let orientation = descriptor.orientation else { return .success }
-      workspaces[window.workspace]?.root.modifyContainer(at: path.dropLast()) {
-        $0.orientation = orientation
-      }
-      normalize(window.workspace)
     }
-    return .success
+    workspaces[window.workspace]?.markRecent(id)
   }
 
   private mutating func resize(_ id: WindowID, _ dimension: ResizeDimension, _ amount: ResizeAmount)
@@ -531,22 +614,9 @@ extension Node {
   }
 }
 
-extension LayoutDescriptor {
-  var orientation: Orientation? {
-    switch self {
-    case .horizontal: .horizontal
-    case .vertical: .vertical
-    case .tiling, .floating: nil
-    }
-  }
-
-  func describes(kind: WindowKind, parent: Container?) -> Bool {
-    switch self {
-    case .tiling: return kind == .tiling
-    case .floating: return kind == .floating
-    default:
-      return parent.map { $0.orientation == orientation } ?? false
-    }
+extension Array where Element: Equatable {
+  func cycled(after current: Element) -> Element {
+    firstIndex(of: current).map { self[(($0 + 1) % count)] } ?? self[0]
   }
 }
 

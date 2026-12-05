@@ -5,7 +5,7 @@ import Testing
 struct FloatingFocusTests {
   func stateWithFloatingWindow() throws -> CoreState {
     var state = CoreState.make(windows: [1, 2, 3])
-    try state.run("layout floating")
+    try state.run("float on")
     try state.run("focus --window-id 1")
     return state
   }
@@ -42,7 +42,7 @@ struct FloatingFocusTests {
 
   @Test func anEmptyTilingLayerStillReachesFloatingWindows() throws {
     var state = CoreState.make(windows: [1])
-    try state.run("layout floating")
+    try state.run("float on")
     try state.run("workspace 2")
     try state.run("workspace 1")
     try state.run("focus floating")

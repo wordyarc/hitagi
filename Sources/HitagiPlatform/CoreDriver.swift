@@ -113,7 +113,8 @@ public final class CoreDriver {
       path: IPC.socketPath(environment: ProcessInfo.processInfo.environment),
       snapshot: snapshot,
       latency: latency,
-      mailbox: mailbox
+      mailbox: mailbox,
+      configFile: configWatcher.file
     )
     server.start()
     self.server = server
