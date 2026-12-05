@@ -11,15 +11,32 @@ struct FeedbackTests {
         MonitorStatus(
           name: "Built-in",
           workspaces: [
-            WorkspaceStatus(name: "1", windowCount: 1, isVisible: true, isFocused: true),
-            WorkspaceStatus(name: "3", windowCount: 1, isVisible: false, isFocused: false),
+            WorkspaceStatus(name: "1", apps: ["Example"], isVisible: true, isFocused: true),
+            WorkspaceStatus(name: "3", apps: ["Example"], isVisible: false, isFocused: false),
           ]),
         MonitorStatus(
           name: "External",
           workspaces: [
-            WorkspaceStatus(name: "2", windowCount: 0, isVisible: true, isFocused: false)
+            WorkspaceStatus(name: "2", apps: [], isVisible: true, isFocused: false)
           ]),
       ])
+  }
+
+  @Test func statusNamesEachAppOnceByRecentFocus() {
+    let other = ProcessID(rawValue: 200)
+    var state = CoreState.make(windows: [1, 2])
+    state.send(.appLaunched(App(pid: other, bundleID: "com.example.other", name: "")))
+    state.send(
+      .windowCreated(
+        WindowInfo(
+          id: window(3), pid: other, title: "", subrole: "AXStandardWindow",
+          frame: Rect(x: 10, y: 10, width: 300, height: 200))))
+    state.send(.focusObserved(other, window(3), afterRevision: state.revision))
+    #expect(
+      state.status.monitors.first?.workspaces.first?.apps == ["com.example.other", "Example"])
+    state.send(.focusObserved(pid, window(1), afterRevision: state.revision))
+    #expect(
+      state.status.monitors.first?.workspaces.first?.apps == ["Example", "com.example.other"])
   }
 
   @Test func failedHotkeysAreReported() {

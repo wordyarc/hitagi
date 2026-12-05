@@ -143,7 +143,7 @@ public struct MonitorStatus: Hashable, Sendable {
 
 public struct WorkspaceStatus: Hashable, Sendable {
   public var name: String
-  public var windowCount: Int
+  public var apps: [String]
   public var isVisible: Bool
   public var isFocused: Bool
 }

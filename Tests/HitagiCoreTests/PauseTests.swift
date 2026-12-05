@@ -78,7 +78,9 @@ struct PauseTests {
     let workspaces = [
       MonitorStatus(
         name: "Built-in",
-        workspaces: [WorkspaceStatus(name: "1", windowCount: 1, isVisible: true, isFocused: true)])
+        workspaces: [
+          WorkspaceStatus(name: "1", apps: ["Example"], isVisible: true, isFocused: true)
+        ])
     ]
     #expect(
       state.status

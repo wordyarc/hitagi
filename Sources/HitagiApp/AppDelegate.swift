@@ -175,7 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color]))
     }
     let groups = (status?.monitors ?? [])
-      .map { $0.workspaces.filter { $0.isVisible || $0.windowCount > 0 } }
+      .map { $0.workspaces.filter { $0.isVisible || !$0.apps.isEmpty } }
       .filter { !$0.isEmpty }
     if groups.isEmpty {
       append(status?.workspace ?? "hitagi")
@@ -220,8 +220,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.target = self
         item.representedObject = workspace.name
         item.state = workspace.isFocused ? .on : workspace.isVisible ? .mixed : .off
-        if workspace.windowCount > 0 {
-          item.badge = NSMenuItemBadge(count: workspace.windowCount)
+        if !workspace.apps.isEmpty {
+          item.subtitle = workspace.apps.joined(separator: ", ")
         }
         workspaceItems.append(item)
       }

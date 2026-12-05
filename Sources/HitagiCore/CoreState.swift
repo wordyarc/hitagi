@@ -50,7 +50,7 @@ public struct CoreState: Equatable, Sendable {
           workspaces: sortedWorkspaceNames(on: monitor.id).map { name in
             WorkspaceStatus(
               name: name,
-              windowCount: workspaces[name]?.windows.count ?? 0,
+              apps: appNames(in: name),
               isVisible: visibleWorkspaces[monitor.id] == name,
               isFocused: name == focusedWorkspace
             )
@@ -63,6 +63,19 @@ public struct CoreState: Equatable, Sendable {
       isSecureInputEnabled: isSecureInputEnabled,
       configError: configError
     )
+  }
+
+  private func appNames(in name: String) -> [String] {
+    guard let space = workspaces[name] else { return [] }
+    let present = Set(space.windows)
+    let ordered = space.recentWindows.filter(present.contains)
+    let rest = space.windows.filter { !space.recentWindows.contains($0) }
+    var seen: Set<String> = []
+    return (ordered + rest).compactMap { id in
+      guard let app = windows[id].flatMap({ apps[$0.pid] }) else { return nil }
+      let name = app.name.isEmpty ? app.bundleID ?? "" : app.name
+      return !name.isEmpty && seen.insert(name).inserted ? name : nil
+    }
   }
 
   var activeBindings: [Keybinding] {
