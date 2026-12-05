@@ -9,7 +9,7 @@ let package = Package(
     .executable(name: "hitagi-cli", targets: ["HitagiCLI"]),
   ],
   targets: [
-    .target(name: "HitagiCore"),
+    .target(name: "HitagiCore", resources: [.embedInCode("hitagi.default.toml")]),
     .target(name: "HitagiIPC"),
     .target(name: "HitagiPlatform", dependencies: ["HitagiCore", "HitagiIPC"]),
     .executableTarget(name: "HitagiApp", dependencies: ["HitagiCore", "HitagiPlatform"]),

@@ -24,12 +24,14 @@ struct CodingTests {
   }
 
   @Test func configSurvivesJSON() throws {
-    let config = Config(
-      persistentWorkspaces: ["web"],
-      workspaceAssignments: [WorkspaceAssignment(workspace: "web", monitor: .secondary)],
-      windowRules: [WindowRule(bundleID: "com.example", titlePattern: "^Prefs", actions: [.float])],
-      startupCommands: [.exec("open -a Notes")]
-    )
+    let config = Config.default.with {
+      $0.persistentWorkspaces = ["web"]
+      $0.workspaceAssignments = [WorkspaceAssignment(workspace: "web", monitor: .secondary)]
+      $0.windowRules = [
+        WindowRule(bundleID: "com.example", titlePattern: "^Prefs", actions: [.float])
+      ]
+      $0.startupCommands = [.exec("open -a Notes")]
+    }
     let data = try JSONEncoder().encode(Event.configLoaded(config))
     #expect(try JSONDecoder().decode(Event.self, from: data) == .configLoaded(config))
   }

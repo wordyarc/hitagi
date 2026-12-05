@@ -17,7 +17,18 @@ let rightMonitor = Monitor(
 )
 
 let pid = ProcessID(rawValue: 100)
-let gaplessConfig = Config(innerGap: 0, outerGaps: .zero)
+let gaplessConfig = Config.default.with {
+  $0.innerGap = 0
+  $0.outerGaps = .zero
+}
+
+extension Config {
+  func with(_ change: (inout Config) -> Void) -> Config {
+    var config = self
+    change(&config)
+    return config
+  }
+}
 
 func window(_ raw: UInt32) -> WindowID {
   WindowID(rawValue: raw)

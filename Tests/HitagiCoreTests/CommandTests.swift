@@ -86,7 +86,7 @@ struct TreeCommandTests {
 
   @Test func flattenAndFullscreen() throws {
     var state = CoreState.make(
-      config: Config(innerGap: 0, outerGaps: Insets(all: 10)), windows: [1, 2, 3])
+      config: gaplessConfig.with { $0.outerGaps = Insets(all: 10) }, windows: [1, 2, 3])
     try state.run("join-with left")
     try state.run("flatten-workspace-tree")
     #expect(state.tree() == "h[1 2 3]")
@@ -140,7 +140,7 @@ struct WorkspaceCommandTests {
   }
 
   @Test func nextAndPreviousUseNaturalOrder() throws {
-    let config = Config(innerGap: 0, outerGaps: .zero, persistentWorkspaces: ["1", "2", "10"])
+    let config = gaplessConfig.with { $0.persistentWorkspaces = ["1", "2", "10"] }
     var state = CoreState.make(config: config)
     try state.run("workspace next")
     #expect(state.focusedWorkspace == "2")
@@ -250,7 +250,7 @@ struct ModeTests {
   }
 
   @Test func startupCommandsRunOnceAndExecSpawns() {
-    let config = Config(startupCommands: [.exec("open -a Terminal")])
+    let config = Config.default.with { $0.startupCommands = [.exec("open -a Terminal")] }
     var state = CoreState(config: config)
     #expect(state.send(.configLoaded(config)).contains(.spawn("open -a Terminal")))
     #expect(!state.send(.configLoaded(config)).contains(.spawn("open -a Terminal")))

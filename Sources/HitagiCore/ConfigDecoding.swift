@@ -18,7 +18,11 @@ public struct ConfigError: Error, Hashable, Sendable, CustomStringConvertible {
 
 extension Config {
   public init(toml text: String) throws(ConfigError) {
-    var decoder = ConfigDecoder()
+    try self.init(toml: text, base: .default)
+  }
+
+  init(toml text: String, base: Config) throws(ConfigError) {
+    var decoder = ConfigDecoder(config: base)
     self = try decoder.decode(try TOML.parse(text))
   }
 }
@@ -30,8 +34,12 @@ private struct ModeReference {
 }
 
 private struct ConfigDecoder {
-  private var config = Config.default
+  private var config: Config
   private var modeReferences: [ModeReference] = []
+
+  init(config: Config) {
+    self.config = config
+  }
 
   mutating func decode(_ root: TOMLTable) throws(ConfigError) -> Config {
     for entry in root.entries {
@@ -81,7 +89,7 @@ private struct ConfigDecoder {
     case .integer, .float:
       return Insets(all: try item.length("outer-gaps"))
     case .table(let table):
-      var insets = Config.default.outerGaps
+      var insets = config.outerGaps
       for entry in table.entries {
         let name = "outer-gaps.\(entry.key)"
         let side: WritableKeyPath<Insets, Double>

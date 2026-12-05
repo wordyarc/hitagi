@@ -22,7 +22,11 @@ struct InvariantTests {
   func randomSessionsKeepInvariants(seed: UInt64) throws {
     var generator = SeededGenerator(state: seed)
     var state = CoreState.make(
-      config: Config(innerGap: 6, outerGaps: Insets(all: 10)), monitors: [mainMonitor])
+      config: Config.default.with {
+        $0.innerGap = 6
+        $0.outerGaps = Insets(all: 10)
+      },
+      monitors: [mainMonitor])
     var nextWindow: UInt32 = 1
     for step in 0..<300 {
       let known = state.windows.keys.sorted()

@@ -1,13 +1,59 @@
-import HitagiCore
 import Testing
+
+@testable import HitagiCore
 
 struct ConfigFileFormatTests {
   @Test func emptyFileKeepsDefaults() throws {
     #expect(try Config(toml: "") == .default)
   }
 
-  @Test func defaultTemplateDescribesTheBuiltInDefaults() throws {
-    #expect(try Config(toml: Config.defaultTOML) == .default)
+  @Test func defaultFileSpellsOutEverySetting() throws {
+    let unrelated = Config.blank.with {
+      $0.innerGap = 1
+      $0.outerGaps = Insets(all: 1)
+      $0.defaultOrientation = .vertical
+      $0.defaultLayout = .accordion
+      $0.accordionPadding = 1
+      $0.flattensSingleChildContainers.toggle()
+      $0.alternatesNestedOrientation.toggle()
+      $0.persistentWorkspaces = ["x"]
+      $0.workspaceAssignments = [WorkspaceAssignment(workspace: "x", monitor: .main)]
+      $0.modes = [BindingMode(name: Config.mainMode, bindings: [])]
+      $0.startupCommands = [.close]
+    }
+    #expect(try Config(toml: Config.defaultTOML, base: unrelated) == .default)
+  }
+
+  @Test func defaultsMatchTheDefaultFile() {
+    let config = Config.default
+    #expect(config.innerGap == 8)
+    #expect(config.outerGaps == Insets(all: 8))
+    #expect(config.defaultOrientation == nil)
+    #expect(config.defaultLayout == .tiles)
+    #expect(config.modes.map(\.name) == [Config.mainMode, "service"])
+  }
+
+  @Test func everyDigitAndLetterButHJKLSwitchesWorkspaces() {
+    let main = Config.default.bindings(in: Config.mainMode)
+    var switches: [Key: String] = [:]
+    var moves: [Key: String] = [:]
+    for binding in main where binding.commands.count == 1 {
+      switch (binding.hotkey.modifiers, binding.commands[0]) {
+      case (.option, .workspace(.name(let name), _, _)):
+        switches[binding.hotkey.key] = name
+      case ([.option, .shift], .moveNodeToWorkspace(.name(let name), _, _)):
+        moves[binding.hotkey.key] = name
+      default:
+        break
+      }
+    }
+    let keys = Set(Key.allCases.filter { $0.rawValue.count == 1 }).subtracting([.h, .j, .k, .l])
+    #expect(Set(switches.keys) == keys)
+    #expect(moves == switches)
+    #expect(switches[.digit1] == "1")
+    #expect(switches[.digit0] == "10")
+    #expect(switches[.f] == "F")
+    #expect(main.first { $0.hotkey == Hotkey(.option, .h) }?.commands == [.focus(.left)])
   }
 
   @Test func settingsOverrideDefaults() throws {

@@ -31,15 +31,13 @@ struct WindowLifecycleTests {
   }
 
   @Test func rulesOverrideClassification() {
-    let config = Config(
-      innerGap: 0,
-      outerGaps: .zero,
-      windowRules: [
+    let config = gaplessConfig.with {
+      $0.windowRules = [
         WindowRule(
           bundleID: "com.example.app", titlePattern: "^Window 2$",
           actions: [.float, .moveToWorkspace("chat")])
       ]
-    )
+    }
     var state = CoreState.make(config: config, windows: [1])
     state.send(.windowCreated(info(2)))
     #expect(state.windows[window(2)]?.kind == .floating)
