@@ -15,7 +15,7 @@ struct InvariantTests {
     "workspace-back-and-forth",
     "move-node-to-workspace 2", "move-node-to-workspace 3 --focus-follows-window",
     "focus-monitor next --wrap-around", "move-workspace-to-monitor next --wrap-around",
-    "move-node-to-monitor next",
+    "move-node-to-monitor next", "enable toggle",
   ]
 
   @Test(arguments: 1...24)
@@ -50,6 +50,16 @@ struct InvariantTests {
           Bool.random(using: &generator) ? [mainMonitor, rightMonitor] : [mainMonitor])
       case 7:
         event = .appHiddenChanged(pid, isHidden: state.apps[pid]?.isHidden == false)
+      case 8 where !known.isEmpty:
+        let id = known.randomElement(using: &generator)!
+        let frame = state.windows[id]!.frame
+        func jitter() -> Double { Double(Int.random(in: -300...300, using: &generator)) }
+        let dragged = Rect(
+          x: frame.x + jitter(), y: frame.y + jitter(), width: max(1, frame.width + jitter()),
+          height: max(1, frame.height + jitter()))
+        state.send(.mouseButtonChanged(isPressed: true, location: frame.center))
+        state.send(.windowFrameObserved(id, dragged, afterRevision: state.revision))
+        event = .mouseButtonChanged(isPressed: false, location: dragged.center)
       default:
         let text = Self.commands.randomElement(using: &generator)!
         event = .command(CommandRequest(commands: try Command.parse(text)))

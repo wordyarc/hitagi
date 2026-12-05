@@ -49,6 +49,24 @@ enum QueryRenderer {
     let value: String
   }
 
+  private struct LatencyView: Encodable {
+    let stage: String
+    let count: Int
+    let p50Ms: Double
+    let p95Ms: Double
+    let p99Ms: Double
+    let maxMs: Double
+
+    init(_ summary: LatencySummary) {
+      stage = summary.stage.rawValue
+      count = summary.count
+      p50Ms = milliseconds(summary.p50)
+      p95Ms = milliseconds(summary.p95)
+      p99Ms = milliseconds(summary.p99)
+      maxMs = milliseconds(summary.max)
+    }
+  }
+
   static func render(_ query: Query, state: CoreState, json: Bool) -> String {
     switch query {
     case .workspaces:
@@ -123,10 +141,46 @@ enum QueryRenderer {
       case .workspaceFocused(let name): ("workspace", name)
       case .windowFocused(let window): ("window", window.map { String($0.rawValue) } ?? "")
       case .modeChanged(let mode): ("mode", mode)
+      case .enabledChanged(let isEnabled): ("enabled", String(isEnabled))
       case .configReloaded(let error): error.map { ("config-error", $0) } ?? ("config", "loaded")
       }
     return json
       ? encode(EventView(event: event, value: value), pretty: false) : "\(event)>>\(value)\n"
+  }
+
+  static func render(_ summaries: [LatencySummary], json: Bool) -> String {
+    guard !json else { return encode(summaries.map(LatencyView.init)) }
+    let rows = LatencyStage.allCases.map { stage in
+      guard let summary = summaries.first(where: { $0.stage == stage }) else {
+        return [stage.rawValue, "0", "-", "-", "-", "-"]
+      }
+      return [stage.rawValue, String(summary.count)]
+        + [summary.p50, summary.p95, summary.p99, summary.max].map {
+          String(format: "%.2f", milliseconds($0))
+        }
+    }
+    let table = ([["stage", "count", "p50", "p95", "p99", "max"]] + rows).map { row in
+      leading(row[0])
+        + row.dropFirst().map { String(repeating: " ", count: max(1, 9 - $0.count)) + $0 }
+        .joined()
+    }
+    let note = "Milliseconds over the last \(LatencyLog.sampleCapacity) samples of each stage."
+    let legend = LatencyStage.allCases.map { leading($0.rawValue) + describe($0) }
+    return (table + ["", note] + legend).joined(separator: "\n") + "\n"
+  }
+
+  private static func leading(_ text: String) -> String {
+    text.padding(toLength: 8, withPad: " ", startingAt: 0)
+  }
+
+  private static func describe(_ stage: LatencyStage) -> String {
+    switch stage {
+    case .hotkey: "key press until the hotkey handler runs on the main thread"
+    case .reduce: "one main-thread batch: reduce, layout and routing of effects"
+    case .queue: "effects handed to an app worker until it starts on them"
+    case .apply: "AX writes of one app for one batch"
+    case .total: "key press until the last app has applied its effects"
+    }
   }
 
   private static func workspaces(in state: CoreState) -> [WorkspaceView] {
@@ -182,4 +236,8 @@ enum QueryRenderer {
     guard let data = try? encoder.encode(value) else { return "" }
     return String(decoding: data, as: UTF8.self) + "\n"
   }
+}
+
+private func milliseconds(_ nanoseconds: UInt64) -> Double {
+  (Double(nanoseconds) / 1_000).rounded() / 1_000
 }

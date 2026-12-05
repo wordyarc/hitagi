@@ -20,7 +20,7 @@ extension CoreState {
       }
       if mode != name {
         mode = name
-        effects.append(.registerHotkeys(config.bindings(in: name).map(\.hotkey)))
+        effects.append(.registerHotkeys(activeBindings.map(\.hotkey)))
         effects.append(.broadcast(.modeChanged(name)))
       }
       return .success
@@ -30,14 +30,13 @@ extension CoreState {
     case .reloadConfig:
       effects.append(.reloadConfig)
       return .success
+    case .enable(let toggle):
+      setEnabled(toggle.resolve(isEnabled), effects: &effects)
+      return .success
     default:
       break
     }
-    guard canManageWindows else {
-      return .failure(
-        isAccessibilityGranted
-          ? "Window management is suspended" : "Accessibility permission is not granted")
-    }
+    guard canManageWindows else { return .failure(unmanagedReason) }
     switch command {
     case .workspace(let target, let wrapsAround, let autoBackAndForth):
       var target = target
@@ -94,14 +93,11 @@ extension CoreState {
       flatten(current.workspace)
     case .fullscreen(let toggle, let keepsOuterGaps):
       let isOn = workspaces[current.workspace]?.fullscreenWindow == id
-      switch (toggle, isOn) {
-      case (.on, _), (.toggle, false):
+      if toggle.resolve(isOn) {
         workspaces[current.workspace]?.fullscreenWindow = id
         workspaces[current.workspace]?.fullscreenKeepsOuterGaps = keepsOuterGaps
-      case (.off, true), (.toggle, true):
+      } else if isOn {
         workspaces[current.workspace]?.fullscreenWindow = nil
-      case (.off, false):
-        break
       }
     case .moveNodeToWorkspace(let target, let wrapsAround, let follows):
       guard let name = resolve(target, wrapsAround: wrapsAround) else { return noWorkspace(target) }
@@ -115,11 +111,33 @@ extension CoreState {
       transfer(id, to: name, follows: follows)
     case .close:
       effects.append(.close(id, current.pid))
-    case .mode, .exec, .reloadConfig, .workspace, .focusMonitor, .moveWorkspaceToMonitor,
-      .focusWindow:
+    case .mode, .exec, .reloadConfig, .enable, .workspace, .focusMonitor,
+      .moveWorkspaceToMonitor, .focusWindow:
       break
     }
     return .success
+  }
+
+  private var unmanagedReason: String {
+    if !isEnabled {
+      "Window management is paused"
+    } else if !isAccessibilityGranted {
+      "Accessibility permission is not granted"
+    } else {
+      "Window management is suspended"
+    }
+  }
+
+  private mutating func setEnabled(_ enabled: Bool, effects: inout [Effect]) {
+    guard enabled != isEnabled else { return }
+    isEnabled = enabled
+    if enabled {
+      resynchronize(effects: &effects)
+    } else {
+      effects += revealAll()
+    }
+    effects.append(.registerHotkeys(activeBindings.map(\.hotkey)))
+    effects.append(.broadcast(.enabledChanged(enabled)))
   }
 
   private func noWorkspace(_ target: WorkspaceTarget) -> CommandResult {
@@ -479,10 +497,10 @@ extension Node {
     }
   }
 
-  fileprivate func span(along axis: Orientation, frames: [WindowID: Rect]) -> Double {
+  func span(along axis: Orientation, frames: [WindowID: Rect]) -> Double {
     let rects = windows.compactMap { frames[$0] }
     guard let start = rects.map({ $0.start(along: axis) }).min(),
-      let end = rects.map({ $0.start(along: axis) + $0.length(along: axis) }).max()
+      let end = rects.map({ $0.end(along: axis) }).max()
     else { return 0 }
     return end - start
   }

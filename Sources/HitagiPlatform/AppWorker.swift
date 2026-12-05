@@ -86,6 +86,7 @@ actor AppWorker {
   private let element: AXUIElement
   private let events: MainMailbox
   private let focusRevisions: FocusRevisions
+  private let latency: LatencyMonitor
   private let isReadOnly: Bool
 
   private var observer: AXObserver?
@@ -111,6 +112,7 @@ actor AppWorker {
     application: NSRunningApplication,
     events: MainMailbox,
     focusRevisions: FocusRevisions,
+    latency: LatencyMonitor,
     isReadOnly: Bool
   ) {
     pid = ProcessID(rawValue: application.processIdentifier)
@@ -120,6 +122,7 @@ actor AppWorker {
     AXUIElementSetMessagingTimeout(element, AX.messagingTimeout)
     self.events = events
     self.focusRevisions = focusRevisions
+    self.latency = latency
     self.isReadOnly = isReadOnly
   }
 
@@ -127,11 +130,10 @@ actor AppWorker {
     executor.perform { [self] in assumeIsolated { $0.setUp() } }
   }
 
-  nonisolated func submit(_ effects: [Effect]) {
+  nonisolated func submit(_ effects: [Effect], trace: LatencyTrace? = nil) {
+    let now = uptimeNanoseconds()
     let needsDrain = inbox.withLock { inbox in
-      for effect in effects {
-        inbox.add(effect)
-      }
+      inbox.add(effects, trace: trace, at: now)
       guard !inbox.isDrainScheduled else { return false }
       inbox.isDrainScheduled = true
       return true
@@ -482,20 +484,31 @@ actor AppWorker {
       return
     }
     let batch = inbox.withLock { $0.take() }
-    guard !batch.isEmpty else { return }
-    if isReadOnly {
-      for placement in batch.shown + batch.hidden {
-        windows[placement.window]?.revision = placement.revision
-      }
-      if let focus = batch.focus {
-        focusRevisions.markApplied(focus.revision)
-      }
-      if batch.wantsSnapshot {
-        snapshot()
-      }
-      return
+    if !batch.isEmpty, let submittedAt = batch.submittedAt {
+      latency.record(.queue, since: submittedAt)
     }
-    apply(batch)
+    if batch.changesWindows {
+      if isReadOnly {
+        pretendToApply(batch)
+      } else {
+        let start = uptimeNanoseconds()
+        apply(batch)
+        latency.record(.apply, since: start)
+      }
+    }
+    latency.finish(batch.traces)
+    if batch.wantsSnapshot {
+      snapshot()
+    }
+  }
+
+  private func pretendToApply(_ batch: WorkerBatch) {
+    for placement in batch.shown + batch.hidden {
+      windows[placement.window]?.revision = placement.revision
+    }
+    if let focus = batch.focus {
+      focusRevisions.markApplied(focus.revision)
+    }
   }
 
   private func apply(_ batch: WorkerBatch) {
@@ -521,9 +534,6 @@ actor AppWorker {
     }
     for id in batch.closes where health == .healthy {
       close(id)
-    }
-    if batch.wantsSnapshot {
-      snapshot()
     }
     if !unapplied.isEmpty {
       inbox.withLock { $0.restore(unapplied) }

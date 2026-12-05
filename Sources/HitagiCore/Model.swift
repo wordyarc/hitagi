@@ -98,7 +98,7 @@ public struct Window: Hashable, Sendable {
   public internal(set) var floatingFrame: Rect
   var requested: Placement?
   var requestedRevision = Revision.initial
-  var isDisplaced = false
+  var displacedFrom: Rect?
 
   init(info: WindowInfo, workspace: String, kind: WindowKind) {
     id = info.id
@@ -113,6 +113,14 @@ public struct Window: Hashable, Sendable {
   }
 
   var isOnScreenCandidate: Bool { !isMinimized && !isNativeFullscreen }
+}
+
+public struct Status: Hashable, Sendable {
+  public var workspace: String
+  public var mode: String
+  public var isEnabled: Bool
+  public var isAccessibilityGranted: Bool
+  public var configError: String?
 }
 
 public struct Workspace: Hashable, Sendable {

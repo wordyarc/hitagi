@@ -82,14 +82,7 @@ extension Command {
       command = .flattenWorkspaceTree
     case "fullscreen":
       let keepsOuterGaps = !parser.flag("--no-outer-gaps")
-      let toggle: Toggle
-      switch parser.nextPositional() {
-      case nil, "toggle": toggle = .toggle
-      case "on": toggle = .on
-      case "off": toggle = .off
-      case let argument?: throw .invalidArgument(command: name, argument: argument)
-      }
-      command = .fullscreen(toggle, keepsOuterGaps: keepsOuterGaps)
+      command = .fullscreen(try parser.toggle(default: .toggle), keepsOuterGaps: keepsOuterGaps)
     case "workspace":
       let wrapsAround = parser.flag("--wrap-around")
       let autoBackAndForth = parser.flag("--auto-back-and-forth")
@@ -123,6 +116,8 @@ extension Command {
       return .exec(words.map(shellQuoted).joined(separator: " "))
     case "reload-config":
       command = .reloadConfig
+    case "enable":
+      command = .enable(try parser.toggle())
     default:
       throw .unknownCommand(name)
     }
@@ -177,6 +172,17 @@ private struct ArgumentParser {
     return direction
   }
 
+  mutating func toggle(default fallback: Toggle? = nil) throws(CommandParseError) -> Toggle {
+    guard let argument = nextPositional() else {
+      guard let fallback else { throw .missingArgument(command: command) }
+      return fallback
+    }
+    guard let toggle = Toggle(argument) else {
+      throw .invalidArgument(command: command, argument: argument)
+    }
+    return toggle
+  }
+
   mutating func workspaceTarget() throws(CommandParseError) -> WorkspaceTarget {
     switch try positional() {
     case "next": .next
@@ -207,6 +213,17 @@ extension Direction {
     case "right": self = .right
     case "up": self = .up
     case "down": self = .down
+    default: return nil
+    }
+  }
+}
+
+extension Toggle {
+  init?(_ text: String) {
+    switch text {
+    case "on": self = .on
+    case "off": self = .off
+    case "toggle": self = .toggle
     default: return nil
     }
   }

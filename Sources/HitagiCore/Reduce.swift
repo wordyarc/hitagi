@@ -38,6 +38,7 @@ public enum StateChange: Hashable, Sendable, Codable {
   case workspaceFocused(String)
   case windowFocused(WindowID?)
   case modeChanged(String)
+  case enabledChanged(Bool)
   case configReloaded(error: String?)
 }
 

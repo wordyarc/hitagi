@@ -5,17 +5,23 @@ import ServiceManagement
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+  private static let accessibilitySettings = URL(
+    string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
+
   private let driver: CoreDriver
   private let observesOnly: Bool
   private var statusItem: NSStatusItem?
+  private let accessibilityItem = NSMenuItem(
+    title: "Grant Accessibility Access…", action: #selector(openAccessibilitySettings),
+    keyEquivalent: "")
   private let configErrorItem = NSMenuItem()
+  private let pauseItem = NSMenuItem(
+    title: "Pause hitagi", action: #selector(togglePause), keyEquivalent: "")
   private let openConfigItem = NSMenuItem()
   private let launchAtLoginItem = NSMenuItem(
     title: "Launch at Login", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
   private var signalSources: [any DispatchSourceSignal] = []
-  private var workspace = ""
-  private var mode = Config.mainMode
-  private var configError: String?
+  private var status: Status?
 
   init(options: CoreDriver.Options) {
     driver = CoreDriver(options: options)
@@ -30,12 +36,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         withTitle: "Observing only: windows are not moved", action: nil, keyEquivalent: "")
       menu.addItem(.separator())
     }
-    configErrorItem.isHidden = true
-    configErrorItem.image = NSImage(
-      systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil)
+    for item in [accessibilityItem, configErrorItem] {
+      item.isHidden = true
+      item.image = NSImage(
+        systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil)
+      item.target = self
+      menu.addItem(item)
+    }
     configErrorItem.action = #selector(openConfig)
-    configErrorItem.target = self
-    menu.addItem(configErrorItem)
+    pauseItem.target = self
+    menu.addItem(pauseItem)
+    menu.addItem(.separator())
     openConfigItem.action = #selector(openConfig)
     openConfigItem.keyEquivalent = ","
     openConfigItem.target = self
@@ -58,9 +69,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     menu.delegate = self
     item.menu = menu
     statusItem = item
-    updateTitle()
+    render()
 
-    driver.onStateChange = { [weak self] change in self?.apply(change) }
+    driver.onStatusChange = { [weak self] status in
+      self?.status = status
+      self?.render()
+    }
     installSignalHandlers()
     driver.start()
   }
@@ -68,19 +82,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     driver.terminate { NSApp.reply(toApplicationShouldTerminate: true) }
     return .terminateLater
-  }
-
-  private func apply(_ change: StateChange) {
-    switch change {
-    case .workspaceFocused(let name): workspace = name
-    case .modeChanged(let name): mode = name
-    case .configReloaded(let error):
-      configError = error
-      configErrorItem.title = error ?? ""
-      configErrorItem.isHidden = error == nil
-    case .windowFocused: return
-    }
-    updateTitle()
   }
 
   func menuNeedsUpdate(_ menu: NSMenu) {
@@ -122,18 +123,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     driver.reloadConfig()
   }
 
-  private func updateTitle() {
-    var title = workspace.isEmpty ? "hitagi" : workspace
-    if configError != nil {
-      title = "⚠︎ " + title
-    }
-    if mode != Config.mainMode {
+  @objc private func togglePause() {
+    guard let status else { return }
+    driver.setEnabled(!status.isEnabled)
+  }
+
+  @objc private func openAccessibilitySettings() {
+    NSWorkspace.shared.open(Self.accessibilitySettings)
+  }
+
+  private func render() {
+    let needsAttention = status.map { !$0.isAccessibilityGranted || $0.configError != nil } ?? false
+    let isPaused = status.map { !$0.isEnabled } ?? false
+    var title = status?.workspace ?? "hitagi"
+    if let mode = status?.mode, mode != Config.mainMode {
       title += " · \(mode)"
     }
     if observesOnly {
       title += " (observing)"
     }
-    statusItem?.button?.title = title
+    if let button = statusItem?.button {
+      button.title = title
+      button.image =
+        needsAttention
+        ? NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: "Warning")
+        : isPaused
+          ? NSImage(systemSymbolName: "pause.circle", accessibilityDescription: "Paused") : nil
+      button.imagePosition = .imageLeading
+    }
+    accessibilityItem.isHidden = status?.isAccessibilityGranted ?? true
+    configErrorItem.title = status?.configError ?? ""
+    configErrorItem.isHidden = status?.configError == nil
+    pauseItem.title = isPaused ? "Resume hitagi" : "Pause hitagi"
   }
 
   private func installSignalHandlers() {

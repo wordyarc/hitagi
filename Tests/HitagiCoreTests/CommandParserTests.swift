@@ -57,6 +57,21 @@ struct CommandParserTests {
       ])
   }
 
+  @Test func parsesToggles() throws {
+    #expect(try Command.parse("enable off; enable toggle") == [.enable(.off), .enable(.toggle)])
+    #expect(try Command.parse("fullscreen") == [.fullscreen(.toggle, keepsOuterGaps: true)])
+    #expect(
+      try Command.parse("fullscreen on --no-outer-gaps") == [
+        .fullscreen(.on, keepsOuterGaps: false)
+      ])
+    #expect(throws: CommandParseError.missingArgument(command: "enable")) {
+      try Command.parse("enable")
+    }
+    #expect(throws: CommandParseError.invalidArgument(command: "enable", argument: "maybe")) {
+      try Command.parse("enable maybe")
+    }
+  }
+
   @Test func reportsErrors() {
     #expect(throws: CommandParseError.unknownCommand("jump")) { try Command.parse("jump") }
     #expect(throws: CommandParseError.missingArgument(command: "move")) {

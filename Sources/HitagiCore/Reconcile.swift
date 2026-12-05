@@ -50,22 +50,8 @@ extension CoreState {
 
   mutating func reconcile() -> [Effect] {
     var effects: [Effect] = []
-    if canManageWindows || isTerminating {
-      let placements = desiredPlacements()
-      for id in windows.keys.sorted() {
-        guard let placement = placements[id], let window = windows[id],
-          window.requested != placement
-        else { continue }
-        windows[id]?.requested = placement
-        windows[id]?.requestedRevision = revision
-        switch placement {
-        case .frame(let frame): windows[id]?.frame = frame
-        case .hidden(let origin): windows[id]?.frame = Rect(origin: origin, size: window.frame.size)
-        }
-        effects.append(.place(id, window.pid, placement, revision))
-      }
-    }
     if canManageWindows {
+      effects += request(placements(revealingAll: false))
       let target = focusedWindow
       if let target, target != requestedFocus, let pid = windows[target]?.pid {
         pendingFocusRevision = revision
@@ -86,11 +72,32 @@ extension CoreState {
     return effects
   }
 
-  func desiredPlacements() -> [WindowID: Placement] {
+  mutating func revealAll() -> [Effect] {
+    request(placements(revealingAll: true))
+  }
+
+  private mutating func request(_ placements: [WindowID: Placement]) -> [Effect] {
+    var effects: [Effect] = []
+    for id in windows.keys.sorted() {
+      guard let placement = placements[id], let window = windows[id],
+        window.requested != placement
+      else { continue }
+      windows[id]?.requested = placement
+      windows[id]?.requestedRevision = revision
+      switch placement {
+      case .frame(let frame): windows[id]?.frame = frame
+      case .hidden(let origin): windows[id]?.frame = Rect(origin: origin, size: window.frame.size)
+      }
+      effects.append(.place(id, window.pid, placement, revision))
+    }
+    return effects
+  }
+
+  func placements(revealingAll: Bool) -> [WindowID: Placement] {
     var placements: [WindowID: Placement] = [:]
     for name in sortedWorkspaceNames() {
       guard let space = workspaces[name], let monitor = monitor(of: name) else { continue }
-      if isTerminating || isVisible(name) {
+      if revealingAll || isVisible(name) {
         for (id, frame) in frames(of: name) {
           placements[id] = .frame(frame)
         }

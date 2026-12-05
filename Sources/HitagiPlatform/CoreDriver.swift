@@ -22,16 +22,18 @@ public final class CoreDriver {
   private static let terminationTimeout = 1.0
   private static let initialFocusTimeout = 1.0
 
-  public var onStateChange: ((StateChange) -> Void)?
+  public var onStatusChange: ((Status) -> Void)?
 
   private let options: Options
   private let mailbox = MainMailbox()
   private let focusRevisions = FocusRevisions()
+  private let latency = LatencyMonitor()
   private let utility = DispatchSerialQueue(label: "hitagi.utility", qos: .utility)
   private let configWatcher: ConfigWatcher
   private let snapshot: StateSnapshot
   private let accessibility: AccessibilityWatcher
   private var state = CoreState()
+  private var publishedStatus: Status?
   private var recorder: EventRecorder?
   private var system: SystemObserver?
   private var hotkeys: HotkeyCenter?
@@ -46,6 +48,7 @@ public final class CoreDriver {
   private var isStarted = false
   private var isTerminating = false
   private var batchCount = 0
+  private var nextTraceID: UInt64 = 1
 
   public init(options: Options = Options()) {
     self.options = options
@@ -68,7 +71,7 @@ public final class CoreDriver {
         Diagnostics.driver.error("Cannot record to \(url.path, privacy: .public): \(error)")
       }
     }
-    hotkeys = HotkeyCenter { [weak self] in self?.press($0) }
+    hotkeys = HotkeyCenter { [weak self] in self?.press($0, delay: $1) }
     let system = SystemObserver { [weak self] in self?.handle($0) }
     system.start()
     self.system = system
@@ -92,6 +95,7 @@ public final class CoreDriver {
     let server = IPCServer(
       path: IPC.socketPath(environment: ProcessInfo.processInfo.environment),
       snapshot: snapshot,
+      latency: latency,
       mailbox: mailbox
     )
     server.start()
@@ -134,6 +138,10 @@ public final class CoreDriver {
     mailbox.post(.command(CommandRequest(commands: [.reloadConfig])))
   }
 
+  public func setEnabled(_ isEnabled: Bool) {
+    mailbox.post(.command(CommandRequest(commands: [.enable(isEnabled ? .on : .off)])))
+  }
+
   public var configEditor: URL {
     configWatcher.file.editor
   }
@@ -155,10 +163,14 @@ public final class CoreDriver {
     handler()
   }
 
-  private func press(_ hotkey: Hotkey) {
+  private func press(_ hotkey: Hotkey, delay: UInt64) {
     Diagnostics.signposts.emitEvent("hotkey")
+    let now = uptimeNanoseconds()
+    latency.record(.hotkey, delay)
+    let trace = LatencyTrace(id: nextTraceID, start: now - min(delay, now))
+    nextTraceID += 1
     mailbox.post(.hotkeyPressed(hotkey))
-    drain()
+    drain(trace: trace)
   }
 
   private func handle(_ signal: SystemSignal) {
@@ -192,9 +204,10 @@ public final class CoreDriver {
     }
   }
 
-  private func drain() {
+  private func drain(trace: LatencyTrace? = nil) {
     let messages = mailbox.take()
     guard !messages.isEmpty else { return }
+    let start = uptimeNanoseconds()
     batchCount += 1
     let signposter = Diagnostics.signposts
     let interval = signposter.beginInterval(
@@ -210,9 +223,18 @@ public final class CoreDriver {
     effects = coalesce(effects)
     recorder?.record(batch: batchCount, events: admitted)
     snapshot.publish(state)
-    perform(effects)
+    perform(effects, trace: trace)
+    latency.record(.reduce, since: start)
     signposter.endInterval(
       "reduce", interval, "\(effects.count) effects, revision \(self.state.revision.rawValue)")
+    publishStatus()
+  }
+
+  private func publishStatus() {
+    let status = state.status
+    guard status != publishedStatus else { return }
+    publishedStatus = status
+    onStatusChange?(status)
   }
 
   private func events(for message: DriverMessage) -> [Event] {
@@ -257,7 +279,7 @@ public final class CoreDriver {
     return true
   }
 
-  private func perform(_ effects: [Effect]) {
+  private func perform(_ effects: [Effect], trace: LatencyTrace?) {
     var routed: [ProcessID: [Effect]] = [:]
     for effect in effects {
       switch effect {
@@ -282,8 +304,11 @@ public final class CoreDriver {
         server?.reply(id, result)
       case .broadcast(let change):
         server?.broadcast(change)
-        onStateChange?(change)
       }
+    }
+    let recipients = routed.keys.filter { workers[$0] != nil }.count
+    if let trace, recipients > 0 {
+      latency.begin(trace, workers: recipients)
     }
     for (pid, effects) in routed.sorted(by: { $0.key < $1.key }) {
       if options.observesOnly {
@@ -292,7 +317,7 @@ public final class CoreDriver {
         }
       }
       if let worker = workers[pid] {
-        worker.submit(effects)
+        worker.submit(effects, trace: trace)
       } else {
         for case .focus(_, _, let revision) in effects {
           focusRevisions.markApplied(revision)
@@ -329,6 +354,7 @@ public final class CoreDriver {
       application: app,
       events: mailbox,
       focusRevisions: focusRevisions,
+      latency: latency,
       isReadOnly: options.observesOnly
     )
     workers[pid] = worker

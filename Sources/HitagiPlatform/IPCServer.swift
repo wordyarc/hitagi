@@ -26,6 +26,7 @@ actor IPCServer {
   private nonisolated let queue = DispatchSerialQueue(label: "hitagi.ipc", qos: .userInitiated)
   private let path: String
   private let snapshot: StateSnapshot
+  private let latency: LatencyMonitor
   private let mailbox: MainMailbox
   private var listener: (any DispatchSourceRead)?
   private var connections: [UInt64: Connection] = [:]
@@ -38,9 +39,10 @@ actor IPCServer {
     queue.asUnownedSerialExecutor()
   }
 
-  init(path: String, snapshot: StateSnapshot, mailbox: MainMailbox) {
+  init(path: String, snapshot: StateSnapshot, latency: LatencyMonitor, mailbox: MainMailbox) {
     self.path = path
     self.snapshot = snapshot
+    self.latency = latency
     self.mailbox = mailbox
   }
 
@@ -213,6 +215,9 @@ actor IPCServer {
           )))
     case .query(let query, let json):
       let output = QueryRenderer.render(query, state: snapshot.current, json: json)
+      finish(id, IPCResponse(stdout: output, exitCode: 0))
+    case .latency(let json, let resets):
+      let output = QueryRenderer.render(latency.summaries(resetting: resets), json: json)
       finish(id, IPCResponse(stdout: output, exitCode: 0))
     case .subscribe(let json):
       connections[id]?.subscription = json

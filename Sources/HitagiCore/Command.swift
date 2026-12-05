@@ -20,6 +20,13 @@ public enum Command: Hashable, Sendable, Codable {
   case mode(String)
   case exec(String)
   case reloadConfig
+  case enable(Toggle)
+}
+
+extension Command {
+  var isEnable: Bool {
+    if case .enable = self { true } else { false }
+  }
 }
 
 public enum LayoutDescriptor: Hashable, Sendable, Codable {
@@ -51,6 +58,14 @@ public enum Toggle: Hashable, Sendable, Codable {
   case on
   case off
   case toggle
+
+  func resolve(_ isOn: Bool) -> Bool {
+    switch self {
+    case .on: true
+    case .off: false
+    case .toggle: !isOn
+    }
+  }
 }
 
 public enum WorkspaceTarget: Hashable, Sendable, Codable {

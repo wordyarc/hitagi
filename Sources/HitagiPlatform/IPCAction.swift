@@ -12,6 +12,7 @@ enum Query: String, CaseIterable, Sendable {
 enum IPCAction: Hashable, Sendable {
   case commands([Command])
   case query(Query, json: Bool)
+  case latency(json: Bool, resets: Bool)
   case subscribe(json: Bool)
   case help
   case version
@@ -27,7 +28,8 @@ enum IPCAction: Hashable, Sendable {
       dispatch <command> [args]    the same, spelled like hyprctl
       --batch '<a>; <b>'           run several commands as one batch
       query <what> [--json]        print state: \(Query.allCases.map(\.rawValue).joined(separator: ", "))
-      events [--json]              stream workspace, window and mode changes
+      events [--json]              stream workspace, window, mode and pause changes
+      debug latency [--json]       print latency percentiles; --reset clears them afterwards
       reload                       reload the config
       version                      print the protocol version
 
@@ -52,6 +54,15 @@ enum IPCAction: Hashable, Sendable {
       self = .query(query, json: try Self.jsonFlag(in: rest.dropFirst()))
     case "events":
       self = .subscribe(json: try Self.jsonFlag(in: rest[...]))
+    case "debug":
+      guard let subject = rest.first else { throw UsageError(message: "debug needs a subject") }
+      guard subject == "latency" else {
+        throw UsageError(message: "Unknown debug subject '\(subject)'")
+      }
+      var flags = Array(rest.dropFirst())
+      let resets = flags.contains("--reset")
+      flags.removeAll { $0 == "--reset" }
+      self = .latency(json: try Self.jsonFlag(in: flags[...]), resets: resets)
     case "reload":
       guard rest.isEmpty else { throw UsageError(message: "reload takes no arguments") }
       self = .commands([.reloadConfig])

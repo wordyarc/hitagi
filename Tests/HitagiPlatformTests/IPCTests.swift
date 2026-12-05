@@ -64,6 +64,23 @@ struct IPCActionTests {
     #expect(try IPCAction(arguments: []) == .help)
   }
 
+  @Test func latencyReportsAreDebugActions() throws {
+    #expect(
+      try IPCAction(arguments: ["debug", "latency"]) == .latency(json: false, resets: false))
+    #expect(
+      try IPCAction(arguments: ["debug", "latency", "--reset", "-j"])
+        == .latency(json: true, resets: true))
+    #expect(throws: IPCAction.UsageError(message: "debug needs a subject")) {
+      try IPCAction(arguments: ["debug"])
+    }
+    #expect(throws: IPCAction.UsageError(message: "Unknown debug subject 'memory'")) {
+      try IPCAction(arguments: ["debug", "memory"])
+    }
+    #expect(throws: IPCAction.UsageError(message: "Unexpected arguments: --verbose")) {
+      try IPCAction(arguments: ["debug", "latency", "--verbose"])
+    }
+  }
+
   @Test func mistakesAreExplained() {
     #expect(throws: IPCAction.UsageError(message: "Unknown query 'clients'")) {
       try IPCAction(arguments: ["query", "clients"])
@@ -126,6 +143,7 @@ struct QueryRendererTests {
     #expect(
       QueryRenderer.line(for: .configReloaded(error: "a.toml:1:1: Oops"), json: false)
         == "config-error>>a.toml:1:1: Oops\n")
+    #expect(QueryRenderer.line(for: .enabledChanged(false), json: false) == "enabled>>false\n")
     #expect(
       QueryRenderer.line(for: .modeChanged("service"), json: true)
         == "{\"event\":\"mode\",\"value\":\"service\"}\n")

@@ -61,6 +61,29 @@ struct WorkerInboxTests {
     #expect(batch.shown == [untouched])
   }
 
+  @Test func batchesCarryTracesAndTheFirstSubmitTime() {
+    var inbox = WorkerInbox()
+    let first = LatencyTrace(id: 1, start: 10)
+    let second = LatencyTrace(id: 2, start: 20)
+    inbox.add([.place(self.first, pid, .frame(frame), Revision(rawValue: 1))], trace: first, at: 30)
+    inbox.add([.focus(self.first, pid, Revision(rawValue: 2))], trace: second, at: 40)
+    let batch = inbox.take()
+    #expect(batch.traces == [first, second])
+    #expect(batch.submittedAt == 30)
+    #expect(batch.changesWindows)
+    let next = inbox.take()
+    #expect(next.traces.isEmpty)
+    #expect(next.submittedAt == nil)
+  }
+
+  @Test func snapshotsAloneDoNotChangeWindows() {
+    var inbox = WorkerInbox()
+    inbox.add([.requestSnapshot(pid)], trace: nil, at: 1)
+    let batch = inbox.take()
+    #expect(!batch.changesWindows)
+    #expect(!batch.isEmpty)
+  }
+
   @Test func focusCanBeTakenWithoutPlacements() {
     var inbox = WorkerInbox()
     inbox.add(.place(first, pid, .frame(frame), Revision(rawValue: 3)))

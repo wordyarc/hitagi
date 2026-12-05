@@ -94,6 +94,10 @@ public struct Rect: Hashable, Sendable, Codable {
     orientation == .horizontal ? width : height
   }
 
+  func end(along orientation: Orientation) -> Double {
+    start(along: orientation) + length(along: orientation)
+  }
+
   func withSpan(start: Double, length: Double, along orientation: Orientation) -> Rect {
     switch orientation {
     case .horizontal: Rect(x: start, y: y, width: length, height: height)

@@ -25,6 +25,8 @@ startup-commands = []  # for example ["exec open -a Terminal"]
 # A value is a command, several commands separated by ';' or an array of commands.
 # Defining any mode replaces all modes below. Alt with a digit or a letter other
 # than h, j, k and l switches workspaces; drop the ones you do not need.
+# "enable toggle" pauses and resumes hitagi; while paused only bindings that run
+# enable stay registered, so bind it to a free key if you want it on the keyboard.
 [mode.main.binding]
 alt-h = "focus left"
 alt-j = "focus down"

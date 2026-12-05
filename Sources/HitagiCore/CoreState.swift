@@ -11,6 +11,7 @@ public struct CoreState: Equatable, Sendable {
   public internal(set) var previousWorkspace: String?
   public internal(set) var mode = Config.mainMode
   public internal(set) var revision = Revision.initial
+  public internal(set) var isEnabled = true
   public internal(set) var isSessionActive = true
   public internal(set) var isAccessibilityGranted = true
   public internal(set) var isTerminating = false
@@ -33,7 +34,22 @@ public struct CoreState: Equatable, Sendable {
   }
 
   public var canManageWindows: Bool {
-    isSessionActive && isAccessibilityGranted && !isTerminating
+    isEnabled && isSessionActive && isAccessibilityGranted && !isTerminating
+  }
+
+  public var status: Status {
+    Status(
+      workspace: focusedWorkspace,
+      mode: mode,
+      isEnabled: isEnabled,
+      isAccessibilityGranted: isAccessibilityGranted,
+      configError: configError
+    )
+  }
+
+  var activeBindings: [Keybinding] {
+    let bindings = config.bindings(in: mode)
+    return isEnabled ? bindings : bindings.filter { $0.commands.contains(where: \.isEnable) }
   }
 
   public var focusedWindow: WindowID? {

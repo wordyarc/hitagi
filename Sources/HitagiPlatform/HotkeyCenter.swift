@@ -10,11 +10,11 @@ final class HotkeyCenter {
     let hotkey: Hotkey
   }
 
-  private let onPress: @MainActor (Hotkey) -> Void
+  private let onPress: @MainActor (Hotkey, UInt64) -> Void
   private var handler: EventHandlerRef?
   private var registrations: [UInt32: Registration] = [:]
 
-  init(onPress: @escaping @MainActor (Hotkey) -> Void) {
+  init(onPress: @escaping @MainActor (Hotkey, UInt64) -> Void) {
     self.onPress = onPress
   }
 
@@ -78,9 +78,13 @@ final class HotkeyCenter {
         guard status == noErr, id.signature == hotkeySignature else {
           return OSStatus(eventNotHandledErr)
         }
+        let sent = GetEventTime(event)
+        let delay = sent > 0 ? max(0, GetCurrentEventTime() - sent) : 0
         let center = Unmanaged<HotkeyCenter>.fromOpaque(context).takeUnretainedValue()
         let registration = id.id
-        MainActor.assumeIsolated { center.fire(registration) }
+        MainActor.assumeIsolated {
+          center.fire(registration, delay: UInt64(delay * 1_000_000_000))
+        }
         return noErr
       },
       1,
@@ -95,8 +99,8 @@ final class HotkeyCenter {
     return true
   }
 
-  private func fire(_ id: UInt32) {
+  private func fire(_ id: UInt32, delay: UInt64) {
     guard let registration = registrations[id] else { return }
-    onPress(registration.hotkey)
+    onPress(registration.hotkey, delay)
   }
 }

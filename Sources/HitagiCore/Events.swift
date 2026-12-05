@@ -70,7 +70,7 @@ extension CoreState {
       isMouseDown = isPressed
       if !isPressed { settleDisplacedWindows(droppedAt: location) }
     case .hotkeyPressed(let hotkey):
-      if let binding = config.bindings(in: mode).first(where: { $0.hotkey == hotkey }) {
+      if let binding = activeBindings.first(where: { $0.hotkey == hotkey }) {
         _ = run(binding.commands, window: nil, effects: &effects)
       }
     case .command(let request):
@@ -92,6 +92,7 @@ extension CoreState {
       finishConfigReload(error: message, effects: &effects)
     case .terminationRequested:
       isTerminating = true
+      effects += revealAll()
     }
   }
 
@@ -193,28 +194,11 @@ extension CoreState {
       windows[id]?.floatingFrame = frame
       windows[id]?.requested = .frame(frame)
     case .floating, .tiling:
-      if isMouseDown, window.requested != .frame(frame) {
-        windows[id]?.isDisplaced = true
-      }
-    }
-  }
-
-  mutating func settleDisplacedWindows(droppedAt location: Point) {
-    for id in windows.keys.sorted() where windows[id]?.isDisplaced == true {
-      windows[id]?.isDisplaced = false
-      guard let window = windows[id] else { continue }
-      if window.kind == .tiling, case .frame(let requested)? = window.requested,
-        abs(window.frame.width - requested.width) < 1,
-        abs(window.frame.height - requested.height) < 1,
-        let target = frames(of: window.workspace).sorted(by: { $0.key < $1.key }).first(where: {
-          other, rect in
-          other != id && rect.contains(location)
-            && workspaces[window.workspace]?.root.contains(other) == true
-        })?.key
+      if canManageWindows, isMouseDown, window.displacedFrom == nil,
+        window.requested != .frame(frame)
       {
-        swapWindows(id, target, in: window.workspace)
+        windows[id]?.displacedFrom = window.frame
       }
-      windows[id]?.requested = nil
     }
   }
 
@@ -260,7 +244,7 @@ extension CoreState {
       mode = Config.mainMode
     }
     if !hasLoadedConfig || previous.modes != config.modes {
-      effects.append(.registerHotkeys(config.bindings(in: mode).map(\.hotkey)))
+      effects.append(.registerHotkeys(activeBindings.map(\.hotkey)))
     }
     for name in config.persistentWorkspaces {
       ensureWorkspace(name)
