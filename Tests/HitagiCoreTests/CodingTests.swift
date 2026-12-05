@@ -50,10 +50,18 @@ struct CodingTests {
 
   @Test func effectsSurviveJSON() throws {
     var state = CoreState.make(windows: [1, 2])
+    let tabbed = gaplessConfig.with {
+      $0.minTileWidth = 400
+      $0.accordionTabHeight = 24
+    }
+    var stacked = CoreState.make(config: tabbed, windows: [1, 2])
+    let bars = stacked.send(.windowCreated(info(3))).filter {
+      if case .showStackBars = $0 { true } else { false }
+    }
+    #expect(bars.count == 1)
     let effects =
-      try state.run("workspace 2") + [
+      try state.run("workspace 2") + bars + [
         .reply(RequestID(rawValue: 1), .failure("x")),
-        .flashFocus(Rect(x: 1, y: 2, width: 3, height: 4)),
         .hotkeyFailed(Hotkey(.option, .h), "No window is focused"),
       ]
     let data = try JSONEncoder().encode(effects)

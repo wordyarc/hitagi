@@ -19,7 +19,6 @@ struct ConfigFileFormatTests {
       $0.minTileHeight = 1
       $0.flattensSingleChildContainers.toggle()
       $0.alternatesNestedOrientation.toggle()
-      $0.flashesFocus.toggle()
       $0.persistentWorkspaces = ["x"]
       $0.workspaceAssignments = [WorkspaceAssignment(workspace: "x", monitor: .main)]
       $0.modes = [BindingMode(name: Config.mainMode, bindings: [])]
@@ -37,7 +36,6 @@ struct ConfigFileFormatTests {
     #expect(config.minTileWidth == 400)
     #expect(config.minTileHeight == 250)
     #expect(config.accordionTabHeight == 24)
-    #expect(config.flashesFocus)
     #expect(config.modes.map(\.name) == [Config.mainMode, "service"])
   }
 
@@ -77,7 +75,6 @@ struct ConfigFileFormatTests {
         min-tile-height = 120
         flatten-single-child-containers = false
         alternate-nested-orientation = false
-        focus-flash = false
         persistent-workspaces = [1, "web"]
         startup-commands = ["exec open -a Terminal; workspace web"]
 
@@ -97,7 +94,6 @@ struct ConfigFileFormatTests {
     expected.minTileHeight = 120
     expected.flattensSingleChildContainers = false
     expected.alternatesNestedOrientation = false
-    expected.flashesFocus = false
     expected.persistentWorkspaces = ["1", "web"]
     expected.startupCommands = [
       .exec("open -a Terminal"),

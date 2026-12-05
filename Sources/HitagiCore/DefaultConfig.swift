@@ -21,7 +21,6 @@ extension Config {
     minTileHeight: 0,
     flattensSingleChildContainers: false,
     alternatesNestedOrientation: false,
-    flashesFocus: false,
     persistentWorkspaces: [],
     workspaceAssignments: [],
     modes: [],

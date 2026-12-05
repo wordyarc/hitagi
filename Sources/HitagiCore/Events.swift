@@ -80,12 +80,12 @@ extension CoreState {
     case .hotkeyPressed(let hotkey):
       restoration = nil
       guard let binding = activeBindings.first(where: { $0.hotkey == hotkey }) else { return }
-      if case .failure(let message) = runFlashingFocus(binding.commands, effects: &effects) {
+      if case .failure(let message) = run(binding.commands, window: nil, effects: &effects) {
         effects.append(.hotkeyFailed(hotkey, message))
       }
     case .command(let request):
       restoration = nil
-      let result = runFlashingFocus(request.commands, window: request.window, effects: &effects)
+      let result = run(request.commands, window: request.window, effects: &effects)
       if let id = request.id {
         if result == .success, request.commands.contains(.reloadConfig) {
           pendingConfigReplies.append(id)
@@ -107,19 +107,6 @@ extension CoreState {
       isTerminating = true
       effects += revealAll()
     }
-  }
-
-  private mutating func runFlashingFocus(
-    _ commands: [Command], window: WindowID? = nil, effects: inout [Effect]
-  ) -> CommandResult {
-    let previous = focusedWindow
-    let result = run(commands, window: window, effects: &effects)
-    if config.flashesFocus, canManageWindows, let id = focusedWindow, id != previous,
-      let name = windows[id]?.workspace, let frame = frames(of: name)[id]
-    {
-      effects.append(.flashFocus(frame))
-    }
-    return result
   }
 
   func classify(_ info: WindowInfo) -> (kind: WindowKind, workspace: String?)? {

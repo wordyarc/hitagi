@@ -51,35 +51,4 @@ struct FeedbackTests {
     var occupied = CoreState.make(config: config, windows: [1])
     #expect(occupied.send(.hotkeyPressed(move)).isEmpty)
   }
-
-  @Test func commandsThatMoveTheFocusFlashTheNewWindow() throws {
-    let focusLeft = Hotkey(.option, .h)
-    let config = gaplessConfig.with {
-      $0.flashesFocus = true
-      $0.modes = [
-        BindingMode(name: Config.mainMode, bindings: [Keybinding(focusLeft, [.focus(.left)])])
-      ]
-    }
-    var state = CoreState.make(config: config, windows: [1, 2])
-    let left = Rect(x: 0, y: 0, width: 500, height: 600)
-    let right = Rect(x: 500, y: 0, width: 500, height: 600)
-    #expect(state.send(.hotkeyPressed(focusLeft)).filter(\.isFlash) == [.flashFocus(left)])
-    #expect(try state.run("focus right").filter(\.isFlash) == [.flashFocus(right)])
-    #expect(try state.run("workspace 2").filter(\.isFlash).isEmpty)
-    #expect(try state.run("workspace 1").filter(\.isFlash) == [.flashFocus(right)])
-    #expect(
-      state.send(.focusObserved(pid, window(1), afterRevision: state.revision)).filter(\.isFlash)
-        .isEmpty)
-  }
-
-  @Test func flashingCanBeTurnedOff() throws {
-    var state = CoreState.make(windows: [1, 2])
-    #expect(try state.run("focus left").filter(\.isFlash).isEmpty)
-  }
-}
-
-extension Effect {
-  fileprivate var isFlash: Bool {
-    if case .flashFocus = self { true } else { false }
-  }
 }

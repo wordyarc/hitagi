@@ -68,8 +68,6 @@ private struct ConfigDecoder {
         config.flattensSingleChildContainers = try item.bool(name)
       case "alternate-nested-orientation":
         config.alternatesNestedOrientation = try item.bool(name)
-      case "focus-flash":
-        config.flashesFocus = try item.bool(name)
       case "persistent-workspaces":
         config.persistentWorkspaces = try workspaceNames(item, name)
       case "startup-commands":

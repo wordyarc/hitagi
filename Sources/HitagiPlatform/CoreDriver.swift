@@ -34,7 +34,6 @@ public final class CoreDriver {
   private let configWatcher: ConfigWatcher
   private let snapshot: StateSnapshot
   private let accessibility: AccessibilityWatcher
-  private let focusFlash = FocusFlash()
   private let layoutStore = LayoutStore.standard()
   private var stackBars: StackBars?
   private var recovery: WindowRecovery.Helper?
@@ -361,10 +360,6 @@ public final class CoreDriver {
             }
             focusRevisions.markApplied(revision)
           }
-        }
-      case .flashFocus(let frame):
-        if !options.observesOnly {
-          focusFlash.show(around: frame, gap: state.config.innerGap)
         }
       case .showStackBars(let bars):
         stackBars?.show(bars)

@@ -134,7 +134,6 @@ public struct Config: Hashable, Sendable, Codable {
   public var minTileHeight: Double
   public var flattensSingleChildContainers: Bool
   public var alternatesNestedOrientation: Bool
-  public var flashesFocus: Bool
   public var persistentWorkspaces: [String]
   public var workspaceAssignments: [WorkspaceAssignment]
   public var modes: [BindingMode]
