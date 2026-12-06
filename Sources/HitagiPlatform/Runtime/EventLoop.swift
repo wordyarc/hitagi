@@ -49,14 +49,13 @@ final class EventLoop {
     return state.savedSession
   }
 
+  var trackedWindows: Set<WindowID>? {
+    isTrackingWindows ? Set(state.windows.keys) : nil
+  }
+
   func start() {
     guard !isRunning else { return }
     isRunning = true
-    hotkeys?.onPress = { [weak self] in self?.press($0, delay: $1) }
-    windowList.knownWindows = { [weak self] in
-      guard let self, isTrackingWindows else { return nil }
-      return Set(state.windows.keys)
-    }
     mailbox.setHandler { [weak self] in self?.drain() }
   }
 
@@ -71,7 +70,7 @@ final class EventLoop {
     isRunning && pool.isRunning && state.readiness.isSessionActive
   }
 
-  private func press(_ hotkey: Hotkey, delay: UInt64) {
+  func press(_ hotkey: Hotkey, delay: UInt64) {
     Diagnostics.signposts.emitEvent("hotkey")
     let now = uptimeNanoseconds()
     latency.record(.hotkey, delay)
@@ -167,6 +166,8 @@ final class EventLoop {
         utility.async { Shell.spawn(script) }
       case .reloadConfig:
         configWatcher.reload()
+      case .configReloaded(let errors):
+        server.broadcast(.configReloaded(errors: errors))
       case .reply(let id, let result):
         server.reply(id, result)
       }

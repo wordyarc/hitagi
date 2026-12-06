@@ -13,7 +13,7 @@ protocol TilingEngine: Hashable, Sendable, Codable {
   mutating func promote(_ window: WindowID, context: LayoutContext)
   mutating func replace(_ window: WindowID, with replacement: WindowID)
   mutating func apply(_ edit: LayoutEdit, to window: WindowID?, context: LayoutContext)
-    -> EditResult
+    throws(LayoutError) -> EditOutcome
   mutating func resize(
     _ window: WindowID, from origin: Rect, to frame: Rect, laidOutAt laidOut: Rect,
     context: LayoutContext)
@@ -44,16 +44,16 @@ extension TilingEngine {
 }
 
 enum Tiling: Hashable, Sendable, Codable {
-  case dwindle(TreeLayout)
+  case dwindle(DwindleLayout)
   case master(MasterLayout)
   case tree(TreeLayout)
   case scroll(ScrollLayout)
 
   init(_ kind: LayoutKind, windows: [WindowID], context: LayoutContext) {
     switch kind {
-    case .dwindle: self = .dwindle(TreeLayout(.dwindle, windows: windows, context: context))
+    case .dwindle: self = .dwindle(DwindleLayout(windows: windows, context: context))
     case .master: self = .master(MasterLayout(windows: windows))
-    case .tree: self = .tree(TreeLayout(.tree, windows: windows, context: context))
+    case .tree: self = .tree(TreeLayout(windows: windows, context: context))
     case .scroll: self = .scroll(ScrollLayout(windows: windows, context: context))
     }
   }
@@ -70,8 +70,9 @@ enum Tiling: Hashable, Sendable, Codable {
   var engine: any TilingEngine {
     get {
       switch self {
-      case .dwindle(let layout), .tree(let layout): layout
+      case .dwindle(let layout): layout
       case .master(let layout): layout
+      case .tree(let layout): layout
       case .scroll(let layout): layout
       }
     }
@@ -84,33 +85,40 @@ enum Tiling: Hashable, Sendable, Codable {
 protocol LayoutCommand {
   var name: String { get }
   var isWorkspaceWide: Bool { get }
-  func apply(to tiling: inout Tiling, window: WindowID?, context: LayoutContext) -> EditResult
+  func apply(to tiling: inout Tiling, window: WindowID?, context: LayoutContext)
+    throws(LayoutError) -> EditOutcome
 }
 
 extension LayoutEdit: LayoutCommand {
   var isWorkspaceWide: Bool { self == .balanceSizes }
 
-  func apply(to tiling: inout Tiling, window: WindowID?, context: LayoutContext) -> EditResult {
-    tiling.engine.apply(self, to: window, context: context)
+  func apply(to tiling: inout Tiling, window: WindowID?, context: LayoutContext)
+    throws(LayoutError) -> EditOutcome
+  {
+    try tiling.engine.apply(self, to: window, context: context)
   }
 }
 
 extension TreeCommand: LayoutCommand {
   var isWorkspaceWide: Bool { self == .flatten }
 
-  func apply(to tiling: inout Tiling, window: WindowID?, context: LayoutContext) -> EditResult {
-    guard case .tree(var layout) = tiling else { return .needsLayout(.tree) }
-    let result = layout.apply(self, to: window, context: context)
+  func apply(to tiling: inout Tiling, window: WindowID?, context: LayoutContext)
+    throws(LayoutError) -> EditOutcome
+  {
+    guard case .tree(var layout) = tiling else { throw .needsLayout(.tree) }
+    let outcome = try layout.apply(self, to: window, context: context)
     tiling = .tree(layout)
-    return result
+    return outcome
   }
 }
 
 extension MasterCommand: LayoutCommand {
   var isWorkspaceWide: Bool { true }
 
-  func apply(to tiling: inout Tiling, window: WindowID?, context: LayoutContext) -> EditResult {
-    guard case .master(var layout) = tiling else { return .needsLayout(.master) }
+  func apply(to tiling: inout Tiling, window: WindowID?, context: LayoutContext)
+    throws(LayoutError) -> EditOutcome
+  {
+    guard case .master(var layout) = tiling else { throw .needsLayout(.master) }
     layout.apply(self, context: context)
     tiling = .master(layout)
     return .done
@@ -120,11 +128,13 @@ extension MasterCommand: LayoutCommand {
 extension ScrollCommand: LayoutCommand {
   var isWorkspaceWide: Bool { false }
 
-  func apply(to tiling: inout Tiling, window: WindowID?, context: LayoutContext) -> EditResult {
-    guard case .scroll(var layout) = tiling else { return .needsLayout(.scroll) }
-    let result = layout.apply(self, to: window, context: context)
+  func apply(to tiling: inout Tiling, window: WindowID?, context: LayoutContext)
+    throws(LayoutError) -> EditOutcome
+  {
+    guard case .scroll(var layout) = tiling else { throw .needsLayout(.scroll) }
+    let outcome = try layout.apply(self, to: window, context: context)
     tiling = .scroll(layout)
-    return result
+    return outcome
   }
 }
 
@@ -133,11 +143,14 @@ enum InsertionSide: Hashable, Sendable {
   case after
 }
 
-enum EditResult: Hashable, Sendable {
+enum EditOutcome: Hashable, Sendable {
   case done
   case swap(with: WindowID)
   case atEdge(Direction)
   case select(depth: Int)
+}
+
+enum LayoutError: Error, Hashable, Sendable {
   case needsLayout(LayoutKind)
   case needsSetting(String)
   case unsupported

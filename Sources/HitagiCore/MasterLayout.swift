@@ -90,16 +90,16 @@ extension MasterLayout {
   }
 
   mutating func apply(_ edit: LayoutEdit, to window: WindowID?, context: LayoutContext)
-    -> EditResult
+    throws(LayoutError) -> EditOutcome
   {
     switch edit {
     case .move(let direction):
-      guard let window, contains(window) else { return .needsTiledWindow }
+      guard let window, contains(window) else { throw .needsTiledWindow }
       return neighbor(of: window, direction, context: context).map { .swap(with: $0) }
         ?? .atEdge(direction)
     case .resize(let dimension, let amount):
       guard let path = window.flatMap({ tree(context).path(to: $0) }) else {
-        return .needsTiledWindow
+        throw .needsTiledWindow
       }
       reshape(context) { $0.resize(at: path, dimension, amount, context: context) }
     case .balanceSizes:

@@ -159,6 +159,25 @@ extension Container {
     return true
   }
 
+  mutating func swap(_ first: WindowID, _ second: WindowID) {
+    guard let a = path(to: first), let b = path(to: second) else { return }
+    modifyContainer(at: a.dropLast()) { $0.children[a[a.count - 1]].node = .window(second) }
+    modifyContainer(at: b.dropLast()) { $0.children[b[b.count - 1]].node = .window(first) }
+  }
+
+  @discardableResult
+  mutating func turn(at path: some Collection<Int>, to orientations: [Orientation])
+    -> Orientation
+  {
+    modifyContainer(at: path) { container in
+      if !container.showsTabs || !orientations.contains(container.orientation) {
+        container.orientation = orientations.cycled(after: container.orientation)
+      }
+      container.layout = .tiles
+      return container.orientation
+    }
+  }
+
   mutating func replace(_ window: WindowID, with replacement: WindowID) {
     for index in children.indices {
       switch children[index].node {

@@ -10,13 +10,17 @@ final class HotkeyCenter {
     let hotkey: Hotkey
   }
 
-  var onPress: (@MainActor (Hotkey, UInt64) -> Void)?
+  private var onPress: (@MainActor (Hotkey, UInt64) -> Void)?
   private var handler: EventHandlerRef?
   private var registrations: [UInt32: Registration] = [:]
 
+  func start(onPress: @escaping @MainActor (Hotkey, UInt64) -> Void) {
+    self.onPress = onPress
+  }
+
   func register(_ hotkeys: [Hotkey]) {
     unregisterAll()
-    guard !hotkeys.isEmpty, installHandler() else { return }
+    guard onPress != nil, !hotkeys.isEmpty, installHandler() else { return }
     var seen: Set<Hotkey> = []
     for hotkey in hotkeys where seen.insert(hotkey).inserted {
       let id = UInt32(registrations.count + 1)
@@ -44,6 +48,7 @@ final class HotkeyCenter {
       RemoveEventHandler(handler)
       self.handler = nil
     }
+    onPress = nil
   }
 
   private func unregisterAll() {

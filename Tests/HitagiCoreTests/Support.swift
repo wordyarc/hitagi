@@ -91,9 +91,10 @@ extension CoreState {
     return workspaces[name].map { describe($0.tiling, context: layoutContext(for: name)) } ?? "-"
   }
 
-  func treeLayout(_ workspace: WorkspaceName) -> TreeLayout? {
+  func treeRoot(_ workspace: WorkspaceName) -> Container? {
     switch workspaces[workspace]?.tiling {
-    case .dwindle(let tree)?, .tree(let tree)?: tree
+    case .dwindle(let layout)?: layout.root
+    case .tree(let layout)?: layout.root
     default: nil
     }
   }
@@ -106,7 +107,8 @@ extension CoreState {
 
 func describe(_ tiling: Tiling, context: LayoutContext) -> String {
   switch tiling {
-  case .dwindle(let tree), .tree(let tree): describe(.container(tree.root))
+  case .dwindle(let dwindle): describe(.container(dwindle.root))
+  case .tree(let tree): describe(.container(tree.root))
   case .master(let master): describe(.container(master.tree(context)))
   case .scroll(let strip):
     "s["

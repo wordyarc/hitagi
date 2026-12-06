@@ -14,7 +14,6 @@ public struct CoreState: Equatable, Sendable {
   public internal(set) var readiness = Readiness()
   public internal(set) var isSecureInputEnabled = false
   public internal(set) var configErrors: [ConfigError] = []
-  var configGeneration = 0
   public internal(set) var presentation: Presentation
   var hasLoadedConfig = false
   var pendingConfigReplies: [RequestID] = []
@@ -29,8 +28,7 @@ public struct CoreState: Equatable, Sendable {
     presentation = Presentation(
       status: Status(
         workspace: focusedWorkspace, mode: mode, isEnabled: true, isAccessibilityGranted: true,
-        isSecureInputEnabled: false, configErrors: []),
-      configGeneration: 0)
+        isSecureInputEnabled: false, configErrors: []))
     for name in config.persistentWorkspaces + [focusedWorkspace] {
       ensureWorkspace(name)
     }

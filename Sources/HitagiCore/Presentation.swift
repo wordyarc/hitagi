@@ -9,7 +9,6 @@ public struct Status: Hashable, Sendable {
 
 public struct Presentation: Hashable, Sendable {
   public internal(set) var status: Status
-  var configGeneration: Int
   public internal(set) var focusedWindow: WindowID?
   public internal(set) var covers: [ParkingCover] = []
   public internal(set) var tabBars: [TabBar] = []
@@ -28,9 +27,6 @@ public struct Presentation: Hashable, Sendable {
     }
     if status.isEnabled != previous.status.isEnabled {
       changes.append(.enabledChanged(status.isEnabled))
-    }
-    if configGeneration != previous.configGeneration {
-      changes.append(.configReloaded(errors: status.configErrors))
     }
     return changes
   }

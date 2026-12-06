@@ -224,7 +224,7 @@ extension CoreState {
 
   mutating func finishConfigReload(errors: [ConfigError], effects: inout [Effect]) {
     configErrors = errors
-    configGeneration += 1
+    effects.append(.configReloaded(errors: errors))
     let result = errors.isEmpty ? CommandResult.success : .failure(.configErrors(errors))
     for id in pendingConfigReplies {
       effects.append(.reply(id, result))

@@ -55,7 +55,7 @@ struct DragTests {
     let effects = drag(1, to: Rect(x: 0, y: 100, width: 500, height: 500), in: &state)
     #expect(
       placements(in: effects) == [window(1): .frame(Rect(x: 0, y: 0, width: 500, height: 600))])
-    #expect(state.treeLayout("1")?.root.children.map(\.weight) == [1, 1])
+    #expect(state.treeRoot("1")?.children.map(\.weight) == [1, 1])
   }
 
   @Test func neighboursKeepAMinimumShare() {
@@ -71,7 +71,7 @@ struct DragTests {
     let effects = drag(2, to: Rect(x: 0, y: 0, width: 800, height: 600), in: &state)
     #expect(
       placements(in: effects) == [window(2): .frame(Rect(x: 0, y: 0, width: 1000, height: 600))])
-    #expect(state.treeLayout("1")?.root.children.map(\.weight) == [1, 1])
+    #expect(state.treeRoot("1")?.children.map(\.weight) == [1, 1])
   }
 
   @Test func draggingAnEdgeBesideAFullscreenTileMovesItByTheDraggedDistance() throws {
@@ -102,7 +102,7 @@ struct DragTests {
       in: &state)
     #expect(state.tree() == "h[1 2]")
     #expect(placements(in: effects).isEmpty)
-    #expect(state.treeLayout("1")?.root.children.map(\.weight) == [1, 1])
+    #expect(state.treeRoot("1")?.children.map(\.weight) == [1, 1])
   }
 
   @Test func tilesDroppedOnAnotherMonitorJoinItsWorkspaceBesideTheTargetTile() throws {

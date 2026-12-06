@@ -128,36 +128,36 @@ extension ScrollLayout {
   }
 
   mutating func apply(_ edit: LayoutEdit, to window: WindowID?, context: LayoutContext)
-    -> EditResult
+    throws(LayoutError) -> EditOutcome
   {
     switch edit {
     case .move(let direction):
-      guard let window else { return .needsTiledWindow }
+      guard let window else { throw .needsTiledWindow }
       return move(window, direction, context: context)
     case .resize(let dimension, let amount):
-      guard let window else { return .needsTiledWindow }
+      guard let window else { throw .needsTiledWindow }
       switch dimension {
       case .width, .smart:
         guard let index = column(of: window), let view = context.area?.width else { return .done }
         let length = columns[index].length(along: view, gap: context.innerGap)
         columns[index].resize(to: width(ofLength: amount.applied(to: length), along: view, context))
       case .height, .smartOpposite:
-        return .unsupported
+        throw .unsupported
       }
     case .balanceSizes:
       for index in columns.indices {
         columns[index].resize(to: context.settings.scroll.columnWidth)
       }
     case .orientation:
-      return .unsupported
+      throw .unsupported
     }
     return .done
   }
 
   mutating func apply(_ command: ScrollCommand, to window: WindowID?, context: LayoutContext)
-    -> EditResult
+    throws(LayoutError) -> EditOutcome
   {
-    guard let window else { return .needsTiledWindow }
+    guard let window else { throw .needsTiledWindow }
     switch command {
     case .consumeOrExpel(let direction):
       consumeOrExpel(window, direction, context: context)
@@ -197,7 +197,7 @@ extension ScrollLayout {
   }
 
   private mutating func move(_ window: WindowID, _ direction: Direction, context: LayoutContext)
-    -> EditResult
+    -> EditOutcome
   {
     guard let index = column(of: window) else { return .done }
     switch direction.orientation {

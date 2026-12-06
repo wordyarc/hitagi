@@ -1,44 +1,18 @@
-enum TreeStyle: Hashable, Sendable, Codable {
-  case dwindle
-  case tree
-}
-
 struct TreeLayout: TilingEngine {
-  var style: TreeStyle
   var root: Container
 
-  init(_ style: TreeStyle, windows order: [WindowID], context: LayoutContext) {
-    self.style = style
-    let configured = style == .tree ? context.settings.tree.orientation : nil
-    root = Container(orientation: configured ?? context.monitorAxis ?? .horizontal)
-    switch style {
-    case .tree:
-      root.children = order.map { Child(.window($0)) }
-    case .dwindle:
-      var previous: WindowID?
-      for id in order {
-        if let previous {
-          divide(
-            previous, with: id, along: splitAxis(of: previous, context: context), before: false)
-        } else {
-          root.children = [Child(.window(id))]
-        }
-        previous = id
-      }
-    }
+  init(windows order: [WindowID], context: LayoutContext) {
+    root = Container(
+      orientation: context.settings.tree.orientation ?? context.monitorAxis ?? .horizontal,
+      children: order.map { Child(.window($0)) })
     normalize(context)
   }
 }
 
 extension TreeLayout {
-  var windows: [WindowID] { root.windows }
+  var tiling: Tiling { .tree(self) }
 
-  var tiling: Tiling {
-    switch style {
-    case .dwindle: .dwindle(self)
-    case .tree: .tree(self)
-    }
-  }
+  var windows: [WindowID] { root.windows }
 
   func contains(_ window: WindowID) -> Bool {
     root.contains(window)
@@ -59,9 +33,7 @@ extension TreeLayout {
 
   private func target(of window: WindowID, context: LayoutContext) -> TreePath? {
     guard let path = root.path(to: window) else { return nil }
-    guard style == .tree, let selection = context.selection, selection.window == window else {
-      return path
-    }
+    guard let selection = context.selection, selection.window == window else { return path }
     return Array(path.dropLast(min(selection.depth, path.count - 1)))
   }
 
@@ -70,8 +42,7 @@ extension TreeLayout {
   }
 
   func dropAxis(beside target: WindowID, frame: Rect, context: LayoutContext) -> Orientation? {
-    guard let path = root.path(to: target) else { return nil }
-    return style == .dwindle ? frame.longAxis : root.container(at: path.dropLast()).axis
+    root.path(to: target).map { root.container(at: $0.dropLast()).axis }
   }
 
   func pruned(keeping windows: Set<WindowID>) -> TreeLayout {
@@ -83,26 +54,15 @@ extension TreeLayout {
   mutating func insert(
     _ id: WindowID, beside neighbor: WindowID?, side: InsertionSide?, context: LayoutContext
   ) {
-    let recent = context.mostRecent(of: root.windows)
-    switch style {
-    case .tree:
-      if let anchor = neighbor ?? recent, var path = root.path(to: anchor) {
-        if side != .before {
-          path[path.count - 1] += 1
-        }
-        root.insert(.window(id), at: path)
-      } else {
-        root.children.append(Child(.window(id), weight: root.averageWeight))
+    if let anchor = neighbor ?? context.mostRecent(of: root.windows),
+      var path = root.path(to: anchor)
+    {
+      if side != .before {
+        path[path.count - 1] += 1
       }
-    case .dwindle:
-      if let anchor = neighbor ?? recent ?? root.windows.last {
-        divide(
-          anchor, with: id, along: splitAxis(of: anchor, context: context),
-          before: side.map { $0 == .before } ?? context.settings.dwindle.placesNewWindowFirst)
-      } else {
-        root = Container(
-          orientation: context.monitorAxis ?? .horizontal, children: [Child(.window(id))])
-      }
+      root.insert(.window(id), at: path)
+    } else {
+      root.children.append(Child(.window(id), weight: root.averageWeight))
     }
     normalize(context)
   }
@@ -113,9 +73,7 @@ extension TreeLayout {
   }
 
   mutating func swap(_ first: WindowID, _ second: WindowID) {
-    guard let a = root.path(to: first), let b = root.path(to: second) else { return }
-    root.modifyContainer(at: a.dropLast()) { $0.children[a[a.count - 1]].node = .window(second) }
-    root.modifyContainer(at: b.dropLast()) { $0.children[b[b.count - 1]].node = .window(first) }
+    root.swap(first, second)
   }
 
   mutating func replace(_ window: WindowID, with replacement: WindowID) {
@@ -123,55 +81,57 @@ extension TreeLayout {
   }
 
   mutating func apply(_ edit: LayoutEdit, to window: WindowID?, context: LayoutContext)
-    -> EditResult
+    throws(LayoutError) -> EditOutcome
   {
     let path = window.flatMap { target(of: $0, context: context) }
     switch edit {
     case .move(let direction):
-      guard let window, let path else { return .needsTiledWindow }
-      return move(window, at: path, direction, context: context)
+      guard let path else { throw .needsTiledWindow }
+      return move(path, direction, context: context)
     case .resize(let dimension, let amount):
-      guard let path else { return .needsTiledWindow }
+      guard let path else { throw .needsTiledWindow }
       root.resize(at: path, dimension, amount, context: context)
     case .balanceSizes:
       root.balance()
     case .orientation(let orientations):
-      guard let path else { return .needsTiledWindow }
+      guard let path else { throw .needsTiledWindow }
       turn(path, to: orientations, context: context)
     }
     return .done
   }
 
   mutating func apply(_ command: TreeCommand, to window: WindowID?, context: LayoutContext)
-    -> EditResult
+    throws(LayoutError) -> EditOutcome
   {
     let path = window.flatMap { target(of: $0, context: context) }
     switch command {
     case .focusParent:
-      return select(levels: 1, above: window, context: context)
+      return try select(levels: 1, above: window, context: context)
     case .focusChild:
-      return select(levels: -1, above: window, context: context)
+      return try select(levels: -1, above: window, context: context)
     case .flatten:
       root.children = root.windows.map { Child(.window($0)) }
       normalize(context)
     case .split where context.settings.tree.normalizes:
-      return .needsSetting("normalize = false in [layout.tree]")
+      throw .needsSetting("normalize = false in [layout.tree]")
     case .split(let split):
-      guard let path else { return .needsTiledWindow }
+      guard let path else { throw .needsTiledWindow }
       self.split(path, split)
     case .joinWith(let direction):
-      guard let path else { return .needsTiledWindow }
+      guard let path else { throw .needsTiledWindow }
       return join(path, direction, context: context)
     case .containerLayout(let layouts):
-      guard let path else { return .needsTiledWindow }
+      guard let path else { throw .needsTiledWindow }
       root.modifyContainer(at: path.dropLast()) { $0.layout = $0.nextLayout(in: layouts) }
       normalize(context)
     }
     return .done
   }
 
-  private func select(levels: Int, above window: WindowID?, context: LayoutContext) -> EditResult {
-    guard let window, let path = root.path(to: window) else { return .needsTiledWindow }
+  private func select(levels: Int, above window: WindowID?, context: LayoutContext)
+    throws(LayoutError) -> EditOutcome
+  {
+    guard let window, let path = root.path(to: window) else { throw .needsTiledWindow }
     let depth = context.selection.flatMap { $0.window == window ? $0.depth : nil } ?? 0
     return .select(depth: min(max(depth + levels, 0), path.count - 1))
   }
@@ -188,68 +148,15 @@ extension TreeLayout {
   }
 
   private mutating func normalize(_ context: LayoutContext) {
-    switch style {
-    case .tree where context.settings.tree.normalizes: root.normalize(alternatingOrientation: true)
-    case .tree: root.removeEmptyContainers()
-    case .dwindle: root.normalize(alternatingOrientation: false)
+    if context.settings.tree.normalizes {
+      root.normalize(alternatingOrientation: true)
+    } else {
+      root.removeEmptyContainers()
     }
   }
 
-  private func splitAxis(of anchor: WindowID, context: LayoutContext) -> Orientation {
-    (frames(context)[anchor] ?? context.knownFrames[anchor])?.longAxis ?? .horizontal
-  }
-
-  private mutating func divide(
-    _ anchor: WindowID, with id: WindowID, along axis: Orientation, before: Bool
-  ) {
-    guard let path = root.path(to: anchor) else { return }
-    let index = path[path.count - 1]
-    root.modifyContainer(at: path.dropLast()) { parent in
-      if parent.children.count == 1 {
-        parent.orientation = axis
-        parent.children.insert(
-          Child(.window(id), weight: parent.children[index].weight),
-          at: before ? index : index + 1)
-      } else {
-        let pair = [Child(.window(anchor)), Child(.window(id))]
-        parent.children[index].node = .container(
-          Container(orientation: axis, children: before ? pair.reversed() : pair))
-      }
-    }
-  }
-
-  private mutating func move(
-    _ id: WindowID, at path: TreePath, _ direction: Direction, context: LayoutContext
-  ) -> EditResult {
-    switch style {
-    case .tree:
-      return moveInTree(path, direction, context: context)
-    case .dwindle:
-      return moveInDwindle(id, direction, context: context)
-    }
-  }
-
-  private mutating func moveInDwindle(
-    _ id: WindowID, _ direction: Direction, context: LayoutContext
-  ) -> EditResult {
-    guard let target = neighbor(of: id, direction, context: context) else {
-      return .atEdge(direction)
-    }
-    guard let origin = frames(context)[id] ?? context.knownFrames[id] else { return .done }
-    root.remove(id)
-    normalize(context)
-    let frame = frames(context)[target] ?? context.knownFrames[target] ?? origin
-    let axis = frame.longAxis
-    let before =
-      axis == direction.orientation
-      ? !direction.isForward : origin.middle(along: axis) < frame.middle(along: axis)
-    divide(target, with: id, along: axis, before: before)
-    normalize(context)
-    return .done
-  }
-
-  private mutating func moveInTree(_ path: TreePath, _ direction: Direction, context: LayoutContext)
-    -> EditResult
+  private mutating func move(_ path: TreePath, _ direction: Direction, context: LayoutContext)
+    -> EditOutcome
   {
     let root = self.root
     let node = root.node(at: path)
@@ -324,7 +231,7 @@ extension TreeLayout {
   }
 
   private mutating func join(_ path: TreePath, _ direction: Direction, context: LayoutContext)
-    -> EditResult
+    -> EditOutcome
   {
     guard let (depth, sibling) = nearestSibling(of: path, direction, context: context) else {
       return .done
@@ -353,15 +260,9 @@ extension TreeLayout {
     _ path: TreePath, to orientations: [Orientation], context: LayoutContext
   ) {
     var parent = Array(path.dropLast())
-    let container = root.container(at: parent)
-    var orientation =
-      container.showsTabs && orientations.contains(container.orientation)
-      ? container.orientation : orientations.cycled(after: container.orientation)
-    root.modifyContainer(at: parent) {
-      $0.orientation = orientation
-      $0.layout = .tiles
-    }
-    if style == .tree, context.settings.tree.normalizes, !container.showsTabs {
+    let showedTabs = root.container(at: parent).showsTabs
+    var orientation = root.turn(at: parent, to: orientations)
+    if context.settings.tree.normalizes, !showedTabs {
       while !parent.isEmpty {
         parent.removeLast()
         guard !root.container(at: parent).showsTabs else { break }

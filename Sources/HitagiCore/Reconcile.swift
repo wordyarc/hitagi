@@ -1,8 +1,7 @@
 extension CoreState {
   mutating func reconcile() -> [Effect] {
     guard readiness.canManageWindows else {
-      presentation = Presentation(
-        status: status, configGeneration: configGeneration, focusedWindow: focusedWindow)
+      presentation = Presentation(status: status, focusedWindow: focusedWindow)
       return []
     }
     var effects: [Effect] = []
@@ -29,7 +28,7 @@ extension CoreState {
       }
     }
     presentation = Presentation(
-      status: status, configGeneration: configGeneration, focusedWindow: target,
+      status: status, focusedWindow: target,
       covers: parkingCovers(arranged),
       tabBars: tabBars(arranged), selection: selectionOutline(arranged))
     return effects

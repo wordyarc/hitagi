@@ -131,16 +131,18 @@ extension CoreState {
       tile = current.tile
     }
     guard var tiling = workspaces[name]?.tiling else { return }
-    let result = command.apply(to: &tiling, window: tile, context: layoutContext(for: name))
+    let outcome: EditOutcome
+    do throws(LayoutError) {
+      outcome = try command.apply(to: &tiling, window: tile, context: layoutContext(for: name))
+    } catch {
+      throw CommandError(error, command: command.name, layout: tiling.kind)
+    }
     workspaces[name]?.tiling = tiling
-    try settle(result, of: command.name, in: name, layout: tiling.kind, window: tile)
+    settle(outcome, in: name, window: tile)
   }
 
-  private mutating func settle(
-    _ result: EditResult, of command: String, in name: WorkspaceName, layout: LayoutKind,
-    window: WindowID?
-  ) throws(CommandError) {
-    switch result {
+  private mutating func settle(_ outcome: EditOutcome, in name: WorkspaceName, window: WindowID?) {
+    switch outcome {
     case .done:
       break
     case .swap(let other):
@@ -154,14 +156,6 @@ extension CoreState {
         focus(window)
         workspaces[name]?.selectionDepth = depth
       }
-    case .needsLayout(let required):
-      throw .needsLayout(command: command, layout: required, current: layout)
-    case .needsSetting(let setting):
-      throw .needsSetting(command: command, setting: setting)
-    case .unsupported:
-      throw .unsupported(command: command, layout: layout)
-    case .needsTiledWindow:
-      throw .needsTiledWindow(command: command)
     }
   }
 
@@ -374,6 +368,21 @@ extension Command {
     switch self {
     case .mode, .exec, .reloadConfig, .enable: false
     default: true
+    }
+  }
+}
+
+extension CommandError {
+  fileprivate init(_ error: LayoutError, command: String, layout: LayoutKind) {
+    switch error {
+    case .needsLayout(let required):
+      self = .needsLayout(command: command, layout: required, current: layout)
+    case .needsSetting(let setting):
+      self = .needsSetting(command: command, setting: setting)
+    case .unsupported:
+      self = .unsupported(command: command, layout: layout)
+    case .needsTiledWindow:
+      self = .needsTiledWindow(command: command)
     }
   }
 }

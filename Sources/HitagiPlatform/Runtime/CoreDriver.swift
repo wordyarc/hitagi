@@ -94,8 +94,10 @@ public final class CoreDriver {
       recovery = WindowRecovery.startHelper()
     }
     overlays?.start()
+    let loop = loop
+    hotkeys?.start { [weak loop] in loop?.press($0, delay: $1) }
     loop.start()
-    windowList.start()
+    windowList.start { [weak loop] in loop?.trackedWindows }
     system.start()
     mailbox.post(.monitorsChanged(Screens.monitors()))
     configWatcher.start()

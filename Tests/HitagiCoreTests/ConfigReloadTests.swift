@@ -11,22 +11,20 @@ struct ConfigReloadTests {
     let requested = state.send(.command(CommandRequest(id: request, commands: [.reloadConfig])))
     #expect(requested.contains(.reloadConfig))
     #expect(!requested.contains { if case .reply = $0 { true } else { false } })
-    let before = state.presentation
     let loaded = state.send(.configLoaded(gaplessConfig))
     #expect(loaded.contains(.reply(request, .success)))
-    #expect(state.presentation.changes(since: before).contains(.configReloaded(errors: [])))
+    #expect(loaded.contains(.configReloaded(errors: [])))
   }
 
   @Test func failedReloadKeepsTheConfigAndReportsTheError() {
     var state = CoreState.make()
     state.send(.command(CommandRequest(id: request, commands: [.reloadConfig])))
-    let before = state.presentation
     let error = ConfigError(
       file: "hitagi.toml", position: ConfigError.Position(line: 1, column: 1),
       message: "Expected a value")
     let failed = state.send(.configFailed(error))
     #expect(failed.contains(.reply(request, .failure(.configErrors([error])))))
-    #expect(state.presentation.changes(since: before).contains(.configReloaded(errors: [error])))
+    #expect(failed.contains(.configReloaded(errors: [error])))
     #expect(state.config == gaplessConfig)
     #expect(state.configErrors == [error])
     state.send(.configLoaded(gaplessConfig))
@@ -45,6 +43,14 @@ struct ConfigReloadTests {
     #expect(loaded.contains(.reply(request, .failure(.configErrors(errors)))))
     #expect(state.config == config)
     #expect(state.configErrors == errors)
+  }
+
+  @Test func aBatchAnnouncesOnlyTheLastReload() {
+    var state = CoreState.make()
+    let error = ConfigError(file: "hitagi.toml", message: "broken")
+    let effects = reduce(&state, [.configFailed(error), .configLoaded(gaplessConfig)])
+    let announced = effects.filter { if case .configReloaded = $0 { true } else { false } }
+    #expect(announced == [.configReloaded(errors: [])])
   }
 
   @Test func failingCommandsReplyAtOnce() {

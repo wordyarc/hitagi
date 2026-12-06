@@ -6,7 +6,7 @@ final class WindowListSync {
   private static let interval = 5.0
   private static let quietPeriod = 0.25
 
-  var knownWindows: (@MainActor () -> Set<WindowID>?)?
+  private var knownWindows: (@MainActor () -> Set<WindowID>?)?
   private let mailbox: MainMailbox
   private let queue: DispatchSerialQueue
   private var reconciler = WindowListReconciler()
@@ -19,8 +19,9 @@ final class WindowListSync {
     self.queue = queue
   }
 
-  func start() {
+  func start(knownWindows: @escaping @MainActor () -> Set<WindowID>?) {
     guard timer == nil else { return }
+    self.knownWindows = knownWindows
     let timer = DispatchSource.makeTimerSource(queue: .main)
     timer.schedule(
       deadline: .now() + Self.interval, repeating: Self.interval, leeway: .milliseconds(250))
@@ -34,6 +35,7 @@ final class WindowListSync {
   func stop() {
     timer?.cancel()
     timer = nil
+    knownWindows = nil
     pending?.cancel()
     pending = nil
   }
