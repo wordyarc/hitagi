@@ -3,7 +3,7 @@ import HitagiCore
 
 enum QueryRenderer {
   private struct WorkspaceView: Encodable {
-    let name: String
+    let name: WorkspaceName
     let layout: String
     let monitor: String?
     let isVisible: Bool
@@ -16,7 +16,7 @@ enum QueryRenderer {
     let pid: Int32
     let app: String
     let title: String
-    let workspace: String
+    let workspace: WorkspaceName
     let isFloating: Bool
     let isMinimized: Bool
     let isFullscreen: Bool
@@ -27,13 +27,13 @@ enum QueryRenderer {
     let id: String
     let name: String
     let isMain: Bool
-    let workspace: String?
+    let workspace: WorkspaceName?
     let frame: Rect
     let visibleFrame: Rect
   }
 
   private struct FocusView: Encodable {
-    let workspace: String
+    let workspace: WorkspaceName
     let window: WindowView?
   }
 
@@ -46,8 +46,32 @@ enum QueryRenderer {
   }
 
   private struct EventView: Encodable {
-    let event: String
-    let value: String
+    private enum CodingKeys: String, CodingKey {
+      case event, workspace, window, mode, enabled, errors
+    }
+
+    let change: StateChange
+
+    func encode(to encoder: any Encoder) throws {
+      var container = encoder.container(keyedBy: CodingKeys.self)
+      switch change {
+      case .workspaceFocused(let name):
+        try container.encode("workspace", forKey: .event)
+        try container.encode(name, forKey: .workspace)
+      case .windowFocused(let window):
+        try container.encode("window", forKey: .event)
+        try container.encode(window?.rawValue, forKey: .window)
+      case .modeChanged(let mode):
+        try container.encode("mode", forKey: .event)
+        try container.encode(mode, forKey: .mode)
+      case .enabledChanged(let isEnabled):
+        try container.encode("enabled", forKey: .event)
+        try container.encode(isEnabled, forKey: .enabled)
+      case .configReloaded(let errors):
+        try container.encode("config", forKey: .event)
+        try container.encode(errors, forKey: .errors)
+      }
+    }
   }
 
   private struct LatencyView: Encodable {
@@ -75,7 +99,7 @@ enum QueryRenderer {
       return json
         ? encode(views)
         : lines(views) { workspace in
-          var line = workspace.name
+          var line = workspace.name.rawValue
           if workspace.isFocused { line += " *" }
           if workspace.isVisible, let monitor = workspace.monitor {
             line += " on \(state.monitors.first { $0.id.rawValue == monitor }?.name ?? monitor)"
@@ -100,7 +124,7 @@ enum QueryRenderer {
         ? encode(views)
         : lines(views) { monitor in
           "\(monitor.name)\(monitor.isMain ? " (main)" : ""): workspace "
-            + "\(monitor.workspace ?? "-"), \(describe(monitor.frame)), \(monitor.id)"
+            + "\(monitor.workspace?.rawValue ?? "-"), \(describe(monitor.frame)), \(monitor.id)"
         }
     case .focused:
       let view = FocusView(
@@ -137,18 +161,17 @@ enum QueryRenderer {
   }
 
   static func lines(for change: StateChange, json: Bool) -> String {
+    guard !json else { return encode(EventView(change: change), pretty: false) }
     let events: [(String, String)] =
       switch change {
-      case .workspaceFocused(let name): [("workspace", name)]
+      case .workspaceFocused(let name): [("workspace", name.rawValue)]
       case .windowFocused(let window): [("window", window.map { String($0.rawValue) } ?? "")]
       case .modeChanged(let mode): [("mode", mode)]
       case .enabledChanged(let isEnabled): [("enabled", String(isEnabled))]
       case .configReloaded(let errors):
         errors.isEmpty ? [("config", "loaded")] : errors.map { ("config-error", $0) }
       }
-    return events.map { event, value in
-      json ? encode(EventView(event: event, value: value), pretty: false) : "\(event)>>\(value)\n"
-    }.joined()
+    return events.map { event, value in "\(event)>>\(value)\n" }.joined()
   }
 
   static func render(_ summaries: [LatencySummary], json: Bool) -> String {
@@ -187,20 +210,18 @@ enum QueryRenderer {
   }
 
   private static func workspaces(in state: CoreState) -> [WorkspaceView] {
-    state.workspaces.keys
-      .sorted { $0.compare($1, options: .numeric) == .orderedAscending }
-      .compactMap { name in
-        state.workspaces[name].map { workspace in
-          WorkspaceView(
-            name: name,
-            layout: workspace.layout.rawValue,
-            monitor: workspace.monitor?.rawValue,
-            isVisible: state.isVisible(name),
-            isFocused: state.focusedWorkspace == name,
-            windows: workspace.windows.map(\.rawValue)
-          )
-        }
+    state.workspaces.keys.sorted().compactMap { name in
+      state.workspaces[name].map { workspace in
+        WorkspaceView(
+          name: name,
+          layout: workspace.layoutKind.rawValue,
+          monitor: workspace.monitor?.rawValue,
+          isVisible: state.isVisible(name),
+          isFocused: state.focusedWorkspace == name,
+          windows: workspace.windows.map(\.rawValue)
+        )
       }
+    }
   }
 
   private static func window(for id: WindowID, in state: CoreState) -> WindowView? {

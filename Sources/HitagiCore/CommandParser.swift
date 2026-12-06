@@ -73,7 +73,7 @@ extension Command {
     case "move":
       let argument = try parser.positional()
       if let direction = Direction(argument) {
-        command = .move(direction)
+        command = .edit(.move(direction))
       } else if let order = Order(argument) {
         command = .moveInOrder(order)
       } else {
@@ -84,19 +84,19 @@ extension Command {
     case "promote":
       command = .promote
     case "join-with":
-      command = .joinWith(try parser.direction())
+      command = .edit(.joinWith(try parser.direction()))
     case "split":
       let argument = try parser.positional()
       guard let split = Split(argument) else {
         throw .invalidArgument(command: name, argument: argument)
       }
-      command = .split(split)
+      command = .edit(.split(split))
     case "layout":
       command = .layout(try parser.list(LayoutKind.init(rawValue:)))
     case "container-layout":
-      command = .containerLayout(try parser.list(ContainerLayout.init))
+      command = .edit(.containerLayout(try parser.list(ContainerLayout.init)))
     case "orientation":
-      command = .orientation(try parser.list(Orientation.init))
+      command = .edit(.orientation(try parser.list(Orientation.init)))
     case "float":
       command = .float(try parser.toggle(default: .toggle))
     case "resize":
@@ -108,68 +108,60 @@ extension Command {
       guard let amount = Adjustment<Double>(amountText) else {
         throw .invalidArgument(command: name, argument: amountText)
       }
-      command = .resize(dimension, amount)
+      command = .edit(.resize(dimension, amount))
     case "master-size":
       let argument = try parser.positional()
       guard let amount = Adjustment<Double>(percentage: argument) else {
         throw .invalidArgument(command: name, argument: argument)
       }
-      command = .masterSize(amount)
+      command = .edit(.masterSize(amount))
     case "master-count":
       let argument = try parser.positional()
       guard let amount = Adjustment<Int>(argument) else {
         throw .invalidArgument(command: name, argument: argument)
       }
-      command = .masterCount(amount)
+      command = .edit(.masterCount(amount))
     case "consume-or-expel":
       let argument = try parser.positional()
       guard let direction = Direction(argument), direction.orientation == .horizontal else {
         throw .invalidArgument(command: name, argument: argument)
       }
-      command = .consumeOrExpel(direction)
+      command = .edit(.consumeOrExpel(direction))
     case "column-width":
       let argument = try parser.positional()
       if let order = Order(argument) {
-        command = .columnWidth(.preset(order))
+        command = .edit(.columnWidth(.preset(order)))
       } else if let amount = Adjustment<Double>(percentage: argument) {
-        command = .columnWidth(.share(amount))
+        command = .edit(.columnWidth(.share(amount)))
       } else {
         throw .invalidArgument(command: name, argument: argument)
       }
     case "maximize-column":
-      command = .maximizeColumn(try parser.toggle(default: .toggle))
+      command = .edit(.maximizeColumn(try parser.toggle(default: .toggle)))
     case "center-column":
-      command = .centerColumn
+      command = .edit(.centerColumn)
     case "balance-sizes":
-      command = .balanceSizes
+      command = .edit(.balanceSizes)
     case "flatten-workspace-tree":
-      command = .flattenWorkspaceTree
+      command = .edit(.flatten)
     case "fullscreen":
       let keepsOuterGaps = !parser.flag("--no-outer-gaps")
       command = .fullscreen(try parser.toggle(default: .toggle), keepsOuterGaps: keepsOuterGaps)
     case "workspace":
-      let wrapsAround = parser.flag("--wrap-around")
-      let autoBackAndForth = parser.flag("--auto-back-and-forth")
-      command = .workspace(
-        try parser.workspaceTarget(), wrapsAround: wrapsAround, autoBackAndForth: autoBackAndForth)
+      command = .workspace(try parser.workspaceTarget(allowsAutoBackAndForth: true))
     case "workspace-back-and-forth":
-      command = .workspace(.backAndForth, wrapsAround: false, autoBackAndForth: false)
+      command = .workspace(.backAndForth)
     case "move-to-workspace":
-      let wrapsAround = parser.flag("--wrap-around")
       let follows = parser.flag("--focus-follows-window")
       command = .moveToWorkspace(
-        try parser.workspaceTarget(), wrapsAround: wrapsAround, focusFollowsWindow: follows)
+        try parser.workspaceTarget(allowsAutoBackAndForth: false), focusFollowsWindow: follows)
     case "focus-monitor":
-      let wrapsAround = parser.flag("--wrap-around")
-      command = .focusMonitor(try parser.monitorTarget(), wrapsAround: wrapsAround)
+      command = .focusMonitor(try parser.monitorTarget())
     case "move-workspace-to-monitor":
-      let wrapsAround = parser.flag("--wrap-around")
-      command = .moveWorkspaceToMonitor(try parser.monitorTarget(), wrapsAround: wrapsAround)
+      command = .moveWorkspaceToMonitor(try parser.monitorTarget())
     case "move-to-monitor":
-      let wrapsAround = parser.flag("--wrap-around")
       let follows = parser.flag("--focus-follows-window")
-      command = .moveToMonitor(
-        try parser.monitorTarget(), wrapsAround: wrapsAround, focusFollowsWindow: follows)
+      command = .moveToMonitor(try parser.monitorTarget(), focusFollowsWindow: follows)
     case "close":
       command = .close
     case "mode":
@@ -187,6 +179,54 @@ extension Command {
     }
     try parser.finish()
     return command
+  }
+}
+
+extension Command {
+  var name: String {
+    switch self {
+    case .focus, .focusInOrder, .focusWindow, .focusKind: "focus"
+    case .focusParent: "focus parent"
+    case .focusChild: "focus child"
+    case .moveInOrder: "move"
+    case .swap: "swap"
+    case .promote: "promote"
+    case .edit(let edit): edit.name
+    case .layout: "layout"
+    case .float: "float"
+    case .fullscreen: "fullscreen"
+    case .workspace: "workspace"
+    case .moveToWorkspace: "move-to-workspace"
+    case .focusMonitor: "focus-monitor"
+    case .moveWorkspaceToMonitor: "move-workspace-to-monitor"
+    case .moveToMonitor: "move-to-monitor"
+    case .close: "close"
+    case .mode: "mode"
+    case .exec: "exec"
+    case .reloadConfig: "reload-config"
+    case .enable: "enable"
+    }
+  }
+}
+
+extension LayoutEdit {
+  var name: String {
+    switch self {
+    case .move: "move"
+    case .resize(let dimension, _): "resize \(dimension.name)"
+    case .balanceSizes: "balance-sizes"
+    case .orientation: "orientation"
+    case .joinWith: "join-with"
+    case .split: "split"
+    case .containerLayout: "container-layout"
+    case .flatten: "flatten-workspace-tree"
+    case .masterSize: "master-size"
+    case .masterCount: "master-count"
+    case .consumeOrExpel: "consume-or-expel"
+    case .columnWidth: "column-width"
+    case .maximizeColumn: "maximize-column"
+    case .centerColumn: "center-column"
+    }
   }
 }
 
@@ -259,23 +299,35 @@ private struct ArgumentParser {
     return toggle
   }
 
-  mutating func workspaceTarget() throws(CommandParseError) -> WorkspaceTarget {
-    switch try positional() {
-    case "next": .next
-    case "prev": .previous
-    case let name: .name(name)
+  mutating func workspaceTarget(allowsAutoBackAndForth: Bool) throws(CommandParseError)
+    -> WorkspaceTarget
+  {
+    let wrapsAround = flag(Self.wrapAround)
+    let autoBackAndForth = allowsAutoBackAndForth && flag(Self.autoBackAndForth)
+    let argument = try positional()
+    if let order = Order(argument) {
+      guard !autoBackAndForth else {
+        throw .invalidArgument(command: command, argument: Self.autoBackAndForth)
+      }
+      return .relative(order, wrapsAround: wrapsAround)
     }
+    guard !wrapsAround else { throw .invalidArgument(command: command, argument: Self.wrapAround) }
+    return .name(WorkspaceName(rawValue: argument), autoBackAndForth: autoBackAndForth)
   }
 
   mutating func monitorTarget() throws(CommandParseError) -> MonitorTarget {
+    let wrapsAround = flag(Self.wrapAround)
     let argument = try positional()
-    if let direction = Direction(argument) { return .direction(direction) }
-    switch argument {
-    case "next": return .next
-    case "prev": return .previous
-    default: return .pattern(MonitorPattern(argument))
+    if let order = Order(argument) {
+      return .relative(order, wrapsAround: wrapsAround)
     }
+    guard !wrapsAround else { throw .invalidArgument(command: command, argument: Self.wrapAround) }
+    if let direction = Direction(argument) { return .direction(direction) }
+    return .pattern(MonitorPattern(argument))
   }
+
+  private static let wrapAround = "--wrap-around"
+  private static let autoBackAndForth = "--auto-back-and-forth"
 
   func finish() throws(CommandParseError) {
     if let extra = arguments.first { throw .invalidArgument(command: command, argument: extra) }
@@ -359,12 +411,19 @@ extension Split {
 
 extension ResizeDimension {
   init?(_ text: String) {
-    switch text {
-    case "width": self = .width
-    case "height": self = .height
-    case "smart": self = .smart
-    case "smart-opposite": self = .smartOpposite
-    default: return nil
+    guard
+      let dimension = [Self.width, .height, .smart, .smartOpposite].first(where: { $0.name == text }
+      )
+    else { return nil }
+    self = dimension
+  }
+
+  var name: String {
+    switch self {
+    case .width: "width"
+    case .height: "height"
+    case .smart: "smart"
+    case .smartOpposite: "smart-opposite"
     }
   }
 }

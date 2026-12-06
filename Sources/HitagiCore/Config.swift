@@ -48,7 +48,7 @@ public struct WindowRule: Hashable, Sendable, Codable {
     case float
     case tile
     case ignore
-    case moveToWorkspace(String)
+    case moveToWorkspace(WorkspaceName)
   }
 
   public var bundleID: String?
@@ -173,13 +173,13 @@ public struct LayoutSettings: Hashable, Sendable, Codable {
 }
 
 public struct WorkspaceSettings: Hashable, Sendable, Codable {
-  public var name: String
+  public var name: WorkspaceName
   public var monitor: MonitorPattern?
   public var isPersistent: Bool
   public var layout: LayoutKind?
 
   public init(
-    name: String, monitor: MonitorPattern? = nil, isPersistent: Bool = false,
+    name: WorkspaceName, monitor: MonitorPattern? = nil, isPersistent: Bool = false,
     layout: LayoutKind? = nil
   ) {
     self.name = name
@@ -204,11 +204,30 @@ public struct Config: Hashable, Sendable, Codable {
     modes.first { $0.name == mode }?.bindings ?? []
   }
 
-  func settings(of workspace: String) -> WorkspaceSettings? {
+  public func settings(of workspace: WorkspaceName) -> WorkspaceSettings? {
     workspaces.first { $0.name == workspace }
   }
 
-  var persistentWorkspaces: [String] {
+  var persistentWorkspaces: [WorkspaceName] {
     workspaces.filter(\.isPersistent).map(\.name)
   }
+}
+
+extension Config {
+  public static let blank = Config(
+    innerGap: 0,
+    outerGaps: .zero,
+    layout: LayoutSettings(
+      defaultKind: .tree,
+      dwindle: LayoutSettings.Dwindle(placesNewWindowFirst: false),
+      master: LayoutSettings.Master(
+        position: nil, size: 0.5, count: 1, placesNewWindowInMaster: false),
+      tree: LayoutSettings.Tree(orientation: nil, normalizes: false),
+      scroll: LayoutSettings.Scroll(columnWidth: 0.5, presetColumnWidths: [0.5])
+    ),
+    workspaces: [],
+    modes: [],
+    windowRules: [],
+    startupCommands: []
+  )
 }

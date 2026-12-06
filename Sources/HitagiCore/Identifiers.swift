@@ -1,3 +1,5 @@
+import Foundation
+
 public struct WindowID: RawRepresentable, Hashable, Comparable, Sendable, Codable {
   public let rawValue: UInt32
 
@@ -27,6 +29,30 @@ public struct MonitorID: RawRepresentable, Hashable, Sendable, Codable {
 
   public init(rawValue: String) {
     self.rawValue = rawValue
+  }
+}
+
+public struct WorkspaceName: RawRepresentable, Hashable, Comparable, Sendable, Codable,
+  CodingKeyRepresentable, ExpressibleByStringLiteral, CustomStringConvertible
+{
+  public let rawValue: String
+
+  public init(rawValue: String) {
+    self.rawValue = rawValue
+  }
+
+  public init(stringLiteral value: String) {
+    rawValue = value
+  }
+
+  public var description: String { rawValue }
+
+  public static func < (lhs: WorkspaceName, rhs: WorkspaceName) -> Bool {
+    switch lhs.rawValue.compare(rhs.rawValue, options: .numeric) {
+    case .orderedAscending: true
+    case .orderedDescending: false
+    case .orderedSame: lhs.rawValue < rhs.rawValue
+    }
   }
 }
 

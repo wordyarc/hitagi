@@ -1,5 +1,6 @@
 import Testing
 
+@testable import HitagiConfig
 @testable import HitagiCore
 
 struct DragTests {

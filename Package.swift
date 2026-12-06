@@ -9,8 +9,10 @@ let package = Package(
     .executable(name: "hitagi-cli", targets: ["HitagiCLI"]),
   ],
   targets: [
+    .target(name: "HitagiCore"),
     .target(
-      name: "HitagiCore",
+      name: "HitagiConfig",
+      dependencies: ["HitagiCore"],
       resources: [
         .embedInCode("hitagi.default.toml"), .embedInCode("hitagi.template.toml"),
         .embedInCode("presets/aerospace.toml"), .embedInCode("presets/dwm.toml"),
@@ -18,11 +20,14 @@ let package = Package(
         .embedInCode("presets/i3.toml"), .embedInCode("presets/niri.toml"),
       ]),
     .target(name: "HitagiIPC"),
-    .target(name: "HitagiPlatform", dependencies: ["HitagiCore", "HitagiIPC"]),
-    .executableTarget(name: "HitagiApp", dependencies: ["HitagiCore", "HitagiPlatform"]),
+    .target(name: "HitagiPlatform", dependencies: ["HitagiCore", "HitagiConfig", "HitagiIPC"]),
+    .executableTarget(
+      name: "HitagiApp", dependencies: ["HitagiCore", "HitagiConfig", "HitagiPlatform"]),
     .executableTarget(name: "HitagiCLI", dependencies: ["HitagiIPC"]),
-    .testTarget(name: "HitagiCoreTests", dependencies: ["HitagiCore"]),
+    .testTarget(name: "HitagiCoreTests", dependencies: ["HitagiCore", "HitagiConfig"]),
+    .testTarget(name: "HitagiConfigTests", dependencies: ["HitagiConfig", "HitagiCore"]),
     .testTarget(
-      name: "HitagiPlatformTests", dependencies: ["HitagiPlatform", "HitagiCore", "HitagiIPC"]),
+      name: "HitagiPlatformTests",
+      dependencies: ["HitagiPlatform", "HitagiCore", "HitagiConfig", "HitagiIPC"]),
   ]
 )

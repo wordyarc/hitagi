@@ -65,3 +65,39 @@ struct WindowListSchedule {
     isActive = false
   }
 }
+
+struct WindowListChanges: Hashable, Sendable {
+  var vanished: [WindowID] = []
+  var unknownOwners: [ProcessID] = []
+}
+
+struct WindowListReconciler {
+  private var reported: Set<WindowID> = []
+
+  mutating func noteReported(_ windows: some Sequence<WindowID>) {
+    reported.formUnion(windows)
+  }
+
+  mutating func noteDestroyed(_ window: WindowID) {
+    reported.remove(window)
+  }
+
+  mutating func reset() {
+    reported = []
+  }
+
+  mutating func reconcile(
+    known: Set<WindowID>, entries: [WindowListEntry], ownPID: ProcessID
+  ) -> WindowListChanges {
+    let present = Set(entries.map(\.id))
+    var owners: Set<ProcessID> = []
+    for entry in entries
+    where entry.layer == 0 && entry.isOnScreen && entry.pid != ownPID
+      && reported.insert(entry.id).inserted
+    {
+      owners.insert(entry.pid)
+    }
+    return WindowListChanges(
+      vanished: known.subtracting(present).sorted(), unknownOwners: owners.sorted())
+  }
+}

@@ -1,4 +1,5 @@
 import AppKit
+import HitagiConfig
 import HitagiCore
 import HitagiPlatform
 

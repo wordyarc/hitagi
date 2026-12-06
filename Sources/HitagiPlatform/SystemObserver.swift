@@ -1,14 +1,10 @@
 import AppKit
 import HitagiCore
 
-enum SystemSignal {
-  case appLaunched(NSRunningApplication)
-  case appTerminated(ProcessID)
-  case appActivated(ProcessID)
-  case appHiddenChanged(ProcessID, isHidden: Bool)
-  case monitorsChanged([Monitor])
-  case sessionChanged(isActive: Bool)
-  case mouseButtonChanged(isPressed: Bool, location: Point)
+enum AppChange {
+  case launched(NSRunningApplication)
+  case terminated(ProcessID)
+  case activated(ProcessID)
 }
 
 @MainActor
@@ -22,13 +18,15 @@ final class SystemObserver: NSObject {
 
   private static let screenSettleDelay = 0.3
 
-  private let onSignal: (SystemSignal) -> Void
+  private let mailbox: MainMailbox
+  private let onAppChange: (AppChange) -> Void
   private var suspensions: Set<Suspension> = []
   private var pendingScreenChange: DispatchWorkItem?
   private var mouseMonitor: Any?
 
-  init(onSignal: @escaping (SystemSignal) -> Void) {
-    self.onSignal = onSignal
+  init(mailbox: MainMailbox, onAppChange: @escaping (AppChange) -> Void) {
+    self.mailbox = mailbox
+    self.onAppChange = onAppChange
   }
 
   func start() {
@@ -60,8 +58,8 @@ final class SystemObserver: NSObject {
       self, selector: #selector(screenUnlocked),
       name: Notification.Name("com.apple.screenIsUnlocked"), object: nil)
     mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) {
-      [weak self] event in
-      self?.onSignal(
+      [mailbox] event in
+      mailbox.post(
         .mouseButtonChanged(
           isPressed: event.type == .leftMouseDown, location: Screens.mouseLocation()))
     }
@@ -78,13 +76,13 @@ final class SystemObserver: NSObject {
     pendingScreenChange?.cancel()
   }
 
-  func scheduleMonitorRefresh() {
+  private func scheduleMonitorRefresh() {
     pendingScreenChange?.cancel()
     let work = DispatchWorkItem { [weak self] in
       MainActor.assumeIsolated {
         guard let self else { return }
         self.pendingScreenChange = nil
-        self.onSignal(.monitorsChanged(Screens.monitors()))
+        self.mailbox.post(.monitorsChanged(Screens.monitors()))
       }
     }
     pendingScreenChange = work
@@ -93,27 +91,27 @@ final class SystemObserver: NSObject {
 
   @objc private func applicationLaunched(_ notification: Notification) {
     guard let app = application(in: notification) else { return }
-    onSignal(.appLaunched(app))
+    onAppChange(.launched(app))
   }
 
   @objc private func applicationTerminated(_ notification: Notification) {
     guard let app = application(in: notification) else { return }
-    onSignal(.appTerminated(ProcessID(rawValue: app.processIdentifier)))
+    onAppChange(.terminated(ProcessID(rawValue: app.processIdentifier)))
   }
 
   @objc private func applicationActivated(_ notification: Notification) {
     guard let app = application(in: notification) else { return }
-    onSignal(.appActivated(ProcessID(rawValue: app.processIdentifier)))
+    onAppChange(.activated(ProcessID(rawValue: app.processIdentifier)))
   }
 
   @objc private func applicationHidden(_ notification: Notification) {
     guard let app = application(in: notification) else { return }
-    onSignal(.appHiddenChanged(ProcessID(rawValue: app.processIdentifier), isHidden: true))
+    mailbox.post(.appHiddenChanged(ProcessID(rawValue: app.processIdentifier), isHidden: true))
   }
 
   @objc private func applicationUnhidden(_ notification: Notification) {
     guard let app = application(in: notification) else { return }
-    onSignal(.appHiddenChanged(ProcessID(rawValue: app.processIdentifier), isHidden: false))
+    mailbox.post(.appHiddenChanged(ProcessID(rawValue: app.processIdentifier), isHidden: false))
   }
 
   @objc private func systemWillSleep() { set(.systemAsleep, true) }
@@ -137,7 +135,7 @@ final class SystemObserver: NSObject {
       suspensions.remove(suspension)
     }
     guard wasActive != suspensions.isEmpty else { return }
-    onSignal(.sessionChanged(isActive: suspensions.isEmpty))
+    mailbox.post(.sessionChanged(isActive: suspensions.isEmpty))
     if suspensions.isEmpty {
       scheduleMonitorRefresh()
     }

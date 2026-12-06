@@ -25,7 +25,7 @@ extension CoreState {
           update(with: info)
         }
       }
-      if isSessionActive {
+      if readiness.isSessionActive {
         let present = Set(infos.map(\.id))
         for id in windows.keys.sorted() where windows[id]?.pid == pid && !present.contains(id) {
           removeWindow(id)
@@ -39,7 +39,7 @@ extension CoreState {
         update(with: info)
       }
     case .windowDestroyed(let id):
-      if isSessionActive {
+      if readiness.isSessionActive {
         removeWindow(id)
       }
     case .windowFrameObserved(let id, let frame, let revision):
@@ -49,23 +49,23 @@ extension CoreState {
     case .windowNativeFullscreenChanged(let id, let isFullscreen):
       guard windows[id]?.isNativeFullscreen != isFullscreen else { return }
       windows[id]?.isNativeFullscreen = isFullscreen
-      windows[id]?.requested = nil
+      windows[id]?.request.placement = nil
     case .windowTitleChanged(let id, let title):
       windows[id]?.title = title
     case .focusObserved(_, let id, let revision):
-      guard revision >= pendingFocusRevision, let id, windows[id] != nil else { return }
+      guard revision >= focusTracking.pendingRevision, let id, windows[id] != nil else { return }
       setMinimized(id, false)
-      requestedFocus = id
+      focusTracking.requested = id
       focus(id)
     case .monitorsChanged(let monitors):
       updateMonitors(monitors)
     case .sessionChanged(let isActive):
-      let resumes = isActive && !isSessionActive
-      isSessionActive = isActive
+      let resumes = isActive && !readiness.isSessionActive
+      readiness.isSessionActive = isActive
       if resumes { resynchronize(effects: &effects) }
     case .accessibilityChanged(let isGranted):
-      let resumes = isGranted && !isAccessibilityGranted
-      isAccessibilityGranted = isGranted
+      let resumes = isGranted && !readiness.isAccessibilityGranted
+      readiness.isAccessibilityGranted = isGranted
       if resumes { resynchronize(effects: &effects) }
     case .secureInputChanged(let isEnabled):
       isSecureInputEnabled = isEnabled
@@ -103,15 +103,15 @@ extension CoreState {
         load(config, effects: &effects)
       }
       finishConfigReload(errors: [message], effects: &effects)
-    case .layoutRestored(let layout):
-      restore(layout)
+    case .sessionRestored(let session):
+      restore(session)
     case .terminationRequested:
-      isTerminating = true
+      readiness.isTerminating = true
       effects += revealAll()
     }
   }
 
-  func classify(_ reported: WindowInfo) -> (kind: WindowKind, workspace: String?)? {
+  func classify(_ reported: WindowInfo) -> (kind: WindowKind, workspace: WorkspaceName?)? {
     let info = reported.revealed(isAppHidden: apps[reported.pid]?.isHidden == true)
     var kind: WindowKind?
     if info.role == "AXWindow", info.level == 0 {
@@ -125,7 +125,7 @@ extension CoreState {
         kind = nil
       }
     }
-    var workspace: String?
+    var workspace: WorkspaceName?
     for rule in config.windowRules where rule.matches(info, app: apps[info.pid]) {
       for action in rule.actions {
         switch action {
@@ -139,14 +139,14 @@ extension CoreState {
     return kind.map { ($0, workspace) }
   }
 
-  func workspace(containing point: Point) -> String {
+  func workspace(containing point: Point) -> WorkspaceName {
     let monitor =
       monitors.first { $0.frame.contains(point) }
       ?? monitors.min { distance(from: point, to: $0.frame) < distance(from: point, to: $1.frame) }
     return monitor.flatMap { visibleWorkspaces[$0.id] } ?? focusedWorkspace
   }
 
-  mutating func adopt(_ info: WindowInfo, into preferred: String) {
+  mutating func adopt(_ info: WindowInfo, into preferred: WorkspaceName) {
     guard let (kind, ruleWorkspace) = classify(info) else { return }
     if let saved = pendingPlacement(of: info.id, pid: info.pid) {
       windows[info.id] = Window(info: info, workspace: saved.workspace, kind: kind)
@@ -157,7 +157,7 @@ extension CoreState {
     ensureWorkspace(name)
     windows[info.id] = Window(info: info, workspace: name, kind: kind)
     if kind == .floating {
-      windows[info.id]?.requested = .frame(info.frame)
+      windows[info.id]?.request.placement = .frame(info.frame)
     }
     insert(info.id, into: name)
   }
@@ -167,7 +167,7 @@ extension CoreState {
     windows[info.id]?.title = info.title
     if window.isNativeFullscreen != info.isFullscreen {
       windows[info.id]?.isNativeFullscreen = info.isFullscreen
-      windows[info.id]?.requested = nil
+      windows[info.id]?.request.placement = nil
     }
     setMinimized(info.id, info.isMinimized)
   }
@@ -175,20 +175,21 @@ extension CoreState {
   mutating func setMinimized(_ id: WindowID, _ isMinimized: Bool) {
     guard let window = windows[id], window.isMinimized != isMinimized else { return }
     windows[id]?.isMinimized = isMinimized
-    windows[id]?.requested = nil
+    windows[id]?.request.placement = nil
     if !isMinimized, !isVisible(window.workspace) {
       reassign(id, to: focusedWorkspace)
     }
   }
 
   mutating func insert(
-    _ id: WindowID, into name: String, beside neighbor: WindowID? = nil, before: Bool? = nil
+    _ id: WindowID, into name: WorkspaceName, beside neighbor: WindowID? = nil,
+    side: InsertionSide? = nil
   ) {
     guard let window = windows[id], workspaces[name] != nil else { return }
     windows[id]?.workspace = name
     switch window.kind {
     case .floating: workspaces[name]?.floating.append(id)
-    case .tiling: insertTile(id, into: name, beside: neighbor, before: before)
+    case .tiling: insertTile(id, into: name, beside: neighbor, side: side)
     }
     workspaces[name]?.recentWindows.append(id)
   }
@@ -197,51 +198,51 @@ extension CoreState {
     guard let name = windows[id]?.workspace else { return }
     workspaces[name]?.forget(id)
     let context = layoutContext(for: name)
-    workspaces[name]?.tiling.remove(id, context: context)
+    workspaces[name]?.engine.remove(id, context: context)
   }
 
   mutating func removeWindow(_ id: WindowID) {
     detach(id)
     windows[id] = nil
     forgetPendingRestoration { $0.id == id }
-    if requestedFocus == id {
-      requestedFocus = nil
+    if focusTracking.requested == id {
+      focusTracking.requested = nil
     }
   }
 
   mutating func observe(_ frame: Rect, of id: WindowID, after revision: Revision) {
-    guard let window = windows[id], revision >= window.requestedRevision else { return }
+    guard let window = windows[id], revision >= window.request.revision else { return }
     windows[id]?.frame = frame
     guard isVisible(window.workspace), isLaidOut(id) else { return }
     switch window.kind {
     case .floating where workspaces[window.workspace]?.fullscreenWindow != id:
       windows[id]?.floatingFrame = frame
-      windows[id]?.requested = .frame(frame)
+      windows[id]?.request.placement = .frame(frame)
       if !isMouseDown {
         moveFloatingWindowToItsMonitor(id)
       }
     case .floating, .tiling:
-      if canManageWindows, isMouseDown, window.displacedFrom == nil,
-        window.requested != .frame(frame)
+      if readiness.canManageWindows, isMouseDown, window.displacedFrom == nil,
+        window.request.placement != .frame(frame)
       {
         windows[id]?.displacedFrom = window.frame
       }
     }
   }
 
-  mutating func swapWindows(_ first: WindowID, _ second: WindowID, in name: String) {
-    workspaces[name]?.tiling.swap(first, second)
+  mutating func swapWindows(_ first: WindowID, _ second: WindowID, in name: WorkspaceName) {
+    workspaces[name]?.engine.swap(first, second)
   }
 
   mutating func forgetRequests(where predicate: (Window) -> Bool) {
     for id in windows.keys where predicate(windows[id]!) {
-      windows[id]?.requested = nil
+      windows[id]?.request.placement = nil
     }
   }
 
   mutating func resynchronize(effects: inout [Effect]) {
     forgetRequests { _ in true }
-    requestedFocus = nil
+    focusTracking.requested = nil
     for pid in apps.keys.sorted() {
       effects.append(.requestSnapshot(pid))
     }
@@ -249,7 +250,7 @@ extension CoreState {
 
   mutating func finishConfigReload(errors: [String], effects: inout [Effect]) {
     configErrors = errors
-    effects.append(.broadcast(.configReloaded(errors: errors)))
+    effects.append(.configReloaded(errors: errors))
     let result =
       errors.isEmpty ? CommandResult.success : .failure(errors.joined(separator: "\n"))
     for id in pendingConfigReplies {
@@ -288,14 +289,14 @@ extension CoreState {
   }
 
   mutating func followConfig(
-    _ name: String, configuredLayout layout: LayoutKind, settings previous: LayoutSettings
+    _ name: WorkspaceName, configuredLayout layout: LayoutKind, settings previous: LayoutSettings
   ) {
     let configured = configuredLayout(of: name)
     if configured != layout {
       switchLayout(of: name, to: configured)
     }
     let context = layoutContext(for: name)
-    workspaces[name]?.tiling.follow(previous, context: context)
+    workspaces[name]?.engine.follow(previous, context: context)
   }
 }
 

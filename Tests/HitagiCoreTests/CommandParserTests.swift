@@ -8,7 +8,7 @@ struct CommandParserTests {
     #expect(
       commands == [
         .focus(.left),
-        .moveToWorkspace(.name("web"), wrapsAround: false, focusFollowsWindow: true),
+        .moveToWorkspace(.name("web"), focusFollowsWindow: true),
         .layout([.master, .dwindle]),
       ]
     )
@@ -17,7 +17,7 @@ struct CommandParserTests {
   @Test func parsesTheLayoutVocabulary() throws {
     #expect(
       try Command.parse("orientation horizontal vertical")
-        == [.orientation([.horizontal, .vertical])])
+        == [.edit(.orientation([.horizontal, .vertical]))])
     #expect(try Command.parse("float") == [.float(.toggle)])
     #expect(try Command.parse("float on") == [.float(.on)])
     #expect(try Command.parse("promote") == [.promote])
@@ -43,20 +43,20 @@ struct CommandParserTests {
   }
 
   @Test func parsesResizeAmounts() throws {
-    #expect(try Command.parse("resize smart -50") == [.resize(.smart, .by(-50))])
-    #expect(try Command.parse("resize width +10") == [.resize(.width, .by(10))])
-    #expect(try Command.parse("resize height 300") == [.resize(.height, .to(300))])
+    #expect(try Command.parse("resize smart -50") == [.edit(.resize(.smart, .by(-50)))])
+    #expect(try Command.parse("resize width +10") == [.edit(.resize(.width, .by(10)))])
+    #expect(try Command.parse("resize height 300") == [.edit(.resize(.height, .to(300)))])
   }
 
   @Test func parsesColumnCommands() throws {
-    #expect(try Command.parse("consume-or-expel left") == [.consumeOrExpel(.left)])
-    #expect(try Command.parse("column-width next") == [.columnWidth(.preset(.next))])
-    #expect(try Command.parse("column-width prev") == [.columnWidth(.preset(.previous))])
-    #expect(try Command.parse("column-width -10%") == [.columnWidth(.share(.by(-0.1)))])
-    #expect(try Command.parse("column-width 50%") == [.columnWidth(.share(.to(0.5)))])
-    #expect(try Command.parse("maximize-column") == [.maximizeColumn(.toggle)])
-    #expect(try Command.parse("maximize-column off") == [.maximizeColumn(.off)])
-    #expect(try Command.parse("center-column") == [.centerColumn])
+    #expect(try Command.parse("consume-or-expel left") == [.edit(.consumeOrExpel(.left))])
+    #expect(try Command.parse("column-width next") == [.edit(.columnWidth(.preset(.next)))])
+    #expect(try Command.parse("column-width prev") == [.edit(.columnWidth(.preset(.previous)))])
+    #expect(try Command.parse("column-width -10%") == [.edit(.columnWidth(.share(.by(-0.1))))])
+    #expect(try Command.parse("column-width 50%") == [.edit(.columnWidth(.share(.to(0.5))))])
+    #expect(try Command.parse("maximize-column") == [.edit(.maximizeColumn(.toggle))])
+    #expect(try Command.parse("maximize-column off") == [.edit(.maximizeColumn(.off))])
+    #expect(try Command.parse("center-column") == [.edit(.centerColumn)])
     #expect(throws: CommandParseError.invalidArgument(command: "consume-or-expel", argument: "up"))
     {
       try Command.parse("consume-or-expel up")
@@ -69,22 +69,22 @@ struct CommandParserTests {
   @Test func parsesTreeContainerCommands() throws {
     #expect(try Command.parse("focus parent") == [.focusParent])
     #expect(try Command.parse("focus child") == [.focusChild])
-    #expect(try Command.parse("split horizontal") == [.split(.horizontal)])
-    #expect(try Command.parse("split vertical") == [.split(.vertical)])
-    #expect(try Command.parse("split toggle") == [.split(.toggle)])
+    #expect(try Command.parse("split horizontal") == [.edit(.split(.horizontal))])
+    #expect(try Command.parse("split vertical") == [.edit(.split(.vertical))])
+    #expect(try Command.parse("split toggle") == [.edit(.split(.toggle))])
     #expect(
       try Command.parse("container-layout tabbed stacked tiles")
-        == [.containerLayout([.tabbed, .stacked, .tiles])])
+        == [.edit(.containerLayout([.tabbed, .stacked, .tiles]))])
     #expect(throws: CommandParseError.invalidArgument(command: "split", argument: "diagonal")) {
       try Command.parse("split diagonal")
     }
   }
 
   @Test func parsesMasterAdjustments() throws {
-    #expect(try Command.parse("master-size +5%") == [.masterSize(.by(0.05))])
-    #expect(try Command.parse("master-size 60%") == [.masterSize(.to(0.6))])
-    #expect(try Command.parse("master-count -1") == [.masterCount(.by(-1))])
-    #expect(try Command.parse("master-count 2") == [.masterCount(.to(2))])
+    #expect(try Command.parse("master-size +5%") == [.edit(.masterSize(.by(0.05)))])
+    #expect(try Command.parse("master-size 60%") == [.edit(.masterSize(.to(0.6)))])
+    #expect(try Command.parse("master-count -1") == [.edit(.masterCount(.by(-1)))])
+    #expect(try Command.parse("master-count 2") == [.edit(.masterCount(.to(2)))])
     #expect(throws: CommandParseError.invalidArgument(command: "master-size", argument: "0.6")) {
       try Command.parse("master-size 0.6")
     }
@@ -106,7 +106,7 @@ struct CommandParserTests {
   @Test func honoursQuotesInArguments() throws {
     #expect(
       try Command.parse("workspace \"my space\"") == [
-        .workspace(.name("my space"), wrapsAround: false, autoBackAndForth: false)
+        .workspace(.name("my space"))
       ])
     #expect(try Command.parse("mode 'a;b'") == [.mode("a;b")])
   }
@@ -114,20 +114,45 @@ struct CommandParserTests {
   @Test func parsesMonitorTargets() throws {
     #expect(
       try Command.parse("focus-monitor right") == [
-        .focusMonitor(.direction(.right), wrapsAround: false)
+        .focusMonitor(.direction(.right))
       ])
     #expect(
       try Command.parse("move-workspace-to-monitor next --wrap-around") == [
-        .moveWorkspaceToMonitor(.next, wrapsAround: true)
+        .moveWorkspaceToMonitor(.relative(.next, wrapsAround: true))
       ])
     #expect(
       try Command.parse("focus-monitor 2") == [
-        .focusMonitor(.pattern(.index(2)), wrapsAround: false)
+        .focusMonitor(.pattern(.index(2)))
       ])
     #expect(
       try Command.parse("focus-monitor dell") == [
-        .focusMonitor(.pattern(.name("dell")), wrapsAround: false)
+        .focusMonitor(.pattern(.name("dell")))
       ])
+  }
+
+  @Test func acceptsTargetFlagsOnlyWhereTheyMeanSomething() throws {
+    #expect(
+      try Command.parse("workspace --auto-back-and-forth 2")
+        == [.workspace(.name("2", autoBackAndForth: true))])
+    #expect(
+      try Command.parse("workspace prev --wrap-around")
+        == [.workspace(.relative(.previous, wrapsAround: true))])
+    #expect(
+      throws: CommandParseError.invalidArgument(command: "workspace", argument: "--wrap-around")
+    ) {
+      try Command.parse("workspace --wrap-around 2")
+    }
+    #expect(
+      throws: CommandParseError.invalidArgument(
+        command: "workspace", argument: "--auto-back-and-forth")
+    ) {
+      try Command.parse("workspace next --auto-back-and-forth")
+    }
+    #expect(
+      throws: CommandParseError.invalidArgument(command: "focus-monitor", argument: "--wrap-around")
+    ) {
+      try Command.parse("focus-monitor --wrap-around left")
+    }
   }
 
   @Test func parsesToggles() throws {

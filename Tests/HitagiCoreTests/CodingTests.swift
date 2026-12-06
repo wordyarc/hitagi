@@ -2,6 +2,8 @@ import Foundation
 import HitagiCore
 import Testing
 
+@testable import HitagiConfig
+
 struct CodingTests {
   @Test(arguments: [
     Event.windowFrameObserved(
@@ -48,17 +50,6 @@ struct CodingTests {
     #expect(throws: (any Error).self) {
       try JSONDecoder().decode([TitlePattern].self, from: Data(#"["("]"#.utf8))
     }
-  }
-
-  @Test func effectsSurviveJSON() throws {
-    var state = CoreState.make(windows: [1, 2])
-    let effects =
-      try state.run("workspace 2") + [
-        .reply(RequestID(rawValue: 1), .failure("x")),
-        .hotkeyFailed(Hotkey(.option, .h), "No window is focused"),
-      ]
-    let data = try JSONEncoder().encode(effects)
-    #expect(try JSONDecoder().decode([Effect].self, from: data) == effects)
   }
 
   @Test func parseErrorsDescribeTheProblem() {

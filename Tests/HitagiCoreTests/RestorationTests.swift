@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 
+@testable import HitagiConfig
 @testable import HitagiCore
 
 struct RestorationTests {
@@ -24,13 +25,13 @@ struct RestorationTests {
 
   @Test func restartRestoresWorkspacesAndTrees() throws {
     let before = try arrangedState()
-    let layout = try #require(before.savedLayout)
+    let layout = try #require(before.savedSession)
     var after = CoreState.make()
-    after.send(.layoutRestored(layout))
-    #expect(after.savedLayout == nil)
+    after.send(.sessionRestored(layout))
+    #expect(after.savedSession == nil)
     after.send(snapshot([1, 2, 3, 4, 5, 6]))
     #expect(after.restoration == nil)
-    #expect(after.savedLayout == layout)
+    #expect(after.savedSession == layout)
     #expect(after.focusedWorkspace == "2")
     #expect(after.tree("1") == before.tree("1"))
     #expect(after.tree("2") == before.tree("2"))
@@ -42,14 +43,14 @@ struct RestorationTests {
     var after = CoreState.make()
     after.send(snapshot([1, 2, 3, 4, 5, 6]))
     #expect(after.workspaces["2"] == nil)
-    after.send(.layoutRestored(try #require(before.savedLayout)))
-    #expect(after.savedLayout == before.savedLayout)
+    after.send(.sessionRestored(try #require(before.savedSession)))
+    #expect(after.savedSession == before.savedSession)
   }
 
   @Test func closedWindowsEndTheRestoration() throws {
     let before = try arrangedState()
     var after = CoreState.make()
-    after.send(.layoutRestored(try #require(before.savedLayout)))
+    after.send(.sessionRestored(try #require(before.savedSession)))
     after.send(snapshot([1, 3, 5]))
     #expect(after.restoration == nil)
     #expect(after.tree("1") == "h[1 3]")
@@ -62,7 +63,7 @@ struct RestorationTests {
   @Test func inputEndsTheRestoration() throws {
     let before = try arrangedState()
     var after = CoreState.make()
-    after.send(.layoutRestored(try #require(before.savedLayout)))
+    after.send(.sessionRestored(try #require(before.savedSession)))
     try after.run("workspace 7")
     after.send(snapshot([1, 2, 3, 4, 5, 6]))
     #expect(Set(after.windows.values.map(\.workspace)) == ["7"])
@@ -73,7 +74,7 @@ struct RestorationTests {
     var after = CoreState.make()
     let stranger = ProcessID(rawValue: 300)
     after.send(.appLaunched(App(pid: stranger, bundleID: nil, name: "Stranger")))
-    after.send(.layoutRestored(try #require(before.savedLayout)))
+    after.send(.sessionRestored(try #require(before.savedSession)))
     after.send(
       .appSnapshot(
         stranger,
@@ -84,7 +85,7 @@ struct RestorationTests {
         ]
       ))
     #expect(after.windows[window(4)]?.workspace == after.focusedWorkspace)
-    #expect(after.workspaces[after.focusedWorkspace]?.tiling.windows == [window(4)])
+    #expect(after.workspaces[after.focusedWorkspace]?.engine.windows == [window(4)])
   }
 
   @Test func layoutsOfQuitAppsAreIgnored() throws {
@@ -92,14 +93,14 @@ struct RestorationTests {
     var after = CoreState(config: gaplessConfig)
     after.send(.configLoaded(gaplessConfig))
     after.send(.monitorsChanged([mainMonitor]))
-    after.send(.layoutRestored(try #require(before.savedLayout)))
+    after.send(.sessionRestored(try #require(before.savedSession)))
     #expect(after.restoration == nil)
     #expect(after.focusedWorkspace == "1")
   }
 
   @Test func savedLayoutsSurviveJSON() throws {
-    let layout = try #require(try arrangedState().savedLayout)
+    let layout = try #require(try arrangedState().savedSession)
     let data = try JSONEncoder().encode(layout)
-    #expect(try JSONDecoder().decode(SavedLayout.self, from: data) == layout)
+    #expect(try JSONDecoder().decode(SavedSession.self, from: data) == layout)
   }
 }

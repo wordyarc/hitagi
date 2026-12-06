@@ -20,15 +20,12 @@ public enum Event: Hashable, Sendable, Codable {
   case command(CommandRequest)
   case configLoaded(Config, errors: [String] = [])
   case configFailed(String)
-  case layoutRestored(SavedLayout)
+  case sessionRestored(SavedSession)
   case terminationRequested
 }
 
-public enum Effect: Hashable, Sendable, Codable {
+public enum Effect: Hashable, Sendable {
   case place(WindowID, ProcessID, Placement, Revision)
-  case coverParkedWindows([ParkingCover])
-  case showTabBars([TabBar])
-  case outlineSelection(SelectionOutline?)
   case focus(WindowID, ProcessID, Revision)
   case releaseFocus(Revision)
   case close(WindowID, ProcessID)
@@ -38,11 +35,11 @@ public enum Effect: Hashable, Sendable, Codable {
   case spawn(String)
   case reloadConfig
   case reply(RequestID, CommandResult)
-  case broadcast(StateChange)
+  case configReloaded(errors: [String])
 }
 
-public enum StateChange: Hashable, Sendable, Codable {
-  case workspaceFocused(String)
+public enum StateChange: Hashable, Sendable {
+  case workspaceFocused(WorkspaceName)
   case windowFocused(WindowID?)
   case modeChanged(String)
   case enabledChanged(Bool)
@@ -50,13 +47,56 @@ public enum StateChange: Hashable, Sendable, Codable {
 }
 
 public func reduce(_ state: inout CoreState, _ event: Event) -> [Effect] {
-  state.revision = state.revision.next()
+  reduce(&state, [event])
+}
+
+public func reduce(_ state: inout CoreState, _ events: [Event]) -> [Effect] {
   var effects: [Effect] = []
-  state.handle(event, effects: &effects)
-  state.arrangeLayouts()
-  state.collectGarbage()
-  effects += state.reconcile()
-  return coalesce(effects)
+  var isReconciled = true
+  for event in Event.deferringFocusObservations(events) {
+    if !isReconciled, event.readsRequests {
+      effects += state.reconcile()
+    }
+    state.revision = state.revision.next()
+    state.handle(event, effects: &effects)
+    state.arrangeLayouts()
+    state.collectGarbage()
+    isReconciled = false
+  }
+  if !isReconciled {
+    effects += state.reconcile()
+  }
+  return coalesce(effects).filter { effect in
+    guard case .place(let id, _, _, _) = effect else { return true }
+    return state.windows[id] != nil
+  }
+}
+
+extension Event {
+  static func deferringFocusObservations(_ events: [Event]) -> [Event] {
+    guard let last = events.lastIndex(where: \.isDeparture) else { return events }
+    let head = events[...last]
+    return head.filter { !$0.isFocusObservation } + head.filter(\.isFocusObservation)
+      + events[(last + 1)...]
+  }
+
+  fileprivate var readsRequests: Bool {
+    switch self {
+    case .windowFrameObserved, .focusObserved, .mouseButtonChanged: true
+    default: false
+    }
+  }
+
+  private var isDeparture: Bool {
+    switch self {
+    case .appTerminated, .appHiddenChanged(_, isHidden: true): true
+    default: false
+    }
+  }
+
+  private var isFocusObservation: Bool {
+    if case .focusObserved = self { true } else { false }
+  }
 }
 
 public func coalesce(_ effects: [Effect]) -> [Effect] {

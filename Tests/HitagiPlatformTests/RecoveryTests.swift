@@ -1,51 +1,9 @@
 import Foundation
 import Testing
 
+@testable import HitagiConfig
 @testable import HitagiCore
 @testable import HitagiPlatform
-
-struct BatchOrderTests {
-  let first = ProcessID(rawValue: 1)
-  let second = ProcessID(rawValue: 2)
-
-  func focus(_ pid: ProcessID) -> DriverMessage {
-    .event(.focusObserved(pid, WindowID(rawValue: 9), afterRevision: .initial))
-  }
-
-  @Test func focusObservedBeforeADepartureWaitsForIt() {
-    let list = DriverMessage.windowList(known: [], entries: [])
-    let messages: [DriverMessage] = [
-      focus(second), list, .event(.appHiddenChanged(first, isHidden: true)),
-      .event(.appTerminated(first)), focus(first),
-    ]
-    #expect(
-      describe(DriverMessage.deferringFocusObservations(messages)) == [
-        "list", "hidden", "terminated", "focus 2", "focus 1",
-      ])
-  }
-
-  @Test func batchesWithoutDeparturesKeepTheirOrder() {
-    let messages: [DriverMessage] = [
-      focus(second), .event(.appHiddenChanged(first, isHidden: false)), focus(first),
-    ]
-    #expect(
-      describe(DriverMessage.deferringFocusObservations(messages)) == [
-        "focus 2", "shown", "focus 1",
-      ])
-  }
-
-  func describe(_ messages: [DriverMessage]) -> [String] {
-    messages.map { message in
-      switch message {
-      case .windowList: "list"
-      case .event(.focusObserved(let pid, _, _)): "focus \(pid.rawValue)"
-      case .event(.appHiddenChanged(_, let isHidden)): isHidden ? "hidden" : "shown"
-      case .event(.appTerminated): "terminated"
-      case .event: "event"
-      }
-    }
-  }
-}
 
 struct WindowRecoveryTests {
   let left = Monitor(
@@ -90,11 +48,11 @@ struct LayoutStoreTests {
   let directory = FileManager.default.temporaryDirectory.appending(
     path: "hitagi-tests-\(UUID().uuidString)", directoryHint: .isDirectory)
 
-  func store(bootTime: Int64) -> LayoutStore {
-    LayoutStore(url: directory.appending(path: LayoutStore.fileName), bootTime: bootTime)
+  func store(bootTime: Int64) -> SessionStore {
+    SessionStore(url: directory.appending(path: SessionStore.fileName), bootTime: bootTime)
   }
 
-  func layout() throws -> SavedLayout {
+  func layout() throws -> SavedSession {
     var state = CoreState(config: .default)
     let pid = ProcessID(rawValue: 7)
     _ = reduce(&state, .monitorsChanged([WindowRecoveryTests().left]))
@@ -105,7 +63,7 @@ struct LayoutStoreTests {
         WindowInfo(
           id: WindowID(rawValue: 1), pid: pid, title: "", subrole: "AXStandardWindow",
           frame: Rect(x: 0, y: 0, width: 100, height: 100))))
-    return try #require(state.savedLayout)
+    return try #require(state.savedSession)
   }
 
   @Test func layoutsSurviveOnlyWithinOneBoot() throws {
@@ -121,6 +79,6 @@ struct LayoutStoreTests {
   }
 
   @Test func bootTimeIsKnown() {
-    #expect(LayoutStore.systemBootTime() > 0)
+    #expect(SessionStore.systemBootTime() > 0)
   }
 }

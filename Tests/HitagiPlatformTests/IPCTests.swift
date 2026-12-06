@@ -109,7 +109,7 @@ struct QueryRendererTests {
   )
 
   func state() -> CoreState {
-    var state = CoreState()
+    var state = CoreState(config: .blank)
     _ = reduce(&state, .monitorsChanged([monitor]))
     _ = reduce(&state, .appLaunched(App(pid: pid, bundleID: "com.example", name: "Example")))
     _ = reduce(
@@ -127,7 +127,7 @@ struct QueryRendererTests {
   @Test func workspacesAreListedInNaturalOrder() {
     #expect(
       QueryRenderer.render(.workspaces, state: state(), json: false)
-        == "1 * on Studio Display (dwindle, 1 windows)\n")
+        == "1 * on Studio Display (tree, 1 windows)\n")
   }
 
   @Test func windowsMentionAppAndWorkspace() {
@@ -152,8 +152,106 @@ struct QueryRendererTests {
       QueryRenderer.lines(for: .configReloaded(errors: ["a.toml:1:1: Oops", "b"]), json: false)
         == "config-error>>a.toml:1:1: Oops\nconfig-error>>b\n")
     #expect(QueryRenderer.lines(for: .enabledChanged(false), json: false) == "enabled>>false\n")
-    #expect(
-      QueryRenderer.lines(for: .modeChanged("service"), json: true)
-        == "{\"event\":\"mode\",\"value\":\"service\"}\n")
+  }
+
+  @Test(arguments: [
+    (StateChange.workspaceFocused("2"), #"{"event":"workspace","workspace":"2"}"#),
+    (.windowFocused(WindowID(rawValue: 5)), #"{"event":"window","window":5}"#),
+    (.windowFocused(nil), #"{"event":"window","window":null}"#),
+    (.modeChanged("resize"), #"{"event":"mode","mode":"resize"}"#),
+    (.enabledChanged(false), #"{"enabled":false,"event":"enabled"}"#),
+    (.configReloaded(errors: []), #"{"errors":[],"event":"config"}"#),
+    (
+      .configReloaded(errors: ["a.toml:1:1: Oops"]),
+      #"{"errors":["a.toml:1:1: Oops"],"event":"config"}"#
+    ),
+  ])
+  func jsonEventsCarryTypedValues(_ change: StateChange, _ line: String) {
+    #expect(QueryRenderer.lines(for: change, json: true) == line + "\n")
+  }
+
+  @Test func jsonQueriesKeepTheirShape() {
+    let state = state()
+    let window = """
+          "app" : "Example",
+          "frame" : {
+            "height" : 575,
+            "width" : 1000,
+            "x" : 0,
+            "y" : 25
+          },
+          "id" : 2,
+          "isFloating" : false,
+          "isFullscreen" : false,
+          "isMinimized" : false,
+          "pid" : 7,
+          "title" : "Notes",
+          "workspace" : "1"
+      """
+    let expected: [(Query, String)] = [
+      (
+        .workspaces,
+        """
+        [
+          {
+            "isFocused" : true,
+            "isVisible" : true,
+            "layout" : "tree",
+            "monitor" : "uuid",
+            "name" : "1",
+            "windows" : [
+              2
+            ]
+          }
+        ]
+        """
+      ),
+      (.windows, "[\n  {\n" + window + "\n  }\n]"),
+      (
+        .monitors,
+        """
+        [
+          {
+            "frame" : {
+              "height" : 600,
+              "width" : 1000,
+              "x" : 0,
+              "y" : 0
+            },
+            "id" : "uuid",
+            "isMain" : true,
+            "name" : "Studio Display",
+            "visibleFrame" : {
+              "height" : 575,
+              "width" : 1000,
+              "x" : 0,
+              "y" : 25
+            },
+            "workspace" : "1"
+          }
+        ]
+        """
+      ),
+      (.focused, "{\n  \"window\" : {\n" + window + "\n  },\n  \"workspace\" : \"1\"\n}"),
+      (.mode, "{\n  \"mode\" : \"main\"\n}"),
+      (
+        .apps,
+        """
+        [
+          {
+            "bundleID" : "com.example",
+            "isHidden" : false,
+            "isResponsive" : true,
+            "name" : "Example",
+            "pid" : 7
+          }
+        ]
+        """
+      ),
+    ]
+    #expect(Set(expected.map(\.0)) == Set(Query.allCases))
+    for (query, json) in expected {
+      #expect(QueryRenderer.render(query, state: state, json: true) == json + "\n", "\(query)")
+    }
   }
 }

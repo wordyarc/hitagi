@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import HitagiConfig
 import HitagiCore
 import HitagiIPC
 
@@ -17,13 +18,17 @@ public final class CoreDriver {
     }
   }
 
+  private enum Lifecycle {
+    case idle
+    case running
+    case terminating
+  }
+
   private static let accessibilityPollInterval = 2.0
   private static let secureInputPollInterval = 2.0
-  private static let reconcileInterval = 5.0
-  private static let reconcileQuietPeriod = 0.25
+  private static let windowListInterval = 5.0
+  private static let windowListQuietPeriod = 0.25
   private static let terminationTimeout = 1.0
-  private static let initialFocusTimeout = 1.0
-  private static let layoutSaveDelay = 1.0
 
   public var onStatusChange: ((Status) -> Void)?
 
@@ -32,31 +37,26 @@ public final class CoreDriver {
   private let focusRevisions = FocusRevisions()
   private let latency = LatencyMonitor()
   private let utility = DispatchSerialQueue(label: "hitagi.utility", qos: .utility)
+  private let axQueue = DispatchSerialQueue(label: "hitagi.ax", qos: .userInitiated)
   private let configWatcher: ConfigWatcher
   private let snapshot: StateSnapshot
   private let accessibility: AccessibilityWatcher
-  private let layoutStore = LayoutStore.standard()
+  private let pool: WorkerPool
+  private let persistence: SessionPersistence
+  private var state = CoreState(config: .default)
+  private var presentation: Presentation?
+  private var lifecycle = Lifecycle.idle
+  private var windowList = WindowListReconciler()
+  private var windowListSchedule = WindowListSchedule()
+  private var pendingWindowList: DispatchWorkItem?
   private var recovery: WindowRecovery.Helper?
-  private var savedLayout: SavedLayout?
-  private var state = CoreState()
-  private var publishedStatus: Status?
   private var recorder: EventRecorder?
   private var system: SystemObserver?
   private var hotkeys: HotkeyCenter?
   private var server: IPCServer?
   private var overlays: Overlays?
   private var timers: [any DispatchSourceTimer] = []
-  private var workers: [ProcessID: AppWorker] = [:]
-  private var seenWindows: Set<WindowID> = []
-  private var pendingReconcile: DispatchWorkItem?
-  private var isLayoutSaveScheduled = false
-  private var windowListSchedule = WindowListSchedule()
   private var terminationHandler: (@MainActor () -> Void)?
-  private var hasAccessibility = false
-  private var isSecureInputEnabled = false
-  private var adoptsSystemFocus = true
-  private var isStarted = false
-  private var isTerminating = false
   private var batchCount = 0
   private var nextTraceID: UInt64 = 1
 
@@ -68,11 +68,15 @@ public final class CoreDriver {
     configWatcher = ConfigWatcher(file: file, queue: utility) { [mailbox] in mailbox.post($0) }
     snapshot = StateSnapshot(state)
     accessibility = AccessibilityWatcher(mailbox: mailbox)
+    pool = WorkerPool(
+      mailbox: mailbox, focusRevisions: focusRevisions, latency: latency, axQueue: axQueue,
+      isReadOnly: options.observesOnly)
+    persistence = SessionPersistence(store: .standard(), queue: utility)
   }
 
   public func start() {
-    guard !isStarted else { return }
-    isStarted = true
+    guard lifecycle == .idle else { return }
+    lifecycle = .running
     mailbox.setHandler { [weak self] in self?.drain() }
     if !options.observesOnly {
       recovery = WindowRecovery.startHelper()
@@ -88,30 +92,30 @@ public final class CoreDriver {
       }
     }
     hotkeys = HotkeyCenter { [weak self] in self?.press($0, delay: $1) }
-    let system = SystemObserver { [weak self] in self?.handle($0) }
+    let system = SystemObserver(mailbox: mailbox) { [pool] in pool.handle($0) }
     system.start()
     self.system = system
 
     mailbox.post(.monitorsChanged(Screens.monitors()))
     configWatcher.start()
-    for app in NSWorkspace.shared.runningApplications where isEligible(app, eagerly: true) {
+    for app in NSWorkspace.shared.runningApplications where app.isManageable(eagerly: true) {
       mailbox.post(.appLaunched(App(app)))
     }
-    if !options.observesOnly, let layout = layoutStore.load() {
-      mailbox.post(.layoutRestored(layout))
+    if !options.observesOnly, let session = persistence.load() {
+      mailbox.post(.sessionRestored(session))
     }
 
     let accessibility = accessibility
-    utility.async {
+    axQueue.async {
       AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), AX.messagingTimeout)
       accessibility.check(prompting: true)
     }
-    schedule(every: Self.accessibilityPollInterval, on: utility) { accessibility.check() }
+    schedule(every: Self.accessibilityPollInterval, on: axQueue) { accessibility.check() }
     checkSecureInput()
     schedule(every: Self.secureInputPollInterval, on: .main) { [weak self] in
       MainActor.assumeIsolated { self?.checkSecureInput() }
     }
-    schedule(every: Self.reconcileInterval, on: .main) { [weak self] in
+    schedule(every: Self.windowListInterval, on: .main) { [weak self] in
       MainActor.assumeIsolated { self?.requestWindowListIfDue() }
     }
 
@@ -127,11 +131,11 @@ public final class CoreDriver {
   }
 
   public func terminate(then completion: @escaping @MainActor () -> Void) {
-    guard isStarted, !isTerminating else {
+    guard lifecycle == .running else {
       completion()
       return
     }
-    isTerminating = true
+    lifecycle = .terminating
     terminationHandler = completion
     hotkeys?.stop()
     system?.stop()
@@ -141,20 +145,12 @@ public final class CoreDriver {
       timer.cancel()
     }
     timers = []
-    pendingReconcile?.cancel()
+    pendingWindowList?.cancel()
     mailbox.post(.terminationRequested)
     drain()
-    saveLayout()
+    persistence.close(saving: sessionToSave)
     overlays?.stop()
-
-    let group = DispatchGroup()
-    for worker in workers.values {
-      group.enter()
-      worker.barrier { group.leave() }
-    }
-    group.notify(queue: .main) { [weak self] in
-      MainActor.assumeIsolated { self?.finishTermination() }
-    }
+    pool.close { [weak self] in self?.finishTermination() }
     DispatchQueue.main.asyncAfter(deadline: .now() + Self.terminationTimeout) { [weak self] in
       MainActor.assumeIsolated { self?.finishTermination() }
     }
@@ -168,12 +164,8 @@ public final class CoreDriver {
     mailbox.post(.command(CommandRequest(commands: [.enable(isEnabled ? .on : .off)])))
   }
 
-  public func focusWorkspace(_ name: String) {
-    mailbox.post(
-      .command(
-        CommandRequest(commands: [
-          .workspace(.name(name), wrapsAround: false, autoBackAndForth: false)
-        ])))
+  public func focusWorkspace(_ name: WorkspaceName) {
+    mailbox.post(.command(CommandRequest(commands: [.workspace(.name(name))])))
   }
 
   public var configEditor: URL {
@@ -194,10 +186,7 @@ public final class CoreDriver {
   private func finishTermination() {
     guard let handler = terminationHandler else { return }
     terminationHandler = nil
-    for worker in workers.values {
-      worker.stop()
-    }
-    workers = [:]
+    pool.stop()
     utility.sync {}
     recovery?.process.terminate()
     handler()
@@ -219,40 +208,8 @@ public final class CoreDriver {
 
   private func checkSecureInput() {
     let isEnabled = IsSecureEventInputEnabled()
-    guard isEnabled != isSecureInputEnabled else { return }
-    isSecureInputEnabled = isEnabled
+    guard isEnabled != state.isSecureInputEnabled else { return }
     mailbox.post(.secureInputChanged(isEnabled: isEnabled))
-  }
-
-  private func handle(_ signal: SystemSignal) {
-    switch signal {
-    case .appLaunched(let app):
-      guard isEligible(app, eagerly: true) else { return }
-      mailbox.post(.appLaunched(App(app)))
-      if hasAccessibility {
-        startWorker(for: app)
-      }
-    case .appTerminated(let pid):
-      workers.removeValue(forKey: pid)?.stop()
-      mailbox.post(.appTerminated(pid))
-    case .appActivated(let pid):
-      if workers[pid] == nil, hasAccessibility,
-        let app = NSRunningApplication(processIdentifier: pid.rawValue),
-        isEligible(app, eagerly: false)
-      {
-        mailbox.post(.appLaunched(App(app)))
-        startWorker(for: app)
-      }
-      workers[pid]?.reportActivation(stamp: focusRevisions.lastApplied)
-    case .appHiddenChanged(let pid, let isHidden):
-      mailbox.post(.appHiddenChanged(pid, isHidden: isHidden))
-    case .monitorsChanged(let monitors):
-      mailbox.post(.monitorsChanged(monitors))
-    case .sessionChanged(let isActive):
-      mailbox.post(.sessionChanged(isActive: isActive))
-    case .mouseButtonChanged(let isPressed, let location):
-      mailbox.post(.mouseButtonChanged(isPressed: isPressed, location: location))
-    }
   }
 
   private func drain(trace: LatencyTrace? = nil) {
@@ -263,53 +220,50 @@ public final class CoreDriver {
     let signposter = Diagnostics.signposts
     let interval = signposter.beginInterval(
       "reduce", id: signposter.makeSignpostID(), "\(messages.count) messages")
-    var effects: [Effect] = []
     var admitted: [Event] = []
-    for message in DriverMessage.deferringFocusObservations(messages) {
-      for event in events(for: message) where admit(event) {
-        admitted.append(event)
-        effects += reduce(&state, event)
-      }
+    for message in messages {
+      admitted += events(for: message).filter(admit)
     }
-    effects = coalesce(effects)
+    let effects = reduce(&state, admitted)
     if !admitted.isEmpty {
       windowListSchedule.noteActivity()
     }
     recorder?.record(batch: batchCount, events: admitted)
     snapshot.publish(state)
-    scheduleLayoutSave()
+    persistence.scheduleSave { [weak self] in self?.sessionToSave }
     perform(effects, trace: trace)
+    present(state.presentation)
     latency.record(.reduce, since: start)
     signposter.endInterval(
       "reduce", interval, "\(effects.count) effects, revision \(self.state.revision.rawValue)")
-    publishStatus()
   }
 
-  private func scheduleLayoutSave() {
-    guard !isLayoutSaveScheduled, !isTerminating else { return }
-    isLayoutSaveScheduled = true
-    DispatchQueue.main.asyncAfter(deadline: .now() + Self.layoutSaveDelay) { [weak self] in
-      MainActor.assumeIsolated {
-        guard let self, !self.isTerminating else { return }
-        self.isLayoutSaveScheduled = false
-        self.saveLayout()
-      }
+  private var sessionToSave: SavedSession? {
+    guard !options.observesOnly, pool.isRunning, state.readiness.isSessionActive else {
+      return nil
     }
+    return state.savedSession
   }
 
-  private func saveLayout() {
-    guard !options.observesOnly, hasAccessibility, state.isSessionActive,
-      let layout = state.savedLayout, layout != savedLayout
-    else { return }
-    savedLayout = layout
-    utility.async { [layoutStore] in layoutStore.save(layout) }
-  }
-
-  private func publishStatus() {
-    let status = state.status
-    guard status != publishedStatus else { return }
-    publishedStatus = status
-    onStatusChange?(status)
+  private func present(_ presentation: Presentation) {
+    let previous = self.presentation
+    guard presentation != previous else { return }
+    self.presentation = presentation
+    if presentation.covers != previous?.covers {
+      overlays?.show(presentation.covers)
+    }
+    if presentation.tabBars != previous?.tabBars {
+      overlays?.show(presentation.tabBars)
+    }
+    if presentation.selection != previous?.selection {
+      overlays?.show(presentation.selection)
+    }
+    for change in previous.map(presentation.changes(since:)) ?? [] {
+      server?.broadcast(change)
+    }
+    if presentation.status != previous?.status {
+      onStatusChange?(presentation.status)
+    }
   }
 
   private func events(for message: DriverMessage) -> [Event] {
@@ -317,37 +271,36 @@ public final class CoreDriver {
     case .event(let event):
       [event]
     case .windowList(let known, let entries):
-      reconcile(known: known, entries: entries)
+      reconcileWindowList(known: known, entries: entries)
     }
   }
 
   private func admit(_ event: Event) -> Bool {
     switch event {
     case .appSnapshot(let pid, let infos):
-      guard workers[pid] != nil else { return false }
-      seenWindows.formUnion(infos.map(\.id))
+      guard pool.contains(pid) else { return false }
+      windowList.noteReported(infos.map(\.id))
     case .windowCreated(let info):
-      guard workers[info.pid] != nil else { return false }
-      seenWindows.insert(info.id)
-      scheduleReconcile()
+      guard pool.contains(info.pid) else { return false }
+      windowList.noteReported([info.id])
+      scheduleWindowList()
     case .windowDestroyed(let id):
-      seenWindows.remove(id)
-      scheduleReconcile()
+      windowList.noteDestroyed(id)
+      scheduleWindowList()
     case .focusObserved(let pid, _, _):
-      guard workers[pid] != nil else { return false }
-      adoptsSystemFocus = false
+      guard pool.contains(pid) else { return false }
+      pool.noteFocusObserved()
     case .appResponsivenessChanged(let pid, _):
-      guard workers[pid] != nil else { return false }
-    case .accessibilityChanged(let isGranted):
-      guard isGranted != hasAccessibility else { break }
-      hasAccessibility = isGranted
-      if isGranted {
-        startWorkers()
-      } else {
-        stopWorkers()
+      guard pool.contains(pid) else { return false }
+    case .accessibilityChanged(true):
+      if lifecycle == .running {
+        pool.start()
       }
+    case .accessibilityChanged(false):
+      pool.stop()
+      windowList.reset()
     case .sessionChanged(true):
-      scheduleReconcile()
+      scheduleWindowList()
     default:
       break
     }
@@ -356,43 +309,13 @@ public final class CoreDriver {
 
   private func perform(_ effects: [Effect], trace: LatencyTrace?) {
     var routed: [ProcessID: [Effect]] = [:]
-    var covers: [ParkingCover]?
-    var tabBars: [TabBar]?
-    var selection: SelectionOutline??
     for effect in effects {
       switch effect {
-      case .place(_, let pid, _, _), .close(_, let pid), .requestSnapshot(let pid):
+      case .place(_, let pid, _, _), .close(_, let pid), .requestSnapshot(let pid),
+        .focus(_, let pid, _):
         routed[pid, default: []].append(effect)
-      case .coverParkedWindows(let list):
-        covers = list
-      case .showTabBars(let bars):
-        tabBars = bars
-      case .outlineSelection(let outline):
-        selection = .some(outline)
-      case .focus(_, let pid, let revision):
-        focusRevisions.request(revision)
-        if adoptsSystemFocus {
-          focusRevisions.markApplied(revision)
-        } else {
-          routed[pid, default: []].append(effect)
-        }
       case .releaseFocus(let revision):
-        focusRevisions.request(revision)
-        if adoptsSystemFocus || options.observesOnly {
-          focusRevisions.markApplied(revision)
-        } else {
-          utility.async { [focusRevisions] in
-            if !focusRevisions.isSuperseded(revision) {
-              do throws(AXFailure) {
-                try AX.activateOwnApplication()
-              } catch {
-                Diagnostics.driver.notice(
-                  "Cannot release the focus: AX error \(error.code.rawValue)")
-              }
-            }
-            focusRevisions.markApplied(revision)
-          }
-        }
+        pool.releaseFocus(revision)
       case .registerHotkeys(let list):
         if !options.observesOnly {
           hotkeys?.register(list)
@@ -406,93 +329,20 @@ public final class CoreDriver {
         configWatcher.reload()
       case .reply(let id, let result):
         server?.reply(id, result)
-      case .broadcast(let change):
-        server?.broadcast(change)
+      case .configReloaded(let errors):
+        server?.broadcast(.configReloaded(errors: errors))
       }
     }
-    let recipients = routed.keys.filter { workers[$0] != nil }.count
-    if let trace, recipients > 0 {
-      latency.begin(trace, workers: recipients)
-    }
-    for (pid, effects) in routed.sorted(by: { $0.key < $1.key }) {
-      if options.observesOnly {
-        for effect in effects {
-          Diagnostics.driver.debug("Would apply \(String(describing: effect), privacy: .public)")
-        }
-      }
-      if let worker = workers[pid] {
-        worker.submit(effects, trace: trace)
-      } else {
-        for case .focus(_, _, let revision) in effects {
-          focusRevisions.markApplied(revision)
-        }
-      }
-    }
-    if let covers {
-      overlays?.show(covers)
-    }
-    if let tabBars {
-      overlays?.show(tabBars)
-    }
-    if let selection {
-      overlays?.show(selection)
-    }
+    pool.deliver(routed, trace: trace)
   }
 
-  private func startWorkers() {
-    for app in NSWorkspace.shared.runningApplications where isEligible(app, eagerly: true) {
-      startWorker(for: app)
-    }
-    adoptsSystemFocus = true
-    if let frontmost = NSWorkspace.shared.frontmostApplication {
-      workers[ProcessID(rawValue: frontmost.processIdentifier)]?.reportActivation(
-        stamp: focusRevisions.lastApplied)
-    }
-    DispatchQueue.main.asyncAfter(deadline: .now() + Self.initialFocusTimeout) { [weak self] in
-      MainActor.assumeIsolated { self?.adoptsSystemFocus = false }
-    }
-  }
-
-  private func stopWorkers() {
-    for worker in workers.values {
-      worker.stop()
-    }
-    workers = [:]
-    seenWindows = []
-  }
-
-  private func startWorker(for app: NSRunningApplication) {
-    let pid = ProcessID(rawValue: app.processIdentifier)
-    guard workers[pid] == nil, !app.isTerminated, !isTerminating else { return }
-    let worker = AppWorker(
-      application: app,
-      events: mailbox,
-      focusRevisions: focusRevisions,
-      latency: latency,
-      isReadOnly: options.observesOnly
-    )
-    workers[pid] = worker
-    worker.start()
-  }
-
-  private func isEligible(_ app: NSRunningApplication, eagerly: Bool) -> Bool {
-    guard app.processIdentifier > 0, app.processIdentifier != getpid(), !app.isTerminated else {
-      return false
-    }
-    switch app.activationPolicy {
-    case .regular: return true
-    case .accessory: return !eagerly
-    default: return false
-    }
-  }
-
-  private func scheduleReconcile() {
-    pendingReconcile?.cancel()
+  private func scheduleWindowList() {
+    pendingWindowList?.cancel()
     let work = DispatchWorkItem { [weak self] in
       MainActor.assumeIsolated { self?.requestWindowList() }
     }
-    pendingReconcile = work
-    DispatchQueue.main.asyncAfter(deadline: .now() + Self.reconcileQuietPeriod, execute: work)
+    pendingWindowList = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.windowListQuietPeriod, execute: work)
   }
 
   private func requestWindowListIfDue() {
@@ -501,8 +351,8 @@ public final class CoreDriver {
   }
 
   private func requestWindowList() {
-    pendingReconcile = nil
-    guard hasAccessibility, state.isSessionActive, !isTerminating else { return }
+    pendingWindowList = nil
+    guard pool.isRunning, state.readiness.isSessionActive, lifecycle == .running else { return }
     windowListSchedule.noteRequest(at: uptimeNanoseconds())
     let known = Set(state.windows.keys)
     let mailbox = mailbox
@@ -511,28 +361,14 @@ public final class CoreDriver {
     }
   }
 
-  private func reconcile(known: Set<WindowID>, entries: [WindowListEntry]) -> [Event] {
-    guard state.isSessionActive, hasAccessibility else { return [] }
-    let present = Set(entries.map(\.id))
-    let destroyed = known.subtracting(present).sorted().filter { state.windows[$0] != nil }
-    var unknownOwners: Set<ProcessID> = []
-    for entry in entries
-    where entry.layer == 0 && entry.isOnScreen && entry.pid.rawValue != getpid()
-      && seenWindows.insert(entry.id).inserted
-    {
-      unknownOwners.insert(entry.pid)
+  private func reconcileWindowList(known: Set<WindowID>, entries: [WindowListEntry]) -> [Event] {
+    guard state.readiness.isSessionActive, pool.isRunning else { return [] }
+    let changes = windowList.reconcile(
+      known: known, entries: entries, ownPID: ProcessID(rawValue: getpid()))
+    for pid in changes.unknownOwners {
+      pool.refresh(pid)
     }
-    for pid in unknownOwners.sorted() {
-      if let worker = workers[pid] {
-        worker.submit([.requestSnapshot(pid)])
-      } else if let app = NSRunningApplication(processIdentifier: pid.rawValue),
-        isEligible(app, eagerly: false)
-      {
-        mailbox.post(.appLaunched(App(app)))
-        startWorker(for: app)
-      }
-    }
-    return destroyed.map(Event.windowDestroyed)
+    return changes.vanished.filter { state.windows[$0] != nil }.map(Event.windowDestroyed)
   }
 
   private func schedule(
@@ -543,16 +379,5 @@ public final class CoreDriver {
     timer.setEventHandler(handler: handler)
     timer.resume()
     timers.append(timer)
-  }
-}
-
-extension App {
-  fileprivate init(_ app: NSRunningApplication) {
-    self.init(
-      pid: ProcessID(rawValue: app.processIdentifier),
-      bundleID: app.bundleIdentifier,
-      name: app.localizedName ?? "",
-      isHidden: app.isHidden
-    )
   }
 }

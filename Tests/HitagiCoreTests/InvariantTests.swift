@@ -1,5 +1,6 @@
 import Testing
 
+@testable import HitagiConfig
 @testable import HitagiCore
 
 struct InvariantTests {
@@ -80,7 +81,7 @@ struct InvariantTests {
 
   func check(_ state: CoreState, effects: [Effect], context: String) {
     let comment = Comment(rawValue: context)
-    var seen: [WindowID: String] = [:]
+    var seen: [WindowID: WorkspaceName] = [:]
     for name in state.workspaces.keys.sorted() {
       let space = state.workspaces[name]!
       for id in space.windows {
@@ -94,11 +95,11 @@ struct InvariantTests {
         let monitor = state.monitor(of: name)
       {
         let area = state.tilingArea(of: monitor)
-        let frames = state.frames(of: name).filter { space.tiling.contains($0.key) }.sorted {
+        let frames = state.frames(of: name).filter { space.engine.contains($0.key) }.sorted {
           $0.key < $1.key
         }
         for (offset, entry) in frames.enumerated() {
-          if space.layout == .scroll {
+          if space.layoutKind == .scroll {
             #expect(entry.value.maxX > area.minX && entry.value.minX < area.maxX, comment)
             #expect(
               !state.monitors.contains { $0.id != monitor.id && $0.frame.intersects(entry.value) },
@@ -107,16 +108,18 @@ struct InvariantTests {
             #expect(entry.value.minX >= area.minX && entry.value.maxX <= area.maxX, comment)
           }
           #expect(entry.value.minY >= area.minY && entry.value.maxY <= area.maxY, comment)
-          if space.layout != .scroll || state.monitors.count == 1 {
+          if space.layoutKind != .scroll || state.monitors.count == 1 {
             for other in frames[(offset + 1)...] {
               #expect(!entry.value.intersects(other.value), comment)
             }
           }
         }
       }
-      if state.canManageWindows, state.isVisible(name), let monitor = state.monitor(of: name) {
-        for id in space.tiling.windows where state.isLaidOut(id) {
-          guard case .frame(let placed)? = state.windows[id]?.requested else { continue }
+      if state.readiness.canManageWindows, state.isVisible(name),
+        let monitor = state.monitor(of: name)
+      {
+        for id in space.engine.windows where state.isLaidOut(id) {
+          guard case .frame(let placed)? = state.windows[id]?.request.placement else { continue }
           #expect(placed.intersects(monitor.frame), comment)
           #expect(
             !state.monitors.contains { $0.id != monitor.id && $0.frame.intersects(placed) },
@@ -125,7 +128,7 @@ struct InvariantTests {
       }
     }
     #expect(Set(seen.keys) == Set(state.windows.keys), comment)
-    for cover in state.announcedCovers {
+    for cover in state.presentation.covers {
       guard let monitor = state.monitor(withID: cover.monitor) else {
         Issue.record("a cover on a missing monitor: \(comment)")
         continue
@@ -134,7 +137,8 @@ struct InvariantTests {
       #expect(
         cover.frame.minX >= monitor.frame.minX && cover.frame.maxX <= monitor.frame.maxX, comment)
       for id in cover.windows {
-        guard let window = state.windows[id], case .frame(let placed)? = window.requested else {
+        guard let window = state.windows[id], case .frame(let placed)? = window.request.placement
+        else {
           Issue.record("a cover over a window without a frame: \(comment)")
           continue
         }
@@ -172,7 +176,7 @@ struct InvariantTests {
       #expect((master.count ?? 1) >= 1, comment)
       #expect(master.size.map { (0.05...0.95).contains($0) } ?? true, comment)
       #expect(Set(master.tree(context).windows) == Set(master.windows), comment)
-    case .strip(let strip):
+    case .scroll(let strip):
       #expect(strip.columns.allSatisfy { !$0.windows.isEmpty }, comment)
       #expect(strip.columns.allSatisfy { (0.05...1).contains($0.width) }, comment)
       #expect(strip.anchor.map { strip.column(of: $0) != nil } ?? true, comment)

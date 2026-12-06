@@ -3,52 +3,43 @@ import Foundation
 public struct CoreState: Equatable, Sendable {
   public internal(set) var config: Config
   public internal(set) var monitors: [Monitor] = []
-  public internal(set) var workspaces: [String: Workspace] = [:]
+  public internal(set) var workspaces: [WorkspaceName: Workspace] = [:]
   public internal(set) var windows: [WindowID: Window] = [:]
   public internal(set) var apps: [ProcessID: App] = [:]
-  public internal(set) var visibleWorkspaces: [MonitorID: String] = [:]
-  public internal(set) var focusedWorkspace: String
-  public internal(set) var previousWorkspace: String?
+  public internal(set) var visibleWorkspaces: [MonitorID: WorkspaceName] = [:]
+  public internal(set) var focusedWorkspace: WorkspaceName
+  public internal(set) var previousWorkspace: WorkspaceName?
   public internal(set) var mode = Config.mainMode
   public internal(set) var revision = Revision.initial
-  public internal(set) var isEnabled = true
-  public internal(set) var isSessionActive = true
-  public internal(set) var isAccessibilityGranted = true
+  public internal(set) var readiness = Readiness()
   public internal(set) var isSecureInputEnabled = false
-  public internal(set) var isTerminating = false
   public internal(set) var configErrors: [String] = []
+  public internal(set) var presentation: Presentation
   var hasLoadedConfig = false
   var pendingConfigReplies: [RequestID] = []
   var isMouseDown = false
-  var requestedFocus: WindowID?
-  var focusTarget: WindowID?
-  var pendingFocusRevision = Revision.initial
-  var detachedVisibleWorkspaces: [MonitorID: String] = [:]
-  var announcedWorkspace: String?
-  var announcedWindow: WindowID?
-  var announcedCovers: [ParkingCover] = []
-  var announcedTabBars: [TabBar] = []
-  var announcedSelection: SelectionOutline?
+  var focusTracking = FocusTracking()
+  var detachedVisibleWorkspaces: [MonitorID: WorkspaceName] = [:]
   var restoration: Restoration?
 
-  public init(config: Config = .default) {
+  public init(config: Config) {
     self.config = config
     focusedWorkspace = config.persistentWorkspaces.first ?? "1"
+    presentation = Presentation(
+      status: Status(
+        workspace: focusedWorkspace, mode: mode, isEnabled: true, isAccessibilityGranted: true,
+        isSecureInputEnabled: false, configErrors: []))
     for name in config.persistentWorkspaces + [focusedWorkspace] {
       ensureWorkspace(name)
     }
-  }
-
-  public var canManageWindows: Bool {
-    isEnabled && isSessionActive && isAccessibilityGranted && !isTerminating
   }
 
   public var status: Status {
     Status(
       workspace: focusedWorkspace,
       mode: mode,
-      isEnabled: isEnabled,
-      isAccessibilityGranted: isAccessibilityGranted,
+      isEnabled: readiness.isEnabled,
+      isAccessibilityGranted: readiness.isAccessibilityGranted,
       isSecureInputEnabled: isSecureInputEnabled,
       configErrors: configErrors
     )
@@ -70,7 +61,7 @@ public struct CoreState: Equatable, Sendable {
     }
   }
 
-  private func appNames(in name: String) -> [String] {
+  private func appNames(in name: WorkspaceName) -> [String] {
     guard let space = workspaces[name] else { return [] }
     let members = space.windows
     let present = Set(members)
@@ -87,7 +78,8 @@ public struct CoreState: Equatable, Sendable {
 
   var activeBindings: [Keybinding] {
     let bindings = config.bindings(in: mode)
-    return isEnabled ? bindings : bindings.filter { $0.commands.contains(where: \.isEnable) }
+    return readiness.isEnabled
+      ? bindings : bindings.filter { $0.commands.contains(where: \.isEnable) }
   }
 
   public var focusedWindow: WindowID? {
@@ -98,24 +90,24 @@ public struct CoreState: Equatable, Sendable {
     monitor(of: focusedWorkspace)
   }
 
-  public func monitor(of workspace: String) -> Monitor? {
+  public func monitor(of workspace: WorkspaceName) -> Monitor? {
     workspaces[workspace]?.monitor.flatMap(monitor(withID:))
   }
 
-  public func isVisible(_ workspace: String) -> Bool {
+  public func isVisible(_ workspace: WorkspaceName) -> Bool {
     guard let monitor = workspaces[workspace]?.monitor else { return false }
     return visibleWorkspaces[monitor] == workspace
   }
 
-  public func frames(of workspace: String) -> [WindowID: Rect] {
+  public func frames(of workspace: WorkspaceName) -> [WindowID: Rect] {
     frames(of: workspace, revealing: false)
   }
 
-  func frames(of workspace: String, revealing: Bool) -> [WindowID: Rect] {
+  func frames(of workspace: WorkspaceName, revealing: Bool) -> [WindowID: Rect] {
     frames(of: workspace, arranged: arrangement(of: workspace), revealing: revealing)
   }
 
-  func frames(of workspace: String, arranged arrangement: Arrangement, revealing: Bool)
+  func frames(of workspace: WorkspaceName, arranged arrangement: Arrangement, revealing: Bool)
     -> [WindowID: Rect]
   {
     guard let space = workspaces[workspace], let monitor = monitor(of: workspace) else {
@@ -143,7 +135,9 @@ public struct CoreState: Equatable, Sendable {
     return frames
   }
 
-  func parkedFrames(of workspace: String, arranged arrangement: Arrangement) -> [WindowID: Rect] {
+  func parkedFrames(of workspace: WorkspaceName, arranged arrangement: Arrangement) -> [WindowID:
+    Rect]
+  {
     guard let space = workspaces[workspace], let monitor = monitor(of: workspace) else {
       return [:]
     }
@@ -179,18 +173,14 @@ public struct CoreState: Equatable, Sendable {
     monitor.visibleFrame.inset(by: config.outerGaps).rounded()
   }
 
-  func sortedWorkspaceNames(on monitor: MonitorID? = nil) -> [String] {
+  func sortedWorkspaceNames(on monitor: MonitorID? = nil) -> [WorkspaceName] {
     workspaces.values
       .filter { monitor == nil || $0.monitor == monitor }
       .map(\.name)
-      .sorted(by: Self.precedes)
+      .sorted()
   }
 
-  static func precedes(_ name: String, _ other: String) -> Bool {
-    name.compare(other, options: .numeric) == .orderedAscending
-  }
-
-  mutating func ensureWorkspace(_ name: String, preferring preferred: MonitorID? = nil) {
+  mutating func ensureWorkspace(_ name: WorkspaceName, preferring preferred: MonitorID? = nil) {
     guard workspaces[name] == nil else { return }
     let assigned = config.settings(of: name)?.monitor?.resolve(in: monitors)
     let monitor =
@@ -200,7 +190,7 @@ public struct CoreState: Equatable, Sendable {
     workspaces[name] = Workspace(name: name, tiling: tiling, monitor: monitor?.id)
   }
 
-  mutating func show(_ name: String) {
+  mutating func show(_ name: WorkspaceName) {
     ensureWorkspace(name)
     guard let space = workspaces[name] else { return }
     let monitor = space.monitor.flatMap(monitor(withID:)) ?? focusedMonitor ?? monitors.first
@@ -211,7 +201,7 @@ public struct CoreState: Equatable, Sendable {
     visibleWorkspaces[monitor.id] = name
   }
 
-  mutating func focusWorkspace(_ name: String) {
+  mutating func focusWorkspace(_ name: WorkspaceName) {
     ensureWorkspace(name)
     if name != focusedWorkspace {
       previousWorkspace = focusedWorkspace
@@ -232,7 +222,8 @@ public struct CoreState: Equatable, Sendable {
   }
 
   mutating func relocate(
-    _ name: String, to monitorID: MonitorID?, rehoming: Bool, previousMonitors: [Monitor]? = nil
+    _ name: WorkspaceName, to monitorID: MonitorID?, rehoming: Bool,
+    previousMonitors: [Monitor]? = nil
   ) {
     guard let space = workspaces[name] else { return }
     let known = (previousMonitors ?? []) + monitors
@@ -252,13 +243,13 @@ public struct CoreState: Equatable, Sendable {
     }
   }
 
-  func freshWorkspaceName() -> String {
+  func freshWorkspaceName() -> WorkspaceName {
     var number = 1
-    while workspaces[String(number)] != nil { number += 1 }
-    return String(number)
+    while workspaces[WorkspaceName(rawValue: String(number))] != nil { number += 1 }
+    return WorkspaceName(rawValue: String(number))
   }
 
-  func replacementWorkspace(for monitor: MonitorID) -> String {
+  func replacementWorkspace(for monitor: MonitorID) -> WorkspaceName {
     let visible = Set(visibleWorkspaces.values)
     return sortedWorkspaceNames(on: monitor).first { !visible.contains($0) } ?? freshWorkspaceName()
   }

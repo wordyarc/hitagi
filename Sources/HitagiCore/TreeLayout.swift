@@ -10,7 +10,7 @@ enum TreeStyle: Hashable, Sendable, Codable {
   }
 }
 
-struct TreeLayout: Hashable, Sendable, Codable {
+struct TreeLayout: TilingEngine {
   var style: TreeStyle
   var root: Container
 
@@ -38,8 +38,16 @@ struct TreeLayout: Hashable, Sendable, Codable {
 }
 
 extension TreeLayout {
-  func frames(_ context: LayoutContext) -> [WindowID: Rect] {
-    root.arrangement(context).frames
+  var kind: LayoutKind { style.kind }
+  var windows: [WindowID] { root.windows }
+  var tiling: Tiling { .tree(self) }
+
+  func contains(_ window: WindowID) -> Bool {
+    root.contains(window)
+  }
+
+  func arrangement(_ context: LayoutContext) -> Arrangement {
+    root.arrangement(context)
   }
 
   func selectionLimit(of window: WindowID) -> Int? {
@@ -68,7 +76,7 @@ extension TreeLayout {
     target(of: id, context: context).flatMap { root.neighbor(at: $0, direction, context: context) }
   }
 
-  func dropAxis(beside target: WindowID, frame: Rect) -> Orientation? {
+  func dropAxis(beside target: WindowID, frame: Rect, context: LayoutContext) -> Orientation? {
     guard let path = root.path(to: target) else { return nil }
     return style == .dwindle ? frame.longAxis : root.container(at: path.dropLast()).axis
   }
@@ -80,13 +88,13 @@ extension TreeLayout {
   }
 
   mutating func insert(
-    _ id: WindowID, beside neighbor: WindowID?, before: Bool?, context: LayoutContext
+    _ id: WindowID, beside neighbor: WindowID?, side: InsertionSide?, context: LayoutContext
   ) {
     let recent = context.mostRecent(of: root.windows)
     switch style {
     case .tree:
       if let anchor = neighbor ?? recent, var path = root.path(to: anchor) {
-        if before != true {
+        if side != .before {
           path[path.count - 1] += 1
         }
         root.insert(.window(id), at: path)
@@ -97,7 +105,7 @@ extension TreeLayout {
       if let anchor = neighbor ?? recent ?? root.windows.last {
         divide(
           anchor, with: id, along: splitAxis(of: anchor, context: context),
-          before: before ?? context.settings.dwindle.placesNewWindowFirst)
+          before: side.map { $0 == .before } ?? context.settings.dwindle.placesNewWindowFirst)
       } else {
         root = Container(
           orientation: context.monitorAxis ?? .horizontal, children: [Child(.window(id))])
@@ -173,7 +181,7 @@ extension TreeLayout {
     root.resize(id, from: origin, to: frame, laidOutAt: laidOut, context: context)
   }
 
-  mutating func follow(_ context: LayoutContext) {
+  mutating func follow(_ previous: LayoutSettings, context: LayoutContext) {
     normalize(context)
   }
 

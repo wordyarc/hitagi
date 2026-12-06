@@ -1,4 +1,5 @@
 import Foundation
+import HitagiConfig
 import HitagiCore
 import HitagiIPC
 

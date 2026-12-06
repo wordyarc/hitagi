@@ -1,5 +1,6 @@
 import Testing
 
+@testable import HitagiConfig
 @testable import HitagiCore
 
 private let scrollConfig = gaplessConfig.with { $0.layout.defaultKind = .scroll }
@@ -18,7 +19,8 @@ struct ScrollLayoutTests {
     #expect(state.tree() == "s[1 | 2 | 3]")
     #expect(state.frame(of: 1) == nil)
     #expect(
-      state.windows[window(1)]?.requested == .frame(Rect(x: -499, y: 0, width: 500, height: 600)))
+      state.windows[window(1)]?.request.placement
+        == .frame(Rect(x: -499, y: 0, width: 500, height: 600)))
     #expect(state.frame(of: 2) == Rect(x: 0, y: 0, width: 500, height: 600))
     #expect(state.frame(of: 3) == Rect(x: 500, y: 0, width: 500, height: 600))
   }
@@ -58,33 +60,35 @@ struct ScrollLayoutTests {
     var parked = CoreState.make(
       config: scrollConfig, monitors: [mainMonitor, rightMonitor], windows: [1, 2, 3])
     #expect(
-      parked.windows[window(1)]?.requested == .frame(Rect(x: -499, y: 0, width: 500, height: 600)))
+      parked.windows[window(1)]?.request.placement
+        == .frame(Rect(x: -499, y: 0, width: 500, height: 600)))
     try parked.run("focus left")
     try parked.run("focus left")
     #expect(parked.frame(of: 3) == nil)
     #expect(
-      parked.windows[window(3)]?.requested == .frame(Rect(x: 500, y: 0, width: 500, height: 600)))
-    #expect(parked.announcedCovers.isEmpty)
+      parked.windows[window(3)]?.request.placement
+        == .frame(Rect(x: 500, y: 0, width: 500, height: 600)))
+    #expect(parked.presentation.covers.isEmpty)
   }
 
   @Test func sliversOfParkedColumnsAreCoveredAtTheEdgeOfTheirMonitor() throws {
     var state = CoreState.make(config: scrollConfig, windows: [1, 2, 3])
     #expect(
-      state.announcedCovers == [
+      state.presentation.covers == [
         ParkingCover(
           monitor: mainMonitor.id, side: .left, frame: Rect(x: 0, y: 0, width: 1, height: 600),
           windows: [window(1)])
       ])
     try state.run("focus left")
-    let effects = try state.run("focus left")
+    try state.run("focus left")
     #expect(
-      effects.contains(
-        .coverParkedWindows([
-          ParkingCover(
-            monitor: mainMonitor.id, side: .right,
-            frame: Rect(x: 999, y: 0, width: 1, height: 600), windows: [window(3)])
-        ])))
-    #expect(try state.run("enable off").contains(.coverParkedWindows([])))
+      state.presentation.covers == [
+        ParkingCover(
+          monitor: mainMonitor.id, side: .right,
+          frame: Rect(x: 999, y: 0, width: 1, height: 600), windows: [window(3)])
+      ])
+    try state.run("enable off")
+    #expect(state.presentation.covers.isEmpty)
   }
 
   @Test func pausingBringsEveryColumnInsideItsMonitor() throws {
@@ -189,7 +193,7 @@ struct ScrollLayoutTests {
     try before.run("column-width 30%")
     try before.run("focus left")
     var after = CoreState.make(config: scrollConfig)
-    after.send(.layoutRestored(try #require(before.savedLayout)))
+    after.send(.sessionRestored(try #require(before.savedSession)))
     after.send(.appSnapshot(pid, [1, 2, 3, 4].map { info($0) }))
     #expect(after.restoration == nil)
     #expect(after.workspaces["1"]?.tiling == before.workspaces["1"]?.tiling)

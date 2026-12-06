@@ -1,3 +1,5 @@
+import Foundation
+
 struct TOMLPosition: Hashable, Sendable {
   var line: Int
   var column: Int

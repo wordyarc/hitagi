@@ -2,6 +2,7 @@ import Foundation
 import HitagiCore
 import Testing
 
+@testable import HitagiConfig
 @testable import HitagiPlatform
 
 private struct TemporaryDirectory {

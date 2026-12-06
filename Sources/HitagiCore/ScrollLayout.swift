@@ -9,20 +9,31 @@ struct Column: Hashable, Sendable, Codable {
   }
 }
 
-struct StripLayout: Hashable, Sendable, Codable {
+struct ScrollLayout: TilingEngine {
   var columns: [Column] = []
   var anchor: WindowID?
   var scroll = 0.0
 }
 
-extension StripLayout {
+extension ScrollLayout {
   init(windows order: [WindowID], context: LayoutContext) {
     self.init(columns: order.map { Column([$0], width: context.settings.scroll.columnWidth) })
     arrange(context)
   }
 
+  var kind: LayoutKind { .scroll }
+  var tiling: Tiling { .scroll(self) }
+
   var windows: [WindowID] {
     columns.flatMap(\.windows)
+  }
+
+  func contains(_ window: WindowID) -> Bool {
+    column(of: window) != nil
+  }
+
+  func arrangement(_ context: LayoutContext) -> Arrangement {
+    Arrangement(frames: frames(context))
   }
 
   func column(of window: WindowID) -> Int? {
@@ -55,11 +66,11 @@ extension StripLayout {
     }
   }
 
-  func dropAxis(beside target: WindowID) -> Orientation? {
+  func dropAxis(beside target: WindowID, frame: Rect, context: LayoutContext) -> Orientation? {
     column(of: target) == nil ? nil : .horizontal
   }
 
-  func pruned(keeping windows: Set<WindowID>) -> StripLayout {
+  func pruned(keeping windows: Set<WindowID>) -> ScrollLayout {
     var strip = self
     strip.columns = columns.compactMap { column in
       var column = column
@@ -74,11 +85,11 @@ extension StripLayout {
   }
 
   mutating func insert(
-    _ window: WindowID, beside neighbor: WindowID?, before: Bool?, context: LayoutContext
+    _ window: WindowID, beside neighbor: WindowID?, side: InsertionSide?, context: LayoutContext
   ) {
     let index =
       (neighbor ?? context.mostRecent(of: windows)).flatMap(column(of:)).map {
-        before == true ? $0 : $0 + 1
+        side == .before ? $0 : $0 + 1
       } ?? columns.count
     columns.insert(Column([window], width: context.settings.scroll.columnWidth), at: index)
     reveal(window, context: context)
@@ -86,7 +97,7 @@ extension StripLayout {
 
   mutating func remove(_ window: WindowID, context: LayoutContext) {
     guard let index = column(of: window) else { return }
-    func removal(_ strip: inout StripLayout) {
+    func removal(_ strip: inout ScrollLayout) {
       strip.columns[index].windows.removeAll { $0 == window }
       if strip.columns[index].windows.isEmpty {
         strip.columns.remove(at: index)
@@ -248,7 +259,7 @@ extension StripLayout {
   }
 
   private mutating func keepingView(
-    _ context: LayoutContext, _ change: (inout StripLayout) -> Void
+    _ context: LayoutContext, _ change: (inout ScrollLayout) -> Void
   ) {
     let view = context.area?.width
     let start = view.map { viewStart(at: starts(along: $0, context: context)) }

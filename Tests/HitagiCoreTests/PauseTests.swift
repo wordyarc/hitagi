@@ -1,5 +1,6 @@
 import Testing
 
+@testable import HitagiConfig
 @testable import HitagiCore
 
 struct PauseTests {
@@ -7,12 +8,13 @@ struct PauseTests {
     var state = CoreState.make(windows: [1])
     try state.run("workspace 2")
     state.send(.windowCreated(info(2)))
+    let running = state.presentation
     let paused = try state.run("enable off")
-    #expect(!state.isEnabled)
+    #expect(!state.readiness.isEnabled)
     #expect(
       placements(in: paused) == [window(1): .frame(Rect(x: 0, y: 0, width: 1000, height: 600))])
     #expect(paused.contains(.registerHotkeys([])))
-    #expect(paused.contains(.broadcast(.enabledChanged(false))))
+    #expect(state.presentation.changes(since: running) == [.enabledChanged(false)])
 
     #expect(placements(in: state.send(.windowCreated(info(3)))).isEmpty)
     let refused = state.send(
@@ -27,10 +29,11 @@ struct PauseTests {
     state.send(.windowCreated(info(2)))
     try state.run("enable toggle")
     state.send(.windowCreated(info(3)))
+    let paused = state.presentation
     let resumed = try state.run("enable toggle")
-    #expect(state.isEnabled)
+    #expect(state.readiness.isEnabled)
     #expect(resumed.contains(.requestSnapshot(pid)))
-    #expect(resumed.contains(.broadcast(.enabledChanged(true))))
+    #expect(state.presentation.changes(since: paused).contains(.enabledChanged(true)))
     #expect(resumed.contains(.registerHotkeys(Config.default.bindings(in: "main").map(\.hotkey))))
     #expect(
       placements(in: resumed) == [
@@ -62,7 +65,7 @@ struct PauseTests {
     #expect(paused.contains(.registerHotkeys([pause])))
     #expect(state.send(.hotkeyPressed(focusLeft)).isEmpty)
     let resumed = state.send(.hotkeyPressed(pause))
-    #expect(state.isEnabled)
+    #expect(state.readiness.isEnabled)
     #expect(resumed.contains(.registerHotkeys([focusLeft, pause])))
   }
 

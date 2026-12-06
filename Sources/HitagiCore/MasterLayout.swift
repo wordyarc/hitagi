@@ -1,4 +1,4 @@
-struct MasterLayout: Hashable, Sendable, Codable {
+struct MasterLayout: TilingEngine {
   struct Tile: Hashable, Sendable, Codable {
     var window: WindowID
     var weight = 1.0
@@ -15,6 +15,9 @@ struct MasterLayout: Hashable, Sendable, Codable {
 }
 
 extension MasterLayout {
+  var kind: LayoutKind { .master }
+  var tiling: Tiling { .master(self) }
+
   var windows: [WindowID] {
     tiles.map(\.window)
   }
@@ -35,8 +38,8 @@ extension MasterLayout {
     return Container(orientation: axis, children: position.isLast ? areas.reversed() : areas)
   }
 
-  func frames(_ context: LayoutContext) -> [WindowID: Rect] {
-    tree(context).arrangement(context).frames
+  func arrangement(_ context: LayoutContext) -> Arrangement {
+    Arrangement(frames: tree(context).arrangement(context).frames)
   }
 
   func neighbor(of window: WindowID, _ direction: Direction, context: LayoutContext) -> WindowID? {
@@ -44,7 +47,7 @@ extension MasterLayout {
     return tree.path(to: window).flatMap { tree.neighbor(at: $0, direction, context: context) }
   }
 
-  func dropAxis(beside target: WindowID, context: LayoutContext) -> Orientation? {
+  func dropAxis(beside target: WindowID, frame: Rect, context: LayoutContext) -> Orientation? {
     contains(target) ? position(context).orientation.opposite : nil
   }
 
@@ -55,10 +58,10 @@ extension MasterLayout {
   }
 
   mutating func insert(
-    _ window: WindowID, beside neighbor: WindowID?, before: Bool?, context: LayoutContext
+    _ window: WindowID, beside neighbor: WindowID?, side: InsertionSide?, context: LayoutContext
   ) {
     let index =
-      neighbor.flatMap(index(of:)).map { before == true ? $0 : $0 + 1 }
+      neighbor.flatMap(index(of:)).map { side == .before ? $0 : $0 + 1 }
       ?? (context.settings.master.placesNewWindowInMaster ? 0 : tiles.count)
     regroup(context) { $0.tiles.insert(Tile(window: window), at: index) }
   }

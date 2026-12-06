@@ -1,3 +1,4 @@
+import HitagiConfig
 import HitagiCore
 
 enum Query: String, CaseIterable, Sendable {

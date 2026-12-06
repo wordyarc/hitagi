@@ -7,31 +7,18 @@ public enum Command: Hashable, Sendable, Codable {
   case focusKind([WindowKind])
   case focusParent
   case focusChild
-  case move(Direction)
   case moveInOrder(Order)
   case swap(Direction)
   case promote
-  case joinWith(Direction)
-  case split(Split)
-  case containerLayout([ContainerLayout])
+  case edit(LayoutEdit)
   case layout([LayoutKind])
-  case orientation([Orientation])
   case float(Toggle)
-  case resize(ResizeDimension, Adjustment<Double>)
-  case masterSize(Adjustment<Double>)
-  case masterCount(Adjustment<Int>)
-  case consumeOrExpel(Direction)
-  case columnWidth(ColumnWidth)
-  case maximizeColumn(Toggle)
-  case centerColumn
-  case balanceSizes
-  case flattenWorkspaceTree
   case fullscreen(Toggle, keepsOuterGaps: Bool)
-  case workspace(WorkspaceTarget, wrapsAround: Bool, autoBackAndForth: Bool)
-  case moveToWorkspace(WorkspaceTarget, wrapsAround: Bool, focusFollowsWindow: Bool)
-  case focusMonitor(MonitorTarget, wrapsAround: Bool)
-  case moveWorkspaceToMonitor(MonitorTarget, wrapsAround: Bool)
-  case moveToMonitor(MonitorTarget, wrapsAround: Bool, focusFollowsWindow: Bool)
+  case workspace(WorkspaceTarget)
+  case moveToWorkspace(WorkspaceTarget, focusFollowsWindow: Bool)
+  case focusMonitor(MonitorTarget)
+  case moveWorkspaceToMonitor(MonitorTarget)
+  case moveToMonitor(MonitorTarget, focusFollowsWindow: Bool)
   case close
   case mode(String)
   case exec(String)
@@ -43,6 +30,23 @@ extension Command {
   var isEnable: Bool {
     if case .enable = self { true } else { false }
   }
+}
+
+public enum LayoutEdit: Hashable, Sendable, Codable {
+  case move(Direction)
+  case resize(ResizeDimension, Adjustment<Double>)
+  case balanceSizes
+  case orientation([Orientation])
+  case joinWith(Direction)
+  case split(Split)
+  case containerLayout([ContainerLayout])
+  case flatten
+  case masterSize(Adjustment<Double>)
+  case masterCount(Adjustment<Int>)
+  case consumeOrExpel(Direction)
+  case columnWidth(ColumnWidth)
+  case maximizeColumn(Toggle)
+  case centerColumn
 }
 
 public enum Order: Hashable, Sendable, Codable {
@@ -88,16 +92,14 @@ public enum Toggle: Hashable, Sendable, Codable {
 }
 
 public enum WorkspaceTarget: Hashable, Sendable, Codable {
-  case name(String)
-  case next
-  case previous
+  case name(WorkspaceName, autoBackAndForth: Bool = false)
+  case relative(Order, wrapsAround: Bool = false)
   case backAndForth
 }
 
 public enum MonitorTarget: Hashable, Sendable, Codable {
   case direction(Direction)
-  case next
-  case previous
+  case relative(Order, wrapsAround: Bool = false)
   case pattern(MonitorPattern)
 }
 
@@ -107,7 +109,7 @@ public enum MonitorPattern: Hashable, Sendable, Codable {
   case index(Int)
   case name(String)
 
-  init(_ text: String) {
+  public init(_ text: String) {
     switch text {
     case "main": self = .main
     case "secondary": self = .secondary
@@ -147,7 +149,7 @@ public struct CommandRequest: Hashable, Sendable, Codable {
   }
 }
 
-public enum CommandResult: Hashable, Sendable, Codable {
+public enum CommandResult: Hashable, Sendable {
   case success
   case failure(String)
 }

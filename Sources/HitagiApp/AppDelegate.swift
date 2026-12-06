@@ -141,7 +141,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   @objc private func focusWorkspace(_ sender: NSMenuItem) {
-    guard let name = sender.representedObject as? String else { return }
+    guard let name = sender.representedObject as? WorkspaceName else { return }
     driver.focusWorkspace(name)
   }
 
@@ -172,7 +172,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   private func title() -> String {
-    var title = status?.workspace ?? "hitagi"
+    var title = status?.workspace.rawValue ?? "hitagi"
     if let mode = status?.mode, mode != Config.mainMode {
       title += " · \(mode)"
     }
@@ -193,7 +193,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       workspaceItems.append(.sectionHeader(title: monitors.count > 1 ? monitor.name : "Workspaces"))
       for workspace in monitor.workspaces {
         let item = NSMenuItem(
-          title: workspace.name, action: canSwitch ? #selector(focusWorkspace(_:)) : nil,
+          title: workspace.name.rawValue, action: canSwitch ? #selector(focusWorkspace(_:)) : nil,
           keyEquivalent: "")
         item.target = self
         item.representedObject = workspace.name

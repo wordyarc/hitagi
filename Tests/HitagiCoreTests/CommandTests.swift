@@ -1,5 +1,6 @@
 import Testing
 
+@testable import HitagiConfig
 @testable import HitagiCore
 
 struct TreeCommandTests {
@@ -149,9 +150,13 @@ struct TreeCommandTests {
 struct WorkspaceCommandTests {
   @Test func switchingWorkspacesHidesAndShowsWindows() throws {
     var state = CoreState.make(windows: [1])
+    let before = state.presentation
     let away = try state.run("workspace 2")
     #expect(placements(in: away)[window(1)] == .hidden(Point(x: 999, y: 599)))
-    #expect(away.contains(.broadcast(.workspaceFocused("2"))))
+    #expect(
+      state.presentation.changes(since: before) == [
+        .workspaceFocused("2"), .windowFocused(nil),
+      ])
     state.send(.windowCreated(info(2)))
     let back = try state.run("workspace-back-and-forth")
     #expect(state.focusedWorkspace == "1")

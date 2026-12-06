@@ -1,5 +1,6 @@
 import Testing
 
+@testable import HitagiConfig
 @testable import HitagiCore
 
 let keptContainersConfig = gaplessConfig.with { $0.layout.tree.normalizes = false }
@@ -105,15 +106,14 @@ struct TabTests {
       return
     }
     #expect(
-      effects.contains(
-        .showTabBars([
-          TabBar(
-            frame: Rect(x: 0, y: 0, width: 1000, height: 24), orientation: .horizontal,
-            tabs: [
-              TabBar.Tab(window: window(1), title: "Window 1", isActive: false),
-              TabBar.Tab(window: window(2), title: "Window 2", isActive: true),
-            ])
-        ])))
+      state.presentation.tabBars == [
+        TabBar(
+          frame: Rect(x: 0, y: 0, width: 1000, height: 24), orientation: .horizontal,
+          tabs: [
+            TabBar.Tab(window: window(1), title: "Window 1", isActive: false),
+            TabBar.Tab(window: window(2), title: "Window 2", isActive: true),
+          ])
+      ])
   }
 
   @Test func stackedTabsTakeARowEach() throws {
@@ -121,7 +121,7 @@ struct TabTests {
     try state.run("container-layout stacked")
     #expect(state.tree() == "tv[1 2 3]")
     #expect(state.frame(of: 3) == Rect(x: 0, y: 72, width: 1000, height: 528))
-    #expect(state.announcedTabBars.map(\.frame) == [Rect(x: 0, y: 0, width: 1000, height: 72)])
+    #expect(state.presentation.tabBars.map(\.frame) == [Rect(x: 0, y: 0, width: 1000, height: 72)])
   }
 
   @Test func focusMovesAlongTheBar() throws {
@@ -201,8 +201,8 @@ struct TabTests {
     var state = CoreState.make(windows: [1, 2])
     try state.run("orientation vertical")
     try state.run("container-layout tabbed")
-    #expect(state.announcedTabBars.map(\.orientation) == [.horizontal])
-    #expect(state.announcedTabBars.map(\.frame.height) == [24])
+    #expect(state.presentation.tabBars.map(\.orientation) == [.horizontal])
+    #expect(state.presentation.tabBars.map(\.frame.height) == [24])
     try state.run("focus left")
     #expect(state.focusedWindow == window(1))
   }
@@ -232,24 +232,20 @@ struct TabTests {
     try normalized.run("container-layout tabbed")
     normalized.send(.windowDestroyed(window(3)))
     #expect(normalized.tree() == "h[1 2]")
-    #expect(normalized.announcedTabBars.isEmpty)
+    #expect(normalized.presentation.tabBars.isEmpty)
     var kept = CoreState.make(config: keptContainersConfig, windows: [1, 2])
     try kept.run("split vertical")
     try kept.run("container-layout tabbed")
     open(3, in: &kept)
     kept.send(.windowDestroyed(window(3)))
     #expect(kept.tree() == "h[1 th[2]]")
-    #expect(kept.announcedTabBars.map(\.tabs.count) == [1])
+    #expect(kept.presentation.tabBars.map(\.tabs.count) == [1])
   }
 
   @Test func retitledWindowsRetitleTheirTabs() throws {
     var state = try tabbed([1, 2])
-    let effects = state.send(.windowTitleChanged(window(1), "Notes"))
-    #expect(
-      effects.contains { effect in
-        guard case .showTabBars(let bars) = effect else { return false }
-        return bars.first?.tabs.first?.title == "Notes"
-      })
+    state.send(.windowTitleChanged(window(1), "Notes"))
+    #expect(state.presentation.tabBars.first?.tabs.first?.title == "Notes")
   }
 
   @Test func containerLayoutNeedsTheTreeLayout() throws {
@@ -271,23 +267,22 @@ struct SelectionTests {
 
   @Test func focusParentOutlinesTheContainer() throws {
     var state = try nested()
-    let effects = try state.run("focus parent")
+    try state.run("focus parent")
     #expect(
-      effects.contains(
-        .outlineSelection(
-          SelectionOutline(
-            frame: Rect(x: 500, y: 0, width: 500, height: 600),
-            windows: [window(2), window(3)]))))
-    #expect(try state.run("focus child").contains(.outlineSelection(nil)))
+      state.presentation.selection
+        == SelectionOutline(
+          frame: Rect(x: 500, y: 0, width: 500, height: 600), windows: [window(2), window(3)]))
+    try state.run("focus child")
+    #expect(state.presentation.selection == nil)
   }
 
   @Test func focusParentStopsBelowTheWorkspace() throws {
     var state = try nested()
     try state.run("focus parent")
     try state.run("focus parent")
-    #expect(state.announcedSelection?.frame == Rect(x: 500, y: 0, width: 500, height: 600))
+    #expect(state.presentation.selection?.frame == Rect(x: 500, y: 0, width: 500, height: 600))
     try state.run("focus child")
-    #expect(state.announcedSelection == nil)
+    #expect(state.presentation.selection == nil)
   }
 
   @Test func movingTheSelectionMovesTheContainer() throws {
@@ -295,7 +290,7 @@ struct SelectionTests {
     try state.run("focus parent")
     try state.run("move left")
     #expect(state.tree() == "h[v[2 3] 1]")
-    #expect(state.announcedSelection?.frame == Rect(x: 0, y: 0, width: 500, height: 600))
+    #expect(state.presentation.selection?.frame == Rect(x: 0, y: 0, width: 500, height: 600))
   }
 
   @Test func resizingTheSelectionResizesTheContainer() throws {
@@ -319,7 +314,7 @@ struct SelectionTests {
     #expect(state.focusedWindow == window(3))
     try state.run("focus left")
     #expect(state.focusedWindow == window(1))
-    #expect(state.announcedSelection == nil)
+    #expect(state.presentation.selection == nil)
   }
 
   @Test func focusingAnotherWindowDropsTheSelection() throws {
@@ -327,7 +322,7 @@ struct SelectionTests {
     try state.run("focus parent")
     state.send(.focusObserved(pid, window(1), afterRevision: state.revision))
     state.send(.focusObserved(pid, window(3), afterRevision: state.revision))
-    #expect(state.announcedSelection == nil)
+    #expect(state.presentation.selection == nil)
     try state.run("move up")
     #expect(state.tree() == "h[1 v[3 2]]")
   }
@@ -348,6 +343,6 @@ struct ConcealedTabTests {
     let effects = try state.run("enable off")
     #expect(
       placements(in: effects)[window(1)] == .frame(Rect(x: 0, y: 24, width: 1000, height: 576)))
-    #expect(effects.contains(.showTabBars([])))
+    #expect(state.presentation.tabBars.isEmpty)
   }
 }

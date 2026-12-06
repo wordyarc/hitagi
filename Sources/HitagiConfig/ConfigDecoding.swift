@@ -1,3 +1,6 @@
+import Foundation
+import HitagiCore
+
 public struct ConfigError: Error, Hashable, Sendable, CustomStringConvertible {
   public var line: Int
   public var column: Int
@@ -332,9 +335,9 @@ private struct ConfigDecoder {
         guard !entry.key.isEmpty else {
           throw ConfigError("Workspace names must not be empty", at: entry.position)
         }
-        let name = entry.key
+        let name = WorkspaceName(rawValue: entry.key)
         var settings = config.settings(of: name) ?? WorkspaceSettings(name: name)
-        try fields(of: entry.item, at: ["workspace", name]) {
+        try fields(of: entry.item, at: ["workspace", entry.key]) {
           (_, field, path) throws(ConfigError) in
           switch field.key {
           case "monitor": settings.monitor = try field.item.monitor(path.dotted)
@@ -513,7 +516,7 @@ private struct ConfigDecoder {
     case ("float"?, 1): return .float
     case ("tile"?, 1): return .tile
     case ("ignore"?, 1): return .ignore
-    case ("workspace"?, 2): return .moveToWorkspace(words[1])
+    case ("workspace"?, 2): return .moveToWorkspace(WorkspaceName(rawValue: words[1]))
     default:
       throw ConfigError(
         "Unknown action '\(text)' in '\(name)': expected float, tile, ignore or workspace <name>",

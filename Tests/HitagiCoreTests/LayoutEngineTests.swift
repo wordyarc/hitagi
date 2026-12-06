@@ -1,5 +1,6 @@
 import Testing
 
+@testable import HitagiConfig
 @testable import HitagiCore
 
 private let tallMonitor = Monitor(
@@ -101,7 +102,8 @@ struct DwindleTests {
       config: config(.dwindle) {
         $0.modes = [
           BindingMode(
-            name: Config.mainMode, bindings: [Keybinding(hotkey, [.joinWith(.left), .mode("x")])]),
+            name: Config.mainMode,
+            bindings: [Keybinding(hotkey, [.edit(.joinWith(.left)), .mode("x")])]),
           BindingMode(name: "x", bindings: []),
         ]
       },
@@ -332,7 +334,7 @@ struct MasterTests {
     var before = CoreState.make(config: config(.master), windows: [1, 2])
     try before.run("master-size 70%")
     var after = CoreState.make(config: config(.master))
-    after.send(.layoutRestored(try #require(before.savedLayout)))
+    after.send(.sessionRestored(try #require(before.savedSession)))
     after.send(.appSnapshot(pid, [info(1, frame: Rect(x: 999, y: 599, width: 300, height: 200))]))
     after.send(.windowCreated(info(3)))
     #expect(after.frame(of: 1)?.width == 700)
@@ -343,7 +345,7 @@ struct LayoutSwitchTests {
   @Test func switchingRebuildsTheLayoutFromTheWindowOrder() throws {
     var state = CoreState.make(config: config(.dwindle), windows: [1, 2, 3])
     try state.run("layout tree master")
-    #expect(state.workspaces["1"]?.layout == .tree)
+    #expect(state.workspaces["1"]?.layoutKind == .tree)
     #expect(state.tree() == "h[1 2 3]")
     try state.run("layout tree master")
     #expect(state.tree() == "h[v[1] v[2 3]]")
@@ -364,9 +366,9 @@ struct LayoutSwitchTests {
     var state = CoreState.make(
       config: config(.dwindle) { $0.workspaces = [WorkspaceSettings(name: "2", layout: .master)] })
     try state.run("workspace 2")
-    #expect(state.workspaces["2"]?.layout == .master)
+    #expect(state.workspaces["2"]?.layoutKind == .master)
     try state.run("workspace 3")
-    #expect(state.workspaces["3"]?.layout == .dwindle)
+    #expect(state.workspaces["3"]?.layoutKind == .dwindle)
   }
 
   @Test func reloadingSwitchesOnlyWorkspacesWhoseConfiguredLayoutChanged() throws {
@@ -374,16 +376,16 @@ struct LayoutSwitchTests {
     try state.run("move-to-workspace 2")
     try state.run("layout master")
     state.send(.configLoaded(config(.tree)))
-    #expect(state.workspaces["1"]?.layout == .tree)
-    #expect(state.workspaces["2"]?.layout == .tree)
+    #expect(state.workspaces["1"]?.layoutKind == .tree)
+    #expect(state.workspaces["2"]?.layoutKind == .tree)
     try state.run("layout master")
     state.send(.configLoaded(config(.tree) { $0.innerGap = 4 }))
-    #expect(state.workspaces["1"]?.layout == .master)
+    #expect(state.workspaces["1"]?.layoutKind == .master)
   }
 
   private func restart(_ state: CoreState, with config: Config) throws -> CoreState {
     var after = CoreState.make(config: config)
-    after.send(.layoutRestored(try #require(state.savedLayout)))
+    after.send(.sessionRestored(try #require(state.savedSession)))
     after.send(
       .appSnapshot(
         pid, [1, 2, 3].map { info($0, frame: Rect(x: 999, y: 599, width: 300, height: 200)) }))
@@ -397,14 +399,14 @@ struct LayoutSwitchTests {
     try before.run("orientation vertical")
     try before.run("master-count 2")
     let after = try restart(before, with: config(.dwindle))
-    #expect(after.workspaces["1"]?.layout == .master)
+    #expect(after.workspaces["1"]?.layoutKind == .master)
     #expect(after.tree() == before.tree())
   }
 
   @Test func restartsFollowConfigChangesMadeWhileStopped() throws {
     let tree = CoreState.make(config: config(.tree), windows: [1, 2, 3])
     let switched = try restart(tree, with: config(.master))
-    #expect(switched.workspaces["1"]?.layout == .master)
+    #expect(switched.workspaces["1"]?.layoutKind == .master)
     #expect(switched.tree() == "h[v[1] v[2 3]]")
     var master = CoreState.make(config: config(.master), windows: [1, 2, 3])
     try master.run("master-count 2")

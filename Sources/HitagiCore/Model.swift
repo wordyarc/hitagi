@@ -78,12 +78,12 @@ public enum WindowKind: Hashable, Sendable, Codable {
   case floating
 }
 
-public enum Placement: Hashable, Sendable, Codable {
+public enum Placement: Hashable, Sendable {
   case frame(Rect)
   case hidden(Point)
 }
 
-public struct ParkingCover: Hashable, Sendable, Codable {
+public struct ParkingCover: Hashable, Sendable {
   public var monitor: MonitorID
   public var side: Direction
   public var frame: Rect
@@ -97,13 +97,13 @@ public struct ParkingCover: Hashable, Sendable, Codable {
   }
 }
 
-public struct SelectionOutline: Hashable, Sendable, Codable {
+public struct SelectionOutline: Hashable, Sendable {
   public var frame: Rect
   public var windows: [WindowID]
 }
 
-public struct TabBar: Hashable, Sendable, Codable {
-  public struct Tab: Hashable, Sendable, Codable {
+public struct TabBar: Hashable, Sendable {
+  public struct Tab: Hashable, Sendable {
     public var window: WindowID
     public var title: String
     public var isActive: Bool
@@ -118,17 +118,16 @@ public struct Window: Hashable, Sendable {
   public let id: WindowID
   public let pid: ProcessID
   public internal(set) var title: String
-  public internal(set) var workspace: String
+  public internal(set) var workspace: WorkspaceName
   public internal(set) var kind: WindowKind
   public internal(set) var isMinimized: Bool
   public internal(set) var isNativeFullscreen: Bool
   public internal(set) var frame: Rect
   public internal(set) var floatingFrame: Rect
-  var requested: Placement?
-  var requestedRevision = Revision.initial
+  var request = PlacementRequest()
   var displacedFrom: Rect?
 
-  init(info: WindowInfo, workspace: String, kind: WindowKind) {
+  init(info: WindowInfo, workspace: WorkspaceName, kind: WindowKind) {
     id = info.id
     pid = info.pid
     title = info.title
@@ -141,13 +140,60 @@ public struct Window: Hashable, Sendable {
   }
 }
 
+public struct Readiness: Hashable, Sendable {
+  public internal(set) var isEnabled = true
+  public internal(set) var isSessionActive = true
+  public internal(set) var isAccessibilityGranted = true
+  public internal(set) var isTerminating = false
+
+  public var canManageWindows: Bool {
+    isEnabled && isSessionActive && isAccessibilityGranted && !isTerminating
+  }
+}
+
+struct FocusTracking: Hashable, Sendable {
+  var requested: WindowID?
+  var target: WindowID?
+  var pendingRevision = Revision.initial
+}
+
+struct PlacementRequest: Hashable, Sendable {
+  var placement: Placement?
+  var revision = Revision.initial
+}
+
 public struct Status: Hashable, Sendable {
-  public var workspace: String
+  public var workspace: WorkspaceName
   public var mode: String
   public var isEnabled: Bool
   public var isAccessibilityGranted: Bool
   public var isSecureInputEnabled: Bool
   public var configErrors: [String]
+}
+
+public struct Presentation: Hashable, Sendable {
+  public internal(set) var status: Status
+  public internal(set) var focusedWindow: WindowID?
+  public internal(set) var covers: [ParkingCover] = []
+  public internal(set) var tabBars: [TabBar] = []
+  public internal(set) var selection: SelectionOutline?
+
+  public func changes(since previous: Presentation) -> [StateChange] {
+    var changes: [StateChange] = []
+    if status.workspace != previous.status.workspace {
+      changes.append(.workspaceFocused(status.workspace))
+    }
+    if focusedWindow != previous.focusedWindow {
+      changes.append(.windowFocused(focusedWindow))
+    }
+    if status.mode != previous.status.mode {
+      changes.append(.modeChanged(status.mode))
+    }
+    if status.isEnabled != previous.status.isEnabled {
+      changes.append(.enabledChanged(status.isEnabled))
+    }
+    return changes
+  }
 }
 
 public struct MonitorStatus: Hashable, Sendable {
@@ -156,14 +202,14 @@ public struct MonitorStatus: Hashable, Sendable {
 }
 
 public struct WorkspaceStatus: Hashable, Sendable {
-  public var name: String
+  public var name: WorkspaceName
   public var apps: [String]
   public var isVisible: Bool
   public var isFocused: Bool
 }
 
 public struct Workspace: Hashable, Sendable {
-  public let name: String
+  public let name: WorkspaceName
   var tiling: Tiling
   public internal(set) var floating: [WindowID] = []
   public internal(set) var recentWindows: [WindowID] = []
@@ -173,19 +219,24 @@ public struct Workspace: Hashable, Sendable {
   var homeMonitor: MonitorID?
   var selectionDepth = 0
 
-  init(name: String, tiling: Tiling, monitor: MonitorID?) {
+  init(name: WorkspaceName, tiling: Tiling, monitor: MonitorID?) {
     self.name = name
     self.tiling = tiling
     self.monitor = monitor
     homeMonitor = monitor
   }
 
-  public var layout: LayoutKind { tiling.kind }
-  public var windows: [WindowID] { tiling.windows + floating }
-  public var isEmpty: Bool { floating.isEmpty && tiling.isEmpty }
+  var engine: any TilingEngine {
+    get { tiling.engine }
+    set { tiling.engine = newValue }
+  }
+
+  public var layoutKind: LayoutKind { engine.kind }
+  public var windows: [WindowID] { engine.windows + floating }
+  public var isEmpty: Bool { floating.isEmpty && engine.isEmpty }
 
   func contains(_ window: WindowID) -> Bool {
-    floating.contains(window) || tiling.contains(window)
+    floating.contains(window) || engine.contains(window)
   }
 
   var selection: Selection? {

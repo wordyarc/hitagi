@@ -1,5 +1,6 @@
 import Testing
 
+@testable import HitagiConfig
 @testable import HitagiCore
 
 private let area = Rect(x: 0, y: 0, width: 1000, height: 600)
@@ -11,27 +12,27 @@ private func context(_ laidOut: [UInt32], recent: [UInt32] = []) -> LayoutContex
     settings: Config.default.layout)
 }
 
-private func strip(_ columns: [[UInt32]], width: Double = 0.5) -> StripLayout {
-  StripLayout(columns: columns.map { Column($0.map(window), width: width) })
+private func strip(_ columns: [[UInt32]], width: Double = 0.5) -> ScrollLayout {
+  ScrollLayout(columns: columns.map { Column($0.map(window), width: width) })
 }
 
-private func xs(_ strip: StripLayout, _ context: LayoutContext) -> [Double?] {
+private func xs(_ strip: ScrollLayout, _ context: LayoutContext) -> [Double?] {
   let frames = strip.frames(context)
   return strip.windows.map { frames[$0]?.minX }
 }
 
-private func ids(_ strip: StripLayout) -> [[UInt32]] {
+private func ids(_ strip: ScrollLayout) -> [[UInt32]] {
   strip.columns.map { $0.windows.map(\.rawValue) }
 }
 
-struct StripTests {
+struct ScrollEngineTests {
   @Test func columnsTakeTheirShareOfTheViewWithGapsBetween() {
     let all = context([1, 2, 3])
     let frames = strip([[1], [2], [3]]).frames(all)
     #expect(frames[window(1)] == Rect(x: 0, y: 0, width: 495, height: 600))
     #expect(frames[window(2)] == Rect(x: 505, y: 0, width: 495, height: 600))
     #expect(frames[window(3)] == Rect(x: 1010, y: 0, width: 495, height: 600))
-    let thirds = StripLayout(
+    let thirds = ScrollLayout(
       columns: [Column([window(1)], width: 1 / 3.0), Column([window(2)], width: 2 / 3.0)])
     #expect(thirds.frames(all)[window(2)]?.maxX == 1000)
   }
@@ -49,13 +50,13 @@ struct StripTests {
 
   @Test func aNewColumnGoesRightOfTheActiveOneAndComesIntoView() {
     var layout = strip([[1], [2], [3]])
-    layout.insert(window(4), beside: nil, before: nil, context: context([1, 2, 3, 4], recent: [2]))
+    layout.insert(window(4), beside: nil, side: nil, context: context([1, 2, 3, 4], recent: [2]))
     #expect(ids(layout) == [[1], [2], [4], [3]])
     #expect(xs(layout, context([1, 2, 3, 4])) == [-505, 0, 505, 1010])
-    layout.insert(window(5), beside: window(1), before: true, context: context([]))
+    layout.insert(window(5), beside: window(1), side: .before, context: context([]))
     #expect(ids(layout) == [[5], [1], [2], [4], [3]])
-    var empty = StripLayout()
-    empty.insert(window(1), beside: nil, before: nil, context: context([1]))
+    var empty = ScrollLayout()
+    empty.insert(window(1), beside: nil, side: nil, context: context([1]))
     #expect(ids(empty) == [[1]])
     #expect(xs(empty, context([1])) == [0])
   }
@@ -82,7 +83,7 @@ struct StripTests {
   }
 
   @Test func aColumnWiderThanTheViewAlignsToItsLeftEdge() {
-    var layout = StripLayout(
+    var layout = ScrollLayout(
       columns: [Column([window(1)], width: 0.5), Column([window(2)], width: 1)])
     layout.arrange(context([1, 2], recent: [2]))
     #expect(layout.frames(context([1, 2]))[window(2)] == area)
@@ -119,7 +120,7 @@ struct StripTests {
     #expect(layout.anchor == window(1))
     #expect(xs(layout, all) == [0])
     layout.remove(window(1), context: all)
-    #expect(layout == StripLayout())
+    #expect(layout == ScrollLayout())
   }
 
   @Test func removingAWindowKeepsItsColumnWhileOthersRemain() {

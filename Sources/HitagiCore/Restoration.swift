@@ -1,14 +1,14 @@
-public struct SavedLayout: Hashable, Sendable, Codable {
+public struct SavedSession: Hashable, Sendable, Codable {
   struct WindowEntry: Hashable, Sendable, Codable {
     var id: WindowID
     var pid: ProcessID
-    var workspace: String
+    var workspace: WorkspaceName
     var isFloating: Bool
     var floatingFrame: Rect
   }
 
   struct WorkspaceEntry: Hashable, Sendable, Codable {
-    var name: String
+    var name: WorkspaceName
     var configuredLayout: LayoutKind
     var tiling: Tiling
     var floating: [WindowID]
@@ -20,24 +20,24 @@ public struct SavedLayout: Hashable, Sendable, Codable {
   var windows: [WindowEntry]
   var workspaces: [WorkspaceEntry]
   var configuredSettings: LayoutSettings
-  var visibleWorkspaces: [MonitorID: String]
-  var focusedWorkspace: String
-  var previousWorkspace: String?
+  var visibleWorkspaces: [MonitorID: WorkspaceName]
+  var focusedWorkspace: WorkspaceName
+  var previousWorkspace: WorkspaceName?
 }
 
 struct Restoration: Hashable, Sendable {
-  var pending: [WindowID: SavedLayout.WindowEntry]
-  var templates: [String: SavedLayout.WorkspaceEntry]
+  var pending: [WindowID: SavedSession.WindowEntry]
+  var templates: [WorkspaceName: SavedSession.WorkspaceEntry]
   var configuredSettings: LayoutSettings
 }
 
 extension CoreState {
-  public var savedLayout: SavedLayout? {
+  public var savedSession: SavedSession? {
     guard restoration == nil else { return nil }
-    return SavedLayout(
+    return SavedSession(
       windows: windows.keys.sorted().compactMap { id in
         windows[id].map {
-          SavedLayout.WindowEntry(
+          SavedSession.WindowEntry(
             id: id, pid: $0.pid, workspace: $0.workspace, isFloating: $0.kind == .floating,
             floatingFrame: $0.floatingFrame)
         }
@@ -46,7 +46,7 @@ extension CoreState {
         workspaces[name].flatMap { space in
           space.isEmpty
             ? nil
-            : SavedLayout.WorkspaceEntry(
+            : SavedSession.WorkspaceEntry(
               name: name, configuredLayout: configuredLayout(of: name), tiling: space.tiling,
               floating: space.floating,
               recentWindows: space.recentWindows, monitor: space.monitor,
@@ -60,15 +60,15 @@ extension CoreState {
     )
   }
 
-  mutating func restore(_ layout: SavedLayout) {
-    let pending = layout.windows.filter { apps[$0.pid] != nil }
+  mutating func restore(_ session: SavedSession) {
+    let pending = session.windows.filter { apps[$0.pid] != nil }
     guard !pending.isEmpty else { return }
     restoration = Restoration(
       pending: Dictionary(pending.map { ($0.id, $0) }) { first, _ in first },
-      templates: Dictionary(layout.workspaces.map { ($0.name, $0) }) { first, _ in first },
-      configuredSettings: layout.configuredSettings
+      templates: Dictionary(session.workspaces.map { ($0.name, $0) }) { first, _ in first },
+      configuredSettings: session.configuredSettings
     )
-    let shown = layout.visibleWorkspaces.sorted { $0.key.rawValue < $1.key.rawValue }
+    let shown = session.visibleWorkspaces.sorted { $0.key.rawValue < $1.key.rawValue }
     for (monitor, name) in shown
     where self.monitor(withID: monitor) != nil
       && (visibleWorkspaces[monitor] == name || !visibleWorkspaces.values.contains(name))
@@ -77,26 +77,26 @@ extension CoreState {
       relocate(name, to: monitor, rehoming: false)
       visibleWorkspaces[monitor] = name
     }
-    if isVisible(layout.focusedWorkspace) {
-      focusWorkspace(layout.focusedWorkspace)
-      previousWorkspace = layout.previousWorkspace
+    if isVisible(session.focusedWorkspace) {
+      focusWorkspace(session.focusedWorkspace)
+      previousWorkspace = session.previousWorkspace
     }
     for id in windows.keys.sorted() {
       guard let pid = windows[id]?.pid, let saved = pendingPlacement(of: id, pid: pid) else {
         continue
       }
       detach(id)
-      windows[id]?.requested = nil
+      windows[id]?.request.placement = nil
       settle(id, as: saved)
     }
   }
 
-  func pendingPlacement(of id: WindowID, pid: ProcessID) -> SavedLayout.WindowEntry? {
+  func pendingPlacement(of id: WindowID, pid: ProcessID) -> SavedSession.WindowEntry? {
     guard let saved = restoration?.pending[id], saved.pid == pid else { return nil }
     return saved
   }
 
-  mutating func settle(_ id: WindowID, as saved: SavedLayout.WindowEntry) {
+  mutating func settle(_ id: WindowID, as saved: SavedSession.WindowEntry) {
     prepareRestoredWorkspace(saved.workspace)
     windows[id]?.kind = saved.isFloating ? .floating : .tiling
     windows[id]?.floatingFrame = saved.floatingFrame
@@ -105,13 +105,13 @@ extension CoreState {
     forgetPendingRestoration { $0.id == id }
   }
 
-  mutating func forgetPendingRestoration(where predicate: (SavedLayout.WindowEntry) -> Bool) {
+  mutating func forgetPendingRestoration(where predicate: (SavedSession.WindowEntry) -> Bool) {
     guard var restoration else { return }
     restoration.pending = restoration.pending.filter { !predicate($0.value) }
     self.restoration = restoration.pending.isEmpty ? nil : restoration
   }
 
-  private mutating func prepareRestoredWorkspace(_ name: String) {
+  private mutating func prepareRestoredWorkspace(_ name: WorkspaceName) {
     guard workspaces[name] == nil else { return }
     let template = restoration?.templates[name]
     ensureWorkspace(name, preferring: template?.monitor)
@@ -120,20 +120,20 @@ extension CoreState {
     }
   }
 
-  private mutating func applyRestoredTree(of name: String) {
+  private mutating func applyRestoredTree(of name: WorkspaceName) {
     guard let restoration, let template = restoration.templates[name],
       let space = workspaces[name]
     else { return }
-    let tiling = template.tiling.pruned(keeping: Set(space.tiling.windows))
+    let tiling = template.tiling.engine.pruned(keeping: Set(space.engine.windows))
     let restored = Set(tiling.windows)
     let present = Set(space.windows)
     let floating = template.floating.filter { space.floating.contains($0) }
     let recent = template.recentWindows.filter(present.contains)
-    workspaces[name]?.tiling = tiling
+    workspaces[name]?.engine = tiling
     workspaces[name]?.floating = floating + space.floating.filter { !floating.contains($0) }
     workspaces[name]?.recentWindows = recent + space.recentWindows.filter { !recent.contains($0) }
-    for id in space.tiling.windows where !restored.contains(id) {
-      insertTile(id, into: name, beside: nil, before: nil)
+    for id in space.engine.windows where !restored.contains(id) {
+      insertTile(id, into: name, beside: nil, side: nil)
     }
     followConfig(
       name, configuredLayout: template.configuredLayout, settings: restoration.configuredSettings)

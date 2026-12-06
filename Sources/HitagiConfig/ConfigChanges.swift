@@ -1,3 +1,6 @@
+import Foundation
+import HitagiCore
+
 struct ConfigChanges: Sendable {
   enum Origin: Hashable, Sendable {
     case defaults

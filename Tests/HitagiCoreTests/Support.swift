@@ -1,3 +1,4 @@
+@testable import HitagiConfig
 @testable import HitagiCore
 
 let mainMonitor = Monitor(
@@ -85,17 +86,17 @@ extension CoreState {
     return frames(of: window.workspace)[window.id]
   }
 
-  func tree(_ workspace: String? = nil) -> String {
+  func tree(_ workspace: WorkspaceName? = nil) -> String {
     let name = workspace ?? focusedWorkspace
     return workspaces[name].map { describe($0.tiling, context: layoutContext(for: name)) } ?? "-"
   }
 
-  func treeLayout(_ workspace: String) -> TreeLayout? {
+  func treeLayout(_ workspace: WorkspaceName) -> TreeLayout? {
     guard case .tree(let tree)? = workspaces[workspace]?.tiling else { return nil }
     return tree
   }
 
-  func masterLayout(_ workspace: String) -> MasterLayout? {
+  func masterLayout(_ workspace: WorkspaceName) -> MasterLayout? {
     guard case .master(let master)? = workspaces[workspace]?.tiling else { return nil }
     return master
   }
@@ -105,7 +106,7 @@ func describe(_ tiling: Tiling, context: LayoutContext) -> String {
   switch tiling {
   case .tree(let tree): describe(.container(tree.root))
   case .master(let master): describe(.container(master.tree(context)))
-  case .strip(let strip):
+  case .scroll(let strip):
     "s["
       + strip.columns.map { $0.windows.map { String($0.rawValue) }.joined(separator: " ") }
       .joined(separator: " | ") + "]"

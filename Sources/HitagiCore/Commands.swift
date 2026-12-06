@@ -21,7 +21,6 @@ extension CoreState {
       if mode != name {
         mode = name
         effects.append(.registerHotkeys(activeBindings.map(\.hotkey)))
-        effects.append(.broadcast(.modeChanged(name)))
       }
       return .success
     case .exec(let script):
@@ -31,27 +30,25 @@ extension CoreState {
       effects.append(.reloadConfig)
       return .success
     case .enable(let toggle):
-      setEnabled(toggle.resolve(isEnabled), effects: &effects)
+      setEnabled(toggle.resolve(readiness.isEnabled), effects: &effects)
       return .success
     default:
       break
     }
-    guard canManageWindows else { return .failure(unmanagedReason) }
+    guard readiness.canManageWindows else { return .failure(unmanagedReason) }
     switch command {
-    case .workspace(let target, let wrapsAround, let autoBackAndForth):
-      var target = target
-      if autoBackAndForth, target == .name(focusedWorkspace) { target = .backAndForth }
-      guard let name = resolve(target, wrapsAround: wrapsAround) else { return noWorkspace(target) }
+    case .workspace(let target):
+      guard let name = resolve(target) else { return noWorkspace(target) }
       focusWorkspace(name)
       return .success
-    case .focusMonitor(let target, let wrapsAround):
-      guard let monitor = resolve(target, wrapsAround: wrapsAround) else {
+    case .focusMonitor(let target):
+      guard let monitor = resolve(target) else {
         return .failure("No such monitor")
       }
       if let name = visibleWorkspaces[monitor.id] { focusWorkspace(name) }
       return .success
-    case .moveWorkspaceToMonitor(let target, let wrapsAround):
-      return moveFocusedWorkspace(to: target, wrapsAround: wrapsAround)
+    case .moveWorkspaceToMonitor(let target):
+      return moveFocusedWorkspace(to: target)
     case .focusWindow(let target):
       guard windows[target] != nil else { return .failure("No window with id \(target.rawValue)") }
       focus(target)
@@ -63,14 +60,12 @@ extension CoreState {
       return .success
     case .layout(let kinds):
       let name = targetWorkspace(of: window)
-      if let layout = workspaces[name]?.layout {
+      if let layout = workspaces[name]?.layoutKind {
         switchLayout(of: name, to: kinds.cycled(after: layout))
       }
       return .success
-    case .masterSize(let amount):
-      return edit(.masterSize(amount), in: targetWorkspace(of: window), window: nil)
-    case .masterCount(let amount):
-      return edit(.masterCount(amount), in: targetWorkspace(of: window), window: nil)
+    case .edit(let edit) where edit.isWorkspaceWide:
+      return apply(edit, in: targetWorkspace(of: window), window: nil)
     default:
       break
     }
@@ -84,11 +79,11 @@ extension CoreState {
     case .focusInOrder(let order):
       if let other = windowInOrder(from: id, order, includingFloating: true) { focus(other) }
     case .focusParent:
-      return select(levels: 1, above: tiled, in: current.workspace, command: "focus parent")
+      return select(levels: 1, above: tiled, in: current.workspace, command: command)
     case .focusChild:
-      return select(levels: -1, above: tiled, in: current.workspace, command: "focus child")
-    case .move(let direction):
-      return edit(.move(direction), in: current.workspace, window: tiled)
+      return select(levels: -1, above: tiled, in: current.workspace, command: command)
+    case .edit(let edit):
+      return apply(edit, in: current.workspace, window: tiled)
     case .moveInOrder(let order):
       guard current.kind == .tiling else {
         return .failure("Floating windows can't be moved in the layout")
@@ -103,30 +98,8 @@ extension CoreState {
     case .promote:
       guard current.kind == .tiling else { return .failure("Floating windows can't be promoted") }
       promote(id)
-    case .joinWith(let direction):
-      return edit(.joinWith(direction), in: current.workspace, window: tiled)
-    case .split(let split):
-      return edit(.split(split), in: current.workspace, window: tiled)
-    case .containerLayout(let layouts):
-      return edit(.containerLayout(layouts), in: current.workspace, window: tiled)
-    case .orientation(let orientations):
-      return edit(.orientation(orientations), in: current.workspace, window: tiled)
     case .float(let toggle):
       setFloating(id, toggle.resolve(current.kind == .floating))
-    case .resize(let dimension, let amount):
-      return edit(.resize(dimension, amount), in: current.workspace, window: tiled)
-    case .balanceSizes:
-      return edit(.balanceSizes, in: current.workspace, window: tiled)
-    case .flattenWorkspaceTree:
-      return edit(.flatten, in: current.workspace, window: tiled)
-    case .consumeOrExpel(let direction):
-      return edit(.consumeOrExpel(direction), in: current.workspace, window: tiled)
-    case .columnWidth(let width):
-      return edit(.columnWidth(width), in: current.workspace, window: tiled)
-    case .maximizeColumn(let toggle):
-      return edit(.maximizeColumn(toggle), in: current.workspace, window: tiled)
-    case .centerColumn:
-      return edit(.centerColumn, in: current.workspace, window: tiled)
     case .fullscreen(let toggle, let keepsOuterGaps):
       let isOn = workspaces[current.workspace]?.fullscreenWindow == id
       if toggle.resolve(isOn) {
@@ -135,11 +108,11 @@ extension CoreState {
       } else if isOn {
         workspaces[current.workspace]?.fullscreenWindow = nil
       }
-    case .moveToWorkspace(let target, let wrapsAround, let follows):
-      guard let name = resolve(target, wrapsAround: wrapsAround) else { return noWorkspace(target) }
+    case .moveToWorkspace(let target, let follows):
+      guard let name = resolve(target) else { return noWorkspace(target) }
       transfer(id, to: name, follows: follows)
-    case .moveToMonitor(let target, let wrapsAround, let follows):
-      guard let monitor = resolve(target, wrapsAround: wrapsAround),
+    case .moveToMonitor(let target, let follows):
+      guard let monitor = resolve(target),
         let name = visibleWorkspaces[monitor.id]
       else {
         return .failure("No such monitor")
@@ -148,18 +121,18 @@ extension CoreState {
     case .close:
       effects.append(.close(id, current.pid))
     case .mode, .exec, .reloadConfig, .enable, .workspace, .focusMonitor,
-      .moveWorkspaceToMonitor, .focusWindow, .focusKind, .layout, .masterSize, .masterCount:
+      .moveWorkspaceToMonitor, .focusWindow, .focusKind, .layout:
       break
     }
     return .success
   }
 
-  private mutating func edit(_ edit: LayoutEdit, in name: String, window: WindowID?)
+  private mutating func apply(_ edit: LayoutEdit, in name: WorkspaceName, window: WindowID?)
     -> CommandResult
   {
-    guard var tiling = workspaces[name]?.tiling else { return .success }
-    let result = tiling.apply(edit, to: window, context: layoutContext(for: name))
-    workspaces[name]?.tiling = tiling
+    guard var engine = workspaces[name]?.engine else { return .success }
+    let result = engine.apply(edit, to: window, context: layoutContext(for: name))
+    workspaces[name]?.engine = engine
     switch result {
     case .done:
       break
@@ -171,12 +144,12 @@ extension CoreState {
       }
     case .needsLayout(let kind):
       return .failure(
-        "'\(edit.name)' needs the \(kind.rawValue) layout; this workspace uses \(tiling.kind.rawValue)"
+        "'\(edit.name)' needs the \(kind.rawValue) layout; this workspace uses \(engine.kind.rawValue)"
       )
     case .needsSetting(let setting):
       return .failure("'\(edit.name)' needs \(setting)")
     case .unsupported:
-      return .failure("The \(tiling.kind.rawValue) layout has no '\(edit.name)'")
+      return .failure("The \(engine.kind.rawValue) layout has no '\(edit.name)'")
     case .needsTiledWindow:
       return .failure(edit.floatingFailure)
     }
@@ -184,14 +157,14 @@ extension CoreState {
   }
 
   private mutating func select(
-    levels: Int, above window: WindowID?, in name: String, command: String
+    levels: Int, above window: WindowID?, in name: WorkspaceName, command: Command
   ) -> CommandResult {
     guard let space = workspaces[name] else { return .success }
-    guard space.layout == .tree else {
+    guard space.layoutKind == .tree else {
       return .failure(
-        "'\(command)' needs the tree layout; this workspace uses \(space.layout.rawValue)")
+        "'\(command.name)' needs the tree layout; this workspace uses \(space.layoutKind.rawValue)")
     }
-    guard let window, let limit = space.tiling.selectionLimit(of: window) else {
+    guard let window, let limit = space.engine.selectionLimit(of: window) else {
       return .failure("Floating windows aren't in a container")
     }
     focus(window)
@@ -200,7 +173,7 @@ extension CoreState {
     return .success
   }
 
-  private mutating func targetWorkspace(of window: WindowID?) -> String {
+  private mutating func targetWorkspace(of window: WindowID?) -> WorkspaceName {
     let name = window.flatMap { windows[$0]?.workspace } ?? focusedWorkspace
     ensureWorkspace(name)
     return name
@@ -210,7 +183,7 @@ extension CoreState {
     -> WindowID?
   {
     guard let space = windows[id].flatMap({ workspaces[$0.workspace] }) else { return nil }
-    let cycle = (space.tiling.windows + (includingFloating ? space.floating : [])).filter(
+    let cycle = (space.engine.windows + (includingFloating ? space.floating : [])).filter(
       isLaidOut)
     guard cycle.count > 1, let index = cycle.firstIndex(of: id) else { return nil }
     return step(cycle, from: index, forward: order == .next, wrapsAround: true)
@@ -218,18 +191,18 @@ extension CoreState {
 
   private mutating func promote(_ id: WindowID) {
     guard let name = windows[id]?.workspace, let space = workspaces[name] else { return }
-    let order = space.tiling.windows.filter(isLaidOut)
+    let order = space.engine.windows.filter(isLaidOut)
     guard order.contains(id), let promoted = order.first == id ? order.dropFirst().first : id
     else { return }
     let context = layoutContext(for: name)
-    workspaces[name]?.tiling.promote(promoted, context: context)
+    workspaces[name]?.engine.promote(promoted, context: context)
     focus(promoted)
   }
 
   private var unmanagedReason: String {
-    if !isEnabled {
+    if !readiness.isEnabled {
       "Window management is paused"
-    } else if !isAccessibilityGranted {
+    } else if !readiness.isAccessibilityGranted {
       "Accessibility permission is not granted"
     } else {
       "Window management is suspended"
@@ -237,52 +210,55 @@ extension CoreState {
   }
 
   private mutating func setEnabled(_ enabled: Bool, effects: inout [Effect]) {
-    guard enabled != isEnabled else { return }
-    isEnabled = enabled
+    guard enabled != readiness.isEnabled else { return }
+    readiness.isEnabled = enabled
     if enabled {
       resynchronize(effects: &effects)
     } else {
       effects += revealAll()
     }
     effects.append(.registerHotkeys(activeBindings.map(\.hotkey)))
-    effects.append(.broadcast(.enabledChanged(enabled)))
   }
 
   private func noWorkspace(_ target: WorkspaceTarget) -> CommandResult {
-    target == .backAndForth ? .failure("No previous workspace") : .success
-  }
-
-  func resolve(_ target: WorkspaceTarget, wrapsAround: Bool) -> String? {
     switch target {
-    case .name(let name):
-      return name.isEmpty ? nil : name
-    case .backAndForth:
-      return previousWorkspace
-    case .next, .previous:
-      let names = sortedWorkspaceNames(on: workspaces[focusedWorkspace]?.monitor)
-      guard let index = names.firstIndex(of: focusedWorkspace) else { return nil }
-      return step(names, from: index, forward: target == .next, wrapsAround: wrapsAround)
+    case .backAndForth: .failure("No previous workspace")
+    case .name(let name, true) where name == focusedWorkspace: .failure("No previous workspace")
+    case .name, .relative: .success
     }
   }
 
-  func resolve(_ target: MonitorTarget, wrapsAround: Bool) -> Monitor? {
+  func resolve(_ target: WorkspaceTarget) -> WorkspaceName? {
+    switch target {
+    case .name(let name, true) where name == focusedWorkspace:
+      return previousWorkspace
+    case .name(let name, _):
+      return name.rawValue.isEmpty ? nil : name
+    case .backAndForth:
+      return previousWorkspace
+    case .relative(let order, let wrapsAround):
+      let names = sortedWorkspaceNames(on: workspaces[focusedWorkspace]?.monitor)
+      guard let index = names.firstIndex(of: focusedWorkspace) else { return nil }
+      return step(names, from: index, forward: order == .next, wrapsAround: wrapsAround)
+    }
+  }
+
+  func resolve(_ target: MonitorTarget) -> Monitor? {
     guard let current = focusedMonitor ?? monitors.first else { return nil }
     switch target {
     case .direction(let direction):
       return monitors.filter { $0.id != current.id }.nearest(
         from: current.frame, direction, frame: \.frame)
-    case .next, .previous:
+    case .relative(let order, let wrapsAround):
       guard let index = monitors.firstIndex(where: { $0.id == current.id }) else { return nil }
-      return step(monitors, from: index, forward: target == .next, wrapsAround: wrapsAround)
+      return step(monitors, from: index, forward: order == .next, wrapsAround: wrapsAround)
     case .pattern(let pattern):
       return pattern.resolve(in: monitors)
     }
   }
 
-  private mutating func moveFocusedWorkspace(to target: MonitorTarget, wrapsAround: Bool)
-    -> CommandResult
-  {
-    guard let source = focusedMonitor, let destination = resolve(target, wrapsAround: wrapsAround)
+  private mutating func moveFocusedWorkspace(to target: MonitorTarget) -> CommandResult {
+    guard let source = focusedMonitor, let destination = resolve(target)
     else {
       return .failure("No such monitor")
     }
@@ -324,8 +300,8 @@ extension CoreState {
 
   func neighbor(of id: WindowID, _ direction: Direction) -> WindowID? {
     guard let window = windows[id], let space = workspaces[window.workspace] else { return nil }
-    if window.kind == .tiling, space.tiling.contains(id) {
-      return space.tiling.neighbor(
+    if window.kind == .tiling, space.engine.contains(id) {
+      return space.engine.neighbor(
         of: id, direction, context: layoutContext(for: window.workspace))
     }
     let frames = frames(of: window.workspace)
@@ -343,7 +319,7 @@ extension CoreState {
       ?? frames(of: name).keys.sorted().first
   }
 
-  private func adjacentWorkspace(of name: String, _ direction: Direction) -> String? {
+  private func adjacentWorkspace(of name: WorkspaceName, _ direction: Direction) -> WorkspaceName? {
     guard let monitor = monitor(of: name),
       let next = monitors.filter({ $0.id != monitor.id }).nearest(
         from: monitor.frame, direction, frame: \.frame)
@@ -358,11 +334,11 @@ extension CoreState {
         swapWindows(first, second, in: a.workspace)
       }
     } else if a.kind == .tiling, b.kind == .tiling,
-      workspaces[a.workspace]?.tiling.contains(first) == true,
-      workspaces[b.workspace]?.tiling.contains(second) == true
+      workspaces[a.workspace]?.engine.contains(first) == true,
+      workspaces[b.workspace]?.engine.contains(second) == true
     {
-      workspaces[a.workspace]?.tiling.replace(first, with: second)
-      workspaces[b.workspace]?.tiling.replace(second, with: first)
+      workspaces[a.workspace]?.engine.replace(first, with: second)
+      workspaces[b.workspace]?.engine.replace(second, with: first)
       workspaces[a.workspace]?.forgetRecency(of: first, replacingWith: second)
       workspaces[b.workspace]?.forgetRecency(of: second, replacingWith: first)
       windows[first]?.workspace = b.workspace
@@ -391,7 +367,7 @@ extension CoreState {
     workspaces[window.workspace]?.markRecent(id)
   }
 
-  private mutating func transfer(_ id: WindowID, to name: String, follows: Bool) {
+  private mutating func transfer(_ id: WindowID, to name: WorkspaceName, follows: Bool) {
     guard let window = windows[id], window.workspace != name else { return }
     reassign(id, to: name)
     workspaces[name]?.markRecent(id)
@@ -400,7 +376,7 @@ extension CoreState {
     }
   }
 
-  mutating func reassign(_ id: WindowID, to name: String) {
+  mutating func reassign(_ id: WindowID, to name: WorkspaceName) {
     guard let window = windows[id], window.workspace != name else { return }
     ensureWorkspace(name)
     let source = monitor(of: window.workspace)
@@ -424,25 +400,10 @@ extension Workspace {
 }
 
 extension LayoutEdit {
-  fileprivate var name: String {
+  fileprivate var isWorkspaceWide: Bool {
     switch self {
-    case .move: "move"
-    case .resize(.width, _): "resize width"
-    case .resize(.height, _): "resize height"
-    case .resize(.smart, _): "resize smart"
-    case .resize(.smartOpposite, _): "resize smart-opposite"
-    case .balanceSizes: "balance-sizes"
-    case .orientation: "orientation"
-    case .joinWith: "join-with"
-    case .split: "split"
-    case .containerLayout: "container-layout"
-    case .flatten: "flatten-workspace-tree"
-    case .masterSize: "master-size"
-    case .masterCount: "master-count"
-    case .consumeOrExpel: "consume-or-expel"
-    case .columnWidth: "column-width"
-    case .maximizeColumn: "maximize-column"
-    case .centerColumn: "center-column"
+    case .masterSize, .masterCount: true
+    default: false
     }
   }
 

@@ -1,5 +1,6 @@
 import Testing
 
+@testable import HitagiConfig
 @testable import HitagiCore
 
 struct FeedbackTests {
@@ -42,7 +43,9 @@ struct FeedbackTests {
   @Test func failedHotkeysAreReported() {
     let move = Hotkey([.option, .shift], .h)
     let config = gaplessConfig.with {
-      $0.modes = [BindingMode(name: Config.mainMode, bindings: [Keybinding(move, [.move(.left)])])]
+      $0.modes = [
+        BindingMode(name: Config.mainMode, bindings: [Keybinding(move, [.edit(.move(.left))])])
+      ]
     }
     var empty = CoreState.make(config: config)
     #expect(empty.send(.hotkeyPressed(move)) == [.hotkeyFailed(move, "No window is focused")])
