@@ -23,10 +23,11 @@ public struct ConfigError: Error, Hashable, Sendable, CustomStringConvertible {
 public struct DecodedConfig: Sendable {
   public let config: Config
   public let errors: [ConfigError]
+  public let preset: String
   let changes: ConfigChanges
 
   public func renderChanges(fileName: String) -> String {
-    changes.render(fileName: fileName, defaults: Self.defaultValues)
+    changes.render(fileName: fileName, preset: preset, defaults: Self.defaultValues)
   }
 
   private static let defaultValues: [[String]: String] = {
@@ -36,28 +37,23 @@ public struct DecodedConfig: Sendable {
     } catch {
       preconditionFailure("hitagi.default.toml is invalid: \(error)")
     }
-    return decoder.changes.values
+    var values = decoder.changes.values
+    values[["preset"]] = TOMLValue.string(Config.defaultPreset).rendered
+    return values
   }()
 }
 
 extension Config {
-  public static let builtInPresets = [
-    "aerospace": String(decoding: PackageResources.aerospace_toml, as: UTF8.self),
-    "dwm": String(decoding: PackageResources.dwm_toml, as: UTF8.self),
-    "i3": String(decoding: PackageResources.i3_toml, as: UTF8.self),
-    "niri": String(decoding: PackageResources.niri_toml, as: UTF8.self),
-  ]
-
   public static func decode(toml text: String, presets: [String: String] = [:])
     throws(ConfigError) -> DecodedConfig
   {
     let root = try TOML.parse(text)
-    var decoder = ConfigDecoder(config: .default)
-    if let entry = root.entries.first(where: { $0.key == "preset" }) {
-      decoder.applyPreset(entry, presets: presets)
-    }
+    var decoder = ConfigDecoder(config: .defaultSettings)
+    decoder.applyPreset(root.entries.first { $0.key == "preset" }, presets: presets)
     decoder.decode(root, from: .file)
-    return DecodedConfig(config: decoder.config, errors: decoder.errors, changes: decoder.changes)
+    return DecodedConfig(
+      config: decoder.config, errors: decoder.errors, preset: decoder.preset,
+      changes: decoder.changes)
   }
 
   init(toml text: String, presets: [String: String] = [:]) throws(ConfigError) {
@@ -78,6 +74,7 @@ private struct ConfigDecoder {
   private(set) var config: Config
   private(set) var errors: [ConfigError] = []
   private(set) var changes = ConfigChanges()
+  private(set) var preset = Config.defaultPreset
   private var origin: ConfigChanges.Origin?
   private var knownModes: Set<String> = []
 
@@ -85,28 +82,50 @@ private struct ConfigDecoder {
     self.config = config
   }
 
-  mutating func applyPreset(_ entry: TOMLTable.Entry, presets: [String: String]) {
-    do throws(ConfigError) {
-      let name = try entry.item.string("preset")
-      guard let text = presets[name] ?? Config.builtInPresets[name] else {
-        let names = Set(presets.keys).union(Config.builtInPresets.keys).sorted()
-        throw ConfigError(
-          "Unknown preset '\(name)'; the presets are \(names.joined(separator: ", "))",
-          at: entry.item.position)
-      }
-      let table: TOMLTable
+  mutating func applyPreset(_ entry: TOMLTable.Entry?, presets: [String: String]) {
+    var failedText: String?
+    if let entry {
       do throws(ConfigError) {
-        table = try TOML.parse(text)
+        let name = try entry.item.string("preset")
+        guard let text = presets[name] ?? Config.builtInPresets[name] else {
+          let names = Set(presets.keys).union(Config.builtInPresets.keys).sorted()
+          throw ConfigError(
+            "Unknown preset '\(name)'; the presets are \(names.joined(separator: ", "))",
+            at: entry.item.position)
+        }
+        if let table = parse(text, ofPreset: name) {
+          changes.set(["preset"], to: entry.item.value.rendered, from: .file)
+          apply(table, ofPreset: name)
+          return
+        }
+        failedText = text
       } catch {
-        var error = error
-        error.preset = name
-        throw error
+        errors.append(error)
       }
-      changes.set(["preset"], to: entry.item.value.rendered, from: .file)
-      decode(table, from: .preset(name))
-    } catch {
-      errors.append(error)
     }
+    let name = Config.defaultPreset
+    for text in [presets[name], Config.builtInPresets[name]] {
+      if let text, text != failedText, let table = parse(text, ofPreset: name) {
+        apply(table, ofPreset: name)
+        return
+      }
+    }
+  }
+
+  private mutating func parse(_ text: String, ofPreset name: String) -> TOMLTable? {
+    do throws(ConfigError) {
+      return try TOML.parse(text)
+    } catch {
+      var error = error
+      error.preset = name
+      errors.append(error)
+      return nil
+    }
+  }
+
+  private mutating func apply(_ table: TOMLTable, ofPreset name: String) {
+    decode(table, from: .preset(name))
+    preset = name
   }
 
   mutating func decode(_ root: TOMLTable, from origin: ConfigChanges.Origin?) {

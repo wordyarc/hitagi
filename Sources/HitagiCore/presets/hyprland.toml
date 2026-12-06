@@ -1,0 +1,47 @@
+# Hyprland: the dwindle layout with the keys of Hyprland's example config, with
+# Alt as the main modifier: macOS apps use Cmd, which stands where Super is.
+# The arrows focus, alt-c closes, alt-v floats and alt-j turns the split of the
+# focused window. A window sent to another workspace takes the focus along.
+# Windows move and resize with the mouse. The terminal, the file manager, the
+# launcher, exit, pseudotiling and the special workspace have no hitagi
+# counterpart, so their keys stay with the apps.
+
+gaps = { inner = 10, outer = 20 }
+
+[layout]
+default = "dwindle"
+
+[layout.dwindle]
+new-window = "after"
+
+[layout.master]
+new-window = "master"
+
+[mode.main.binding]
+alt-c = "close"
+alt-v = "float toggle"
+alt-j = "orientation horizontal vertical"
+alt-left = "focus left"
+alt-right = "focus right"
+alt-up = "focus up"
+alt-down = "focus down"
+alt-1 = "workspace 1"
+alt-2 = "workspace 2"
+alt-3 = "workspace 3"
+alt-4 = "workspace 4"
+alt-5 = "workspace 5"
+alt-6 = "workspace 6"
+alt-7 = "workspace 7"
+alt-8 = "workspace 8"
+alt-9 = "workspace 9"
+alt-0 = "workspace 10"
+alt-shift-1 = "move-to-workspace --focus-follows-window 1"
+alt-shift-2 = "move-to-workspace --focus-follows-window 2"
+alt-shift-3 = "move-to-workspace --focus-follows-window 3"
+alt-shift-4 = "move-to-workspace --focus-follows-window 4"
+alt-shift-5 = "move-to-workspace --focus-follows-window 5"
+alt-shift-6 = "move-to-workspace --focus-follows-window 6"
+alt-shift-7 = "move-to-workspace --focus-follows-window 7"
+alt-shift-8 = "move-to-workspace --focus-follows-window 8"
+alt-shift-9 = "move-to-workspace --focus-follows-window 9"
+alt-shift-0 = "move-to-workspace --focus-follows-window 10"

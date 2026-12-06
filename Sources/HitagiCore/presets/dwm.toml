@@ -1,24 +1,53 @@
-# dwm: a master area and a stack. alt-j and alt-k walk the windows in order,
-# alt-h and alt-l size the master area, alt-i and alt-d change how many windows
-# it holds, and alt-enter swaps the focused window with the master. alt-comma and
-# alt-period focus the previous and next monitor; with shift they send the window
-# there. The master keys work only on workspaces with the master layout, and
-# alt-i and alt-d replace the keys of workspaces I and D.
+# dwm: the master layout with the keys of dwm's config.def.h, with Alt as
+# MODKEY. alt-j and alt-k walk the windows in order, alt-h and alt-l size the
+# master area, alt-i and alt-d change how many windows it holds, and alt-enter
+# moves the focused window into the master area. New windows open there too.
+# Workspaces stand in for tags. dmenu, the terminal, the bar, quit, the floating
+# and monocle layouts and viewing several tags at once have no hitagi
+# counterpart, so their keys stay with the apps.
+
+gaps = 0
 
 [layout]
 default = "master"
 
+[layout.master]
+master-position = "left"
+master-size = "55%"
+master-count = 1
+new-window = "master"
+
 [mode.main.binding]
 alt-j = "focus next"
 alt-k = "focus prev"
-alt-shift-j = "move next"
-alt-shift-k = "move prev"
-alt-h = "master-size -5%"
-alt-l = "master-size +5%"
 alt-i = "master-count +1"
 alt-d = "master-count -1"
+alt-h = "master-size -5%"
+alt-l = "master-size +5%"
 alt-enter = "promote"
+alt-tab = "workspace-back-and-forth"
+alt-shift-c = "close"
+alt-t = "layout master"
+alt-shift-space = "float toggle"
 alt-comma = "focus-monitor --wrap-around prev"
 alt-period = "focus-monitor --wrap-around next"
 alt-shift-comma = "move-to-monitor --wrap-around prev"
 alt-shift-period = "move-to-monitor --wrap-around next"
+alt-1 = "workspace 1"
+alt-2 = "workspace 2"
+alt-3 = "workspace 3"
+alt-4 = "workspace 4"
+alt-5 = "workspace 5"
+alt-6 = "workspace 6"
+alt-7 = "workspace 7"
+alt-8 = "workspace 8"
+alt-9 = "workspace 9"
+alt-shift-1 = "move-to-workspace 1"
+alt-shift-2 = "move-to-workspace 2"
+alt-shift-3 = "move-to-workspace 3"
+alt-shift-4 = "move-to-workspace 4"
+alt-shift-5 = "move-to-workspace 5"
+alt-shift-6 = "move-to-workspace 6"
+alt-shift-7 = "move-to-workspace 7"
+alt-shift-8 = "move-to-workspace 8"
+alt-shift-9 = "move-to-workspace 9"

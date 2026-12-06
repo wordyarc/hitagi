@@ -1,15 +1,90 @@
-# niri: the scroll layout, a strip of columns that scrolls sideways. hjkl focus
-# and move columns and the windows of a column, as in niri. alt-[ and alt-] take
-# a window into the column beside it or give it a column of its own, alt-r steps
-# through the preset column widths and alt-c centers the column. alt-minus and
-# alt-equal keep resizing, which here changes the width of the column. alt-r and
-# alt-c replace the keys of workspaces R and C.
+# niri: the scroll layout with the keys of niri's default config, with Alt as
+# Mod. h, l and the side arrows focus columns, j, k and the vertical arrows the
+# windows of a column; with ctrl they move, with shift they focus another
+# monitor, and with ctrl and shift they send the window there. alt-u and alt-i,
+# or page down and page up, step through the workspaces. A window sent to
+# another workspace or monitor takes the focus along. The terminal, the
+# launcher, the overview, window heights, tabbed columns and moving whole
+# workspaces have no hitagi counterpart, so their keys stay with the apps.
+
+gaps = 16
 
 [layout]
 default = "scroll"
 
+[layout.scroll]
+column-width = "50%"
+preset-column-widths = ["33.333%", "50%", "66.667%"]
+
 [mode.main.binding]
+alt-q = "close"
+alt-left = "focus left"
+alt-down = "focus down"
+alt-up = "focus up"
+alt-right = "focus right"
+alt-h = "focus left"
+alt-j = "focus down"
+alt-k = "focus up"
+alt-l = "focus right"
+ctrl-alt-left = "move left"
+ctrl-alt-down = "move down"
+ctrl-alt-up = "move up"
+ctrl-alt-right = "move right"
+ctrl-alt-h = "move left"
+ctrl-alt-j = "move down"
+ctrl-alt-k = "move up"
+ctrl-alt-l = "move right"
+alt-shift-left = "focus-monitor left"
+alt-shift-down = "focus-monitor down"
+alt-shift-up = "focus-monitor up"
+alt-shift-right = "focus-monitor right"
+alt-shift-h = "focus-monitor left"
+alt-shift-j = "focus-monitor down"
+alt-shift-k = "focus-monitor up"
+alt-shift-l = "focus-monitor right"
+ctrl-alt-shift-left = "move-to-monitor --focus-follows-window left"
+ctrl-alt-shift-down = "move-to-monitor --focus-follows-window down"
+ctrl-alt-shift-up = "move-to-monitor --focus-follows-window up"
+ctrl-alt-shift-right = "move-to-monitor --focus-follows-window right"
+ctrl-alt-shift-h = "move-to-monitor --focus-follows-window left"
+ctrl-alt-shift-j = "move-to-monitor --focus-follows-window down"
+ctrl-alt-shift-k = "move-to-monitor --focus-follows-window up"
+ctrl-alt-shift-l = "move-to-monitor --focus-follows-window right"
+alt-pageDown = "workspace next"
+alt-pageUp = "workspace prev"
+alt-u = "workspace next"
+alt-i = "workspace prev"
+ctrl-alt-pageDown = "move-to-workspace --focus-follows-window next"
+ctrl-alt-pageUp = "move-to-workspace --focus-follows-window prev"
+ctrl-alt-u = "move-to-workspace --focus-follows-window next"
+ctrl-alt-i = "move-to-workspace --focus-follows-window prev"
+alt-1 = "workspace 1"
+alt-2 = "workspace 2"
+alt-3 = "workspace 3"
+alt-4 = "workspace 4"
+alt-5 = "workspace 5"
+alt-6 = "workspace 6"
+alt-7 = "workspace 7"
+alt-8 = "workspace 8"
+alt-9 = "workspace 9"
+ctrl-alt-1 = "move-to-workspace --focus-follows-window 1"
+ctrl-alt-2 = "move-to-workspace --focus-follows-window 2"
+ctrl-alt-3 = "move-to-workspace --focus-follows-window 3"
+ctrl-alt-4 = "move-to-workspace --focus-follows-window 4"
+ctrl-alt-5 = "move-to-workspace --focus-follows-window 5"
+ctrl-alt-6 = "move-to-workspace --focus-follows-window 6"
+ctrl-alt-7 = "move-to-workspace --focus-follows-window 7"
+ctrl-alt-8 = "move-to-workspace --focus-follows-window 8"
+ctrl-alt-9 = "move-to-workspace --focus-follows-window 9"
 alt-leftSquareBracket = "consume-or-expel left"
 alt-rightSquareBracket = "consume-or-expel right"
 alt-r = "column-width next"
+alt-shift-r = "column-width prev"
+alt-f = "column-width 100%"
+alt-shift-f = "fullscreen --no-outer-gaps"
+alt-m = "fullscreen --no-outer-gaps"
 alt-c = "center-column"
+alt-minus = "column-width -10%"
+alt-equal = "column-width +10%"
+alt-v = "float toggle"
+alt-shift-v = "focus floating tiling"

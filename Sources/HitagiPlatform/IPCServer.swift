@@ -247,7 +247,8 @@ actor IPCServer {
     switch configFile.load(configFile.read()) {
     case .missing:
       IPCResponse(
-        stdout: "# There is no \(configFile.displayPath): hitagi runs on its defaults.\n",
+        stdout:
+          "# There is no \(configFile.displayPath): hitagi runs on preset \(Config.defaultPreset).\n",
         exitCode: 0)
     case .failed(let message):
       IPCResponse(stderr: message + "\n", exitCode: 1)

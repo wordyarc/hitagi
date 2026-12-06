@@ -6,27 +6,32 @@
 #
 # `hitagi-cli config defaults` prints every setting with its default value.
 # Don't paste that output here: a copy pins every value, so later changes to the
-# defaults never reach you. `hitagi-cli config show` prints what this file and
-# its preset change, and where each value comes from.
+# defaults never reach you. `hitagi-cli config show` prints what this file
+# changes on top of its preset.
 #
-# Pick a style with one line. Without a preset hitagi tiles like Hyprland's
-# dwindle. A preset is a layout together with the bindings that suit it; this
-# file can still override any of it. `hitagi-cli config preset <name>` prints
-# one, and your own go in presets/<name>.toml next to this file.
+# Pick a style with one line. A preset is a layout with the keys and settings
+# of the window manager it is named after; this file can still override any of
+# it. Without a preset line hitagi uses its own: Hyprland's dwindle layout with
+# AeroSpace's keys. `hitagi-cli config preset <name>` prints one, and your own
+# go in presets/<name>.toml next to this file.
 #
+# preset = "aerospace"  # the tree layout with AeroSpace's keys
 # preset = "dwm"        # the master layout with dwm's keys
-# preset = "aerospace"  # the tree layout, shaped with join-with, as in AeroSpace
+# preset = "hyprland"   # the dwindle layout with Hyprland's keys
 # preset = "i3"         # the tree layout with i3's keys, split and tabs
-# preset = "niri"       # the scroll layout with niri's column keys
+# preset = "niri"       # the scroll layout with niri's keys
 #
 # The layout alone: "dwindle", "master", "tree" or "scroll". It changes new
-# workspaces and keeps the bindings of the defaults or of your preset.
+# workspaces and keeps the keys of your preset.
 #
 # [layout]
 # default = "master"
 #
-# Bindings add to the defaults. "unbind" gives a key back, for example a letter
-# you type with Option:
+# Bindings add to the keys of your preset. Modifiers: ctrl, alt (or opt), shift
+# and cmd; keys are physical US positions. A value is a command, several
+# commands separated by ';' or an array of commands. "unbind" gives a key back,
+# for example a letter you type with Option, and clear-bindings = true in
+# [mode.<name>] drops every binding the preset gives that mode.
 #
 # [mode.main.binding]
 # alt-e = "unbind"

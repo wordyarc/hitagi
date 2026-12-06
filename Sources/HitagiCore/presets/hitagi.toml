@@ -1,0 +1,99 @@
+# hitagi: Hyprland's dwindle layout with AeroSpace's keys. Alt with h, j, k and
+# l focuses and, with shift, moves. Alt with a digit or any other letter
+# switches workspaces, and with shift sends the window there; unbind the ones
+# you need for typing. alt-shift-semicolon opens the service mode for the rarer
+# commands: switching the layout, fullscreen, balancing sizes and closing.
+# "enable toggle" pauses and resumes hitagi; while paused only bindings that run
+# enable stay registered, so bind it to a free key if you want it on the keyboard.
+
+[mode.main.binding]
+alt-h = "focus left"
+alt-j = "focus down"
+alt-k = "focus up"
+alt-l = "focus right"
+alt-shift-h = "move left"
+alt-shift-j = "move down"
+alt-shift-k = "move up"
+alt-shift-l = "move right"
+alt-1 = "workspace 1"
+alt-2 = "workspace 2"
+alt-3 = "workspace 3"
+alt-4 = "workspace 4"
+alt-5 = "workspace 5"
+alt-6 = "workspace 6"
+alt-7 = "workspace 7"
+alt-8 = "workspace 8"
+alt-9 = "workspace 9"
+alt-0 = "workspace 10"
+alt-a = "workspace A"
+alt-b = "workspace B"
+alt-c = "workspace C"
+alt-d = "workspace D"
+alt-e = "workspace E"
+alt-f = "workspace F"
+alt-g = "workspace G"
+alt-i = "workspace I"
+alt-m = "workspace M"
+alt-n = "workspace N"
+alt-o = "workspace O"
+alt-p = "workspace P"
+alt-q = "workspace Q"
+alt-r = "workspace R"
+alt-s = "workspace S"
+alt-t = "workspace T"
+alt-u = "workspace U"
+alt-v = "workspace V"
+alt-w = "workspace W"
+alt-x = "workspace X"
+alt-y = "workspace Y"
+alt-z = "workspace Z"
+alt-shift-1 = "move-to-workspace 1"
+alt-shift-2 = "move-to-workspace 2"
+alt-shift-3 = "move-to-workspace 3"
+alt-shift-4 = "move-to-workspace 4"
+alt-shift-5 = "move-to-workspace 5"
+alt-shift-6 = "move-to-workspace 6"
+alt-shift-7 = "move-to-workspace 7"
+alt-shift-8 = "move-to-workspace 8"
+alt-shift-9 = "move-to-workspace 9"
+alt-shift-0 = "move-to-workspace 10"
+alt-shift-a = "move-to-workspace A"
+alt-shift-b = "move-to-workspace B"
+alt-shift-c = "move-to-workspace C"
+alt-shift-d = "move-to-workspace D"
+alt-shift-e = "move-to-workspace E"
+alt-shift-f = "move-to-workspace F"
+alt-shift-g = "move-to-workspace G"
+alt-shift-i = "move-to-workspace I"
+alt-shift-m = "move-to-workspace M"
+alt-shift-n = "move-to-workspace N"
+alt-shift-o = "move-to-workspace O"
+alt-shift-p = "move-to-workspace P"
+alt-shift-q = "move-to-workspace Q"
+alt-shift-r = "move-to-workspace R"
+alt-shift-s = "move-to-workspace S"
+alt-shift-t = "move-to-workspace T"
+alt-shift-u = "move-to-workspace U"
+alt-shift-v = "move-to-workspace V"
+alt-shift-w = "move-to-workspace W"
+alt-shift-x = "move-to-workspace X"
+alt-shift-y = "move-to-workspace Y"
+alt-shift-z = "move-to-workspace Z"
+alt-slash = "orientation horizontal vertical"
+alt-minus = "resize smart -50"
+alt-equal = "resize smart +50"
+alt-space = "focus floating tiling"
+alt-shift-space = "float toggle"
+alt-tab = "workspace-back-and-forth"
+alt-shift-tab = "move-workspace-to-monitor --wrap-around next"
+alt-shift-semicolon = "mode service"
+
+[mode.service.binding]
+escape = ["reload-config", "mode main"]
+d = ["layout dwindle", "mode main"]
+m = ["layout master", "mode main"]
+t = ["layout tree", "mode main"]
+s = ["layout scroll", "mode main"]
+f = ["fullscreen", "mode main"]
+b = ["balance-sizes", "mode main"]
+backspace = ["close", "mode main"]

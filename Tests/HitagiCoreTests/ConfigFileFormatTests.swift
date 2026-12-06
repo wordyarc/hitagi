@@ -7,6 +7,19 @@ struct ConfigFileFormatTests {
     #expect(try Config(toml: "") == .default)
   }
 
+  @Test func withoutAPresetLineHitagiUsesItsOwnPreset() throws {
+    #expect(try Config.decode(toml: "").preset == Config.defaultPreset)
+    #expect(try Config(toml: "preset = \"hitagi\"") == .default)
+    #expect(Config.defaultSettings.modes.isEmpty)
+    #expect(Config.default.modes.map(\.name) == [Config.mainMode, "service"])
+  }
+
+  @Test func yourHitagiPresetReplacesTheBuiltInDefault() throws {
+    let config = try Config(toml: "", presets: ["hitagi": "gaps = 1"])
+    #expect(config.innerGap == 1)
+    #expect(config.modes.isEmpty)
+  }
+
   @Test func defaultFileSpellsOutEverySetting() throws {
     let unrelated = Config.blank.with {
       $0.innerGap = 1
@@ -19,10 +32,9 @@ struct ConfigFileFormatTests {
         tree: LayoutSettings.Tree(orientation: .vertical, normalizes: false),
         scroll: LayoutSettings.Scroll(columnWidth: 0.9, presetColumnWidths: [0.2])
       )
-      $0.modes = [BindingMode(name: Config.mainMode, bindings: [])]
       $0.startupCommands = [.close]
     }
-    #expect(try Config(toml: Config.defaultTOML, base: unrelated) == .default)
+    #expect(try Config(toml: Config.defaultTOML, base: unrelated) == .defaultSettings)
   }
 
   @Test func defaultsMatchTheDefaultFile() {
@@ -43,17 +55,40 @@ struct ConfigFileFormatTests {
   }
 
   @Test(arguments: [
-    ("aerospace", LayoutKind.tree), ("dwm", .master), ("i3", .tree), ("niri", .scroll),
+    ("aerospace", LayoutKind.tree, 0.0), ("dwm", .master, 0), ("hitagi", .dwindle, 8),
+    ("hyprland", .dwindle, 10), ("i3", .tree, 0), ("niri", .scroll, 16),
   ])
-  func builtInPresetsChooseTheirLayout(_ name: String, _ layout: LayoutKind) throws {
+  func builtInPresetsChooseTheirLayoutAndGaps(_ name: String, _ layout: LayoutKind, _ gap: Double)
+    throws
+  {
+    let decoded = try Config.decode(toml: "preset = \"\(name)\"")
+    #expect(decoded.errors.isEmpty)
+    #expect(decoded.preset == name)
+    #expect(decoded.config.layout.defaultKind == layout)
+    #expect(decoded.config.innerGap == gap)
+    #expect(!decoded.config.bindings(in: Config.mainMode).isEmpty)
+  }
+
+  @Test(arguments: ["dwm", "hyprland", "i3", "niri"])
+  func presetsOfOtherWindowManagersKeepLettersForTyping(_ name: String) throws {
     let config = try Config(toml: "preset = \"\(name)\"")
-    #expect(config.layout.defaultKind == layout)
-    #expect(config.bindings(in: Config.mainMode).count >= Config.default.bindings(in: "main").count)
+    for mode in config.modes {
+      for binding in mode.bindings {
+        for case .workspace(.name(let workspace), _, _) in binding.commands {
+          #expect(Int(workspace) != nil, "\(name): \(binding.hotkey) switches to \(workspace)")
+        }
+      }
+    }
   }
 
   @Test func theDwmPresetBindsDwmKeys() throws {
-    let main = try Config(toml: "preset = \"dwm\"").bindings(in: Config.mainMode)
+    let config = try Config(toml: "preset = \"dwm\"")
+    let main = config.bindings(in: Config.mainMode)
     let commands = { (key: Key) in main.first { $0.hotkey == Hotkey(.option, key) }?.commands }
+    #expect(config.layout.master.size == 0.55)
+    #expect(config.layout.master.placesNewWindowInMaster)
+    #expect(commands(.j) == [.focusInOrder(.next)])
+    #expect(commands(.k) == [.focusInOrder(.previous)])
     #expect(commands(.h) == [.masterSize(.by(-0.05))])
     #expect(commands(.l) == [.masterSize(.by(0.05))])
     #expect(commands(.i) == [.masterCount(.by(1))])
@@ -65,25 +100,63 @@ struct ConfigFileFormatTests {
     #expect(send == [.moveToMonitor(.next, wrapsAround: true, focusFollowsWindow: false)])
   }
 
-  @Test func theNiriPresetBindsColumnKeysAndKeepsSharedOnes() throws {
+  @Test func theNiriPresetBindsNiriKeys() throws {
     let main = try Config(toml: "preset = \"niri\"").bindings(in: Config.mainMode)
-    let commands = { (key: Key) in main.first { $0.hotkey == Hotkey(.option, key) }?.commands }
-    #expect(commands(.leftSquareBracket) == [.consumeOrExpel(.left)])
-    #expect(commands(.rightSquareBracket) == [.consumeOrExpel(.right)])
-    #expect(commands(.r) == [.columnWidth(.preset(.next))])
-    #expect(commands(.c) == [.centerColumn])
-    let defaults = Config.default.bindings(in: Config.mainMode)
-    for key in [Key.h, .j, .k, .l, .minus, .equal, .slash] {
-      #expect(commands(key) == defaults.first { $0.hotkey == Hotkey(.option, key) }?.commands)
+    let commands = { (modifiers: Modifiers, key: Key) in
+      main.first { $0.hotkey == Hotkey(modifiers, key) }?.commands
     }
+    #expect(commands(.option, .h) == [.focus(.left)])
+    #expect(commands([.control, .option], .l) == [.move(.right)])
+    #expect(
+      commands([.option, .shift], .l) == [.focusMonitor(.direction(.right), wrapsAround: false)])
+    #expect(
+      commands([.control, .option], .digit1)
+        == [.moveToWorkspace(.name("1"), wrapsAround: false, focusFollowsWindow: true)])
+    #expect(
+      commands(.option, .u) == [.workspace(.next, wrapsAround: false, autoBackAndForth: false)])
+    #expect(commands(.option, .leftSquareBracket) == [.consumeOrExpel(.left)])
+    #expect(commands(.option, .r) == [.columnWidth(.preset(.next))])
+    #expect(commands(.option, .minus) == [.columnWidth(.share(.by(-0.1)))])
+    #expect(commands(.option, .c) == [.centerColumn])
+    #expect(commands(.option, .q) == [.close])
+    #expect(commands(.option, .slash) == nil)
   }
 
-  @Test func theAerospacePresetBindsTabsToComma() throws {
+  @Test func theHyprlandPresetBindsHyprlandKeys() throws {
+    let config = try Config(toml: "preset = \"hyprland\"")
+    let main = config.bindings(in: Config.mainMode)
+    let commands = { (modifiers: Modifiers, key: Key) in
+      main.first { $0.hotkey == Hotkey(modifiers, key) }?.commands
+    }
+    #expect(config.outerGaps == Insets(all: 20))
+    #expect(config.layout.master.placesNewWindowInMaster)
+    #expect(commands(.option, .left) == [.focus(.left)])
+    #expect(commands(.option, .c) == [.close])
+    #expect(commands(.option, .v) == [.float(.toggle)])
+    #expect(commands(.option, .j) == [.orientation([.horizontal, .vertical])])
+    #expect(
+      commands(.option, .digit0) == [
+        .workspace(.name("10"), wrapsAround: false, autoBackAndForth: false)
+      ])
+    #expect(
+      commands([.option, .shift], .digit1)
+        == [.moveToWorkspace(.name("1"), wrapsAround: false, focusFollowsWindow: true)])
+    #expect(commands(.option, .h) == nil)
+  }
+
+  @Test func theAerospacePresetBindsAerospaceKeys() throws {
     let config = try Config(toml: "preset = \"aerospace\"")
     let main = config.bindings(in: Config.mainMode)
     #expect(
       main.first { $0.hotkey == Hotkey(.option, .comma) }?.commands
         == [.containerLayout([.tabbed, .stacked])])
+    #expect(
+      main.first { $0.hotkey == Hotkey(.option, .b) }?.commands
+        == [.workspace(.name("B"), wrapsAround: false, autoBackAndForth: false)])
+    #expect(!main.contains { $0.hotkey == Hotkey(.option, .digit0) })
+    #expect(
+      config.bindings(in: "service").first { $0.hotkey == Hotkey([], .r) }?.commands
+        == [.flattenWorkspaceTree, .mode(Config.mainMode)])
     #expect(config.layout.tree.normalizes)
   }
 
@@ -94,18 +167,22 @@ struct ConfigFileFormatTests {
       main.first { $0.hotkey == Hotkey(modifiers, key) }?.commands
     }
     #expect(commands(.option, .left) == [.focus(.left)])
+    #expect(commands(.option, .j) == [.focus(.left)])
+    #expect(commands(.option, .semicolon) == [.focus(.right)])
     #expect(commands([.option, .shift], .right) == [.move(.right)])
-    #expect(commands(.option, .f) == [.fullscreen(.toggle, keepsOuterGaps: true)])
+    #expect(commands(.option, .f) == [.fullscreen(.toggle, keepsOuterGaps: false)])
     #expect(commands([.option, .shift], .q) == [.close])
     #expect(commands(.option, .r) == [.mode("resize")])
-    #expect(commands(.option, .b) == [.split(.horizontal)])
+    #expect(commands(.option, .h) == [.split(.horizontal)])
     #expect(commands(.option, .v) == [.split(.vertical)])
     #expect(commands(.option, .s) == [.containerLayout([.stacked])])
     #expect(commands(.option, .w) == [.containerLayout([.tabbed])])
     #expect(commands(.option, .a) == [.focusParent])
     #expect(!config.layout.tree.normalizes)
     let resize = config.bindings(in: "resize")
-    #expect(resize.first { $0.hotkey == Hotkey([], .l) }?.commands == [.resize(.width, .by(50))])
+    #expect(
+      resize.first { $0.hotkey == Hotkey([], .semicolon) }?.commands == [.resize(.width, .by(50))])
+    #expect(resize.first { $0.hotkey == Hotkey([], .l) }?.commands == [.resize(.height, .by(-50))])
     #expect(resize.first { $0.hotkey == Hotkey([], .escape) }?.commands == [.mode(Config.mainMode)])
   }
 
@@ -349,16 +426,29 @@ struct ConfigFileFormatTests {
       ])
   }
 
-  @Test func anUnknownPresetIsSkipped() throws {
+  @Test func anUnknownPresetFallsBackToTheDefaultOne() throws {
     let decoded = try Config.decode(toml: "preset = \"nope\"\ngaps = 3")
+    #expect(decoded.preset == Config.defaultPreset)
     #expect(decoded.config.innerGap == 3)
+    #expect(decoded.config.modes == Config.default.modes)
     #expect(
       decoded.errors.map(\.description) == [
-        "1:10: Unknown preset 'nope'; the presets are aerospace, dwm, i3, niri"
+        "1:10: Unknown preset 'nope'; the presets are aerospace, dwm, hitagi, hyprland, i3, niri"
       ])
   }
 
-  @Test func changesNameTheLayerOfEachValue() throws {
+  @Test func aBrokenPresetFallsBackToTheDefaultOne() throws {
+    let decoded = try Config.decode(toml: "preset = \"mine\"", presets: ["mine": "gaps = "])
+    #expect(decoded.preset == Config.defaultPreset)
+    #expect(decoded.config == .default)
+    #expect(decoded.errors.map(\.description) == ["1:8: Expected a value in preset 'mine'"])
+    let ownDefault = try Config.decode(
+      toml: "preset = \"hitagi\"", presets: ["hitagi": "gaps = "])
+    #expect(ownDefault.config == .default)
+    #expect(ownDefault.errors.map(\.description) == ["1:8: Expected a value in preset 'hitagi'"])
+  }
+
+  @Test func changesShowWhatYourFileSetsOnTopOfItsPreset() throws {
     let preset = """
       gaps = 4
       startup-commands = ["workspace 1"]
@@ -366,8 +456,7 @@ struct ConfigFileFormatTests {
       default = "master"
       [mode.main.binding]
       alt-enter = "promote"
-      [mode.service]
-      clear-bindings = true
+      alt-x = "close"
       [mode.service.binding]
       escape = "mode main"
       [[rule]]
@@ -383,9 +472,11 @@ struct ConfigFileFormatTests {
         new-window = "after"
         [mode.main.binding]
         opt-e = "unbind"
-        alt-q = "unbind"
+        alt-x = "unbind"
         alt-h = "focus left"
         alt-enter = "exec open -a \\"Visual Studio Code\\""
+        [mode.service]
+        clear-bindings = true
         [mode.service.binding]
         b = ["balance-sizes", "mode main"]
         [workspace."web dev"]
@@ -399,50 +490,42 @@ struct ConfigFileFormatTests {
       presets: ["mine": preset])
     #expect(
       decoded.renderChanges(fileName: "hitagi.toml") == """
-        # What your config changes, and where each value comes from. Everything else
-        # is a default: `hitagi-cli config defaults` prints those.
+        # What hitagi.toml changes on top of preset mine. `hitagi-cli config preset mine`
+        # prints the preset, and `hitagi-cli config defaults` the settings under it.
 
-        preset = "mine"  # hitagi.toml
-        startup-commands = []  # hitagi.toml, over preset mine
+        preset = "mine"
+        startup-commands = []  # over preset mine
 
         [gaps]
-        inner = 2  # hitagi.toml, over preset mine
-        outer = { top = 30, left = 4, bottom = 4, right = 4 }  # hitagi.toml, over preset mine
-
-        [layout]
-        default = "master"  # preset mine
+        inner = 2  # over preset mine
+        outer = { top = 30, left = 4, bottom = 4, right = 4 }  # over preset mine
 
         [layout.master]
-        master-size = "60%"  # hitagi.toml
+        master-size = "60%"
 
         [workspace."web dev"]
-        layout = "tree"  # hitagi.toml
+        layout = "tree"
 
         [mode.main.binding]
-        alt-enter = "exec open -a \\"Visual Studio Code\\""  # hitagi.toml, over preset mine
-        alt-e = "unbind"  # hitagi.toml
-        alt-q = "unbind"  # hitagi.toml
+        alt-enter = "exec open -a \\"Visual Studio Code\\""  # over preset mine
+        alt-x = "unbind"  # over preset mine
+        alt-h = "focus left"
 
         [mode.service]
-        clear-bindings = true  # preset mine
+        clear-bindings = true
 
         [mode.service.binding]
-        escape = "mode main"  # preset mine
-        b = ["balance-sizes", "mode main"]  # hitagi.toml
+        b = ["balance-sizes", "mode main"]
 
-        [[rule]]  # preset mine
-        app-name = "A"
-        action = "float"
-
-        [[rule]]  # hitagi.toml
+        [[rule]]
         app-name = "B"
         action = ["float", "workspace 9"]
 
         """)
-    for text in [Config.templateTOML, Config.defaultTOML] {
+    for text in [Config.templateTOML, Config.defaultTOML, "preset = \"hitagi\""] {
       #expect(
         try Config.decode(toml: text).renderChanges(fileName: "hitagi.toml")
-          == "# Your config changes nothing: hitagi runs on its defaults.\n")
+          == "# hitagi.toml changes nothing: hitagi runs on preset hitagi.\n")
     }
   }
 
@@ -514,7 +597,10 @@ struct ConfigFileFormatTests {
       "'workspace.1.monitor' must be \"main\", \"secondary\", a monitor name or a number from 1"
     ),
     ("[workspace.web]\npersistent = 1", 2, 14, "'workspace.web.persistent' must be true or false"),
-    ("preset = \"nope\"", 1, 10, "Unknown preset 'nope'; the presets are aerospace, dwm, i3, niri"),
+    (
+      "preset = \"nope\"", 1, 10,
+      "Unknown preset 'nope'; the presets are aerospace, dwm, hitagi, hyprland, i3, niri"
+    ),
     (
       "[mode.main]\nclear-bindings = \"yes\"", 2, 18,
       "'mode.main.clear-bindings' must be true or false"

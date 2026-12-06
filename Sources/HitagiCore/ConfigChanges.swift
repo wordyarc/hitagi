@@ -9,7 +9,7 @@ struct ConfigChanges: Sendable {
     var path: [String]
     var value: String
     var origin: Origin
-    var overridden: Origin?
+    var inherited: (value: String, origin: Origin)?
   }
 
   private struct Rule: Sendable {
@@ -23,7 +23,7 @@ struct ConfigChanges: Sendable {
   mutating func set(_ path: [String], to value: String, from origin: Origin) {
     if let index = settings.firstIndex(where: { $0.path == path }) {
       if settings[index].origin != origin {
-        settings[index].overridden = settings[index].origin
+        settings[index].inherited = (settings[index].value, settings[index].origin)
       }
       settings[index].value = value
       settings[index].origin = origin
@@ -44,26 +44,11 @@ struct ConfigChanges: Sendable {
     Dictionary(settings.map { ($0.path, $0.value) }) { _, last in last }
   }
 
-  func render(fileName: String, defaults: [[String]: String]) -> String {
-    func label(_ origin: Origin) -> String {
-      switch origin {
-      case .defaults: "defaults"
-      case .preset(let name): "preset \(name)"
-      case .file: fileName
-      }
-    }
-    let clearedModes = Set(
-      settings.compactMap {
-        $0.path.first == "mode" && $0.path.last == "clear-bindings" ? $0.path[1] : nil
-      })
+  func render(fileName: String, preset: String, defaults: [[String]: String]) -> String {
+    let unbind = TOMLValue.string("unbind").rendered
     let changed = settings.filter { setting in
-      let isClearedBinding =
-        setting.path.first == "mode" && setting.path.count == 4
-        && clearedModes.contains(setting.path[1])
-      let isDefault =
-        defaults[setting.path] == setting.value
-        || (defaults[setting.path] == nil && setting.value == TOMLValue.string("unbind").rendered)
-      return isClearedBinding || !isDefault || setting.overridden != nil
+      let previous = setting.inherited?.value ?? defaults[setting.path] ?? unbind
+      return setting.origin == .file && setting.value != previous
     }
     var tables: [[String]] = []
     var lines: [[String]: [String]] = [:]
@@ -73,10 +58,11 @@ struct ConfigChanges: Sendable {
         tables.append(table)
       }
       let key = setting.path.last.map(tomlKey) ?? ""
-      let source =
-        setting.overridden.map { "\(label(setting.origin)), over \(label($0))" }
-        ?? label(setting.origin)
-      lines[table, default: []].append("\(key) = \(setting.value)  # \(source)")
+      var line = "\(key) = \(setting.value)"
+      if case .preset(let name)? = setting.inherited?.origin {
+        line += "  # over preset \(name)"
+      }
+      lines[table, default: []].append(line)
     }
     let sectionOrder = ["gaps", "layout", "workspace", "mode"]
     let ordered = tables.enumerated().sorted {
@@ -87,18 +73,17 @@ struct ConfigChanges: Sendable {
       let body = lines[table, default: []].joined(separator: "\n")
       return table.isEmpty ? body : "[\(table.map(tomlKey).joined(separator: "."))]\n\(body)"
     }
-    sections += rules.map { rule in
-      (["[[rule]]  # \(label(rule.origin))"]
-        + rule.fields.map { "\(tomlKey($0.key)) = \($0.value)" })
+    sections += rules.filter { $0.origin == .file }.map { rule in
+      (["[[rule]]"] + rule.fields.map { "\(tomlKey($0.key)) = \($0.value)" })
         .joined(separator: "\n")
     }
-    let header = """
-      # What your config changes, and where each value comes from. Everything else
-      # is a default: `hitagi-cli config defaults` prints those.
-      """
     guard !sections.isEmpty else {
-      return "# Your config changes nothing: hitagi runs on its defaults.\n"
+      return "# \(fileName) changes nothing: hitagi runs on preset \(preset).\n"
     }
+    let header = """
+      # What \(fileName) changes on top of preset \(preset). `hitagi-cli config preset \(preset)`
+      # prints the preset, and `hitagi-cli config defaults` the settings under it.
+      """
     return ([header] + sections).joined(separator: "\n\n") + "\n"
   }
 }

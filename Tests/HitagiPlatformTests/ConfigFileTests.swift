@@ -33,9 +33,10 @@ private func write(_ text: String, to url: URL) throws {
   try Data(text.utf8).write(to: url, options: .atomic)
 }
 
-private func config(innerGap: Double) -> Config {
+private func config(innerGap: Double, modes: [BindingMode] = Config.default.modes) -> Config {
   var config = Config.default
   config.innerGap = innerGap
+  config.modes = modes
   return config
 }
 
@@ -78,7 +79,7 @@ struct ConfigFileTests {
 
   @Test func presetErrorsNameThePresetFile() {
     let file = ConfigFile(url: URL(filePath: "/tmp/hitagi/hitagi.toml"))
-    var expected = config(innerGap: 1)
+    var expected = config(innerGap: 1, modes: [])
     expected.outerGaps = Insets(all: 1)
     let snapshot = ConfigFile.Snapshot(
       contents: .data(Data("preset = \"mine\"\n".utf8)),
@@ -129,7 +130,7 @@ struct ConfigFileTests {
     try write("gaps = { inner = 3 }\n", to: directory.file("presets/mine.toml"))
     try write("[layout]\ndefault = \"master\"\n", to: directory.file("presets/dwm.toml"))
     try write("preset = \"mine\"\n", to: file.url)
-    #expect(file.decode(file.read()) == .configLoaded(config(innerGap: 3)))
+    #expect(file.decode(file.read()) == .configLoaded(config(innerGap: 3, modes: [])))
     #expect(file.preset(named: "dwm") == "[layout]\ndefault = \"master\"\n")
     #expect(file.preset(named: "aerospace") == Config.builtInPresets["aerospace"])
     #expect(file.preset(named: "missing") == nil)
@@ -235,10 +236,10 @@ struct ConfigWatcherTests {
     try write("preset = \"mine\"\n", to: url)
     var (watcher, received) = watch(url)
     defer { watcher.stop() }
-    #expect(await received.next() == .configLoaded(config(innerGap: 1)))
+    #expect(await received.next() == .configLoaded(config(innerGap: 1, modes: [])))
 
     try write("gaps = { inner = 2 }\n", to: directory.file("hitagi/presets/mine.toml"))
-    #expect(await received.next() == .configLoaded(config(innerGap: 2)))
+    #expect(await received.next() == .configLoaded(config(innerGap: 2, modes: [])))
   }
 
   @Test func reloadingRereadsAnUnchangedFile() async throws {

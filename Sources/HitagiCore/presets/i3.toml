@@ -1,39 +1,75 @@
-# i3: the tree layout with i3's keys. Directions stay on hjkl and also take the
-# arrows; i3 itself uses jkl;, so split takes sway's alt-b and alt-v. Containers
-# stay until they are empty, as in i3. alt-a, alt-b, alt-e, alt-f, alt-r,
-# alt-s, alt-v and alt-w replace the keys of those workspaces.
+# i3: the tree layout with the keys of i3's default config, with Alt as $mod.
+# j, k, l and semicolon focus left, down, up and right and, with shift, move;
+# so do the arrows. alt-h and alt-v split, alt-s and alt-w stack and tab,
+# alt-e toggles the split and alt-a focuses the parent. Containers stay until
+# they are empty, as in i3. The resize mode on alt-r steps by 50 points, since
+# hitagi has no percentage resize. The terminal, dmenu, the scratchpad, restart
+# and exit have no hitagi counterpart, so their keys stay with the apps.
+
+gaps = 0
 
 [layout]
 default = "tree"
 
 [layout.tree]
+orientation = "auto"
 normalize = false
 
 [mode.main.binding]
+alt-shift-q = "close"
+alt-j = "focus left"
+alt-k = "focus down"
+alt-l = "focus up"
+alt-semicolon = "focus right"
 alt-left = "focus left"
 alt-down = "focus down"
 alt-up = "focus up"
 alt-right = "focus right"
+alt-shift-j = "move left"
+alt-shift-k = "move down"
+alt-shift-l = "move up"
+alt-shift-semicolon = "move right"
 alt-shift-left = "move left"
 alt-shift-down = "move down"
 alt-shift-up = "move up"
 alt-shift-right = "move right"
-alt-b = "split horizontal"
+alt-h = "split horizontal"
 alt-v = "split vertical"
+alt-f = "fullscreen --no-outer-gaps"
 alt-s = "container-layout stacked"
 alt-w = "container-layout tabbed"
 alt-e = "orientation horizontal vertical"
+alt-shift-space = "float toggle"
+alt-space = "focus floating tiling"
 alt-a = "focus parent"
-alt-f = "fullscreen"
-alt-shift-q = "close"
+alt-1 = "workspace 1"
+alt-2 = "workspace 2"
+alt-3 = "workspace 3"
+alt-4 = "workspace 4"
+alt-5 = "workspace 5"
+alt-6 = "workspace 6"
+alt-7 = "workspace 7"
+alt-8 = "workspace 8"
+alt-9 = "workspace 9"
+alt-0 = "workspace 10"
+alt-shift-1 = "move-to-workspace 1"
+alt-shift-2 = "move-to-workspace 2"
+alt-shift-3 = "move-to-workspace 3"
+alt-shift-4 = "move-to-workspace 4"
+alt-shift-5 = "move-to-workspace 5"
+alt-shift-6 = "move-to-workspace 6"
+alt-shift-7 = "move-to-workspace 7"
+alt-shift-8 = "move-to-workspace 8"
+alt-shift-9 = "move-to-workspace 9"
+alt-shift-0 = "move-to-workspace 10"
 alt-shift-c = "reload-config"
 alt-r = "mode resize"
 
 [mode.resize.binding]
-h = "resize width -50"
-j = "resize height +50"
-k = "resize height -50"
-l = "resize width +50"
+j = "resize width -50"
+k = "resize height +50"
+l = "resize height -50"
+semicolon = "resize width +50"
 left = "resize width -50"
 down = "resize height +50"
 up = "resize height -50"
@@ -41,10 +77,3 @@ right = "resize width +50"
 enter = "mode main"
 escape = "mode main"
 alt-r = "mode main"
-
-[mode.service.binding]
-r = ["flatten-workspace-tree", "mode main"]
-alt-shift-h = ["join-with left", "mode main"]
-alt-shift-j = ["join-with down", "mode main"]
-alt-shift-k = ["join-with up", "mode main"]
-alt-shift-l = ["join-with right", "mode main"]
