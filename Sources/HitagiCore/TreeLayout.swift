@@ -1,34 +1,25 @@
 enum TreeStyle: Hashable, Sendable, Codable {
   case dwindle
-  case master
   case tree
 
   var kind: LayoutKind {
     switch self {
     case .dwindle: .dwindle
-    case .master: .master
     case .tree: .tree
     }
   }
 }
 
-struct MasterState: Hashable, Sendable, Codable {
-  var position = MasterPosition.left
-  var orientation: Orientation?
-  var count: Int?
-}
-
 struct TreeLayout: Hashable, Sendable, Codable {
   var style: TreeStyle
   var root: Container
-  var master = MasterState()
 
   init(_ style: TreeStyle, windows order: [WindowID], context: LayoutContext) {
     self.style = style
     let configured = style == .tree ? context.settings.tree.orientation : nil
     root = Container(orientation: configured ?? context.monitorAxis ?? .horizontal)
     switch style {
-    case .tree, .master:
+    case .tree:
       root.children = order.map { Child(.window($0)) }
     case .dwindle:
       var previous: WindowID?
@@ -47,24 +38,16 @@ struct TreeLayout: Hashable, Sendable, Codable {
 }
 
 extension TreeLayout {
-  var order: [WindowID] {
-    style == .master ? masterOrder().children.flatMap(\.node.windows) : root.windows
-  }
-
   func frames(_ context: LayoutContext) -> [WindowID: Rect] {
-    arrangement(context).frames
+    root.arrangement(context).frames
   }
 
   func tabStrips(_ context: LayoutContext) -> [TabStrip] {
-    arrangement(context).tabStrips
+    root.arrangement(context).tabStrips
   }
 
   func concealedFrames(_ context: LayoutContext) -> [WindowID: Rect] {
-    arrangement(context).concealedFrames
-  }
-
-  private func arrangement(_ context: LayoutContext) -> Arrangement {
-    context.area.map { root.arrangement(in: $0, context: context) } ?? Arrangement()
+    root.arrangement(context).concealedFrames
   }
 
   func selectionLimit(of window: WindowID) -> Int? {
@@ -76,7 +59,7 @@ extension TreeLayout {
     guard let selection = context.selection,
       let path = target(of: selection.window, context: context),
       case .container(let container) = root.node(at: path),
-      let frame = arrangement(context).rects[path]
+      let frame = root.arrangement(context).rects[path]
     else { return nil }
     return SelectionOutline(frame: frame, windows: container.windows.filter(context.tiled.contains))
   }
@@ -90,15 +73,7 @@ extension TreeLayout {
   }
 
   func neighbor(of id: WindowID, _ direction: Direction, context: LayoutContext) -> WindowID? {
-    guard var path = target(of: id, context: context) else { return nil }
-    while let index = path.popLast() {
-      let parent = root.container(at: path)
-      guard parent.orientation == direction.orientation else { continue }
-      if let sibling = parent.sibling(of: index, direction, context: context) {
-        return parent.children[sibling].node.edgeWindow(facing: direction, context: context)
-      }
-    }
-    return nil
+    target(of: id, context: context).flatMap { root.neighbor(at: $0, direction, context: context) }
   }
 
   func dropAxis(beside target: WindowID, frame: Rect) -> Orientation? {
@@ -135,14 +110,6 @@ extension TreeLayout {
         root = Container(
           orientation: context.monitorAxis ?? .horizontal, children: [Child(.window(id))])
       }
-    case .master:
-      var order = masterOrder().children
-      let index =
-        neighbor.flatMap { neighbor in order.firstIndex { $0.node == .window(neighbor) } }
-        .map { before == true ? $0 : $0 + 1 }
-        ?? (context.settings.master.placesNewWindowInMaster ? 0 : order.count)
-      order.insert(Child(.window(id)), at: index)
-      arrangeMaster(order: order, context: context)
     }
     normalize(context)
   }
@@ -172,13 +139,9 @@ extension TreeLayout {
       return move(window, at: path, direction, context: context)
     case .resize(let dimension, let amount):
       guard let path else { return .needsTiledWindow }
-      resize(path, dimension, amount, context: context)
+      root.resize(at: path, dimension, amount, context: context)
     case .balanceSizes:
       root.balance()
-      arrangeMaster(share: context.settings.master.size, context: context)
-    case .orientation(let orientations) where style == .master:
-      master.orientation = orientations.cycled(after: master.position.orientation)
-      arrangeMaster(context: context)
     case .orientation(let orientations):
       guard let path else { return .needsTiledWindow }
       turn(path, to: orientations, context: context)
@@ -204,20 +167,8 @@ extension TreeLayout {
       guard style == .tree else { return .needsLayout(.tree) }
       root.children = root.windows.map { Child(.window($0)) }
       normalize(context)
-    case .masterSize(let amount):
-      guard style == .master else { return .needsLayout(.master) }
-      let share = masterOrder().share ?? context.settings.master.size
-      arrangeMaster(share: amount.applied(to: share), context: context)
-    case .masterCount(let amount):
-      guard style == .master else { return .needsLayout(.master) }
-      let laidOut = max(root.windows.filter(context.tiled.contains).count, 1)
-      let current = min(master.count ?? context.settings.master.count, laidOut)
-      master.count =
-        switch amount {
-        case .by(let delta): min(max(current + delta, 1), laidOut)
-        case .to(let count): max(count, 1)
-        }
-      arrangeMaster(context: context)
+    case .masterSize, .masterCount:
+      return .needsLayout(.master)
     case .consumeOrExpel, .columnWidth, .centerColumn:
       return .needsLayout(.scroll)
     }
@@ -228,29 +179,10 @@ extension TreeLayout {
     _ id: WindowID, from origin: Rect, to frame: Rect, laidOutAt laidOut: Rect,
     context: LayoutContext
   ) {
-    for axis in [Orientation.horizontal, .vertical] {
-      if abs(frame.start(along: axis) - origin.start(along: axis)) >= 1 {
-        moveEdge(
-          of: id, along: axis, forward: false,
-          by: frame.start(along: axis) - laidOut.start(along: axis), context: context)
-      }
-      if abs(frame.end(along: axis) - origin.end(along: axis)) >= 1 {
-        moveEdge(
-          of: id, along: axis, forward: true,
-          by: frame.end(along: axis) - laidOut.end(along: axis), context: context)
-      }
-    }
+    root.resize(id, from: origin, to: frame, laidOutAt: laidOut, context: context)
   }
 
-  mutating func arrange(_ context: LayoutContext) {
-    arrangeMaster(context: context)
-  }
-
-  mutating func follow(_ previous: LayoutSettings, context: LayoutContext) {
-    let current = context.settings.master
-    if previous.master.position != current.position { master.orientation = nil }
-    if previous.master.count != current.count { master.count = nil }
-    if previous.master.size != current.size { arrangeMaster(share: current.size, context: context) }
+  mutating func follow(_ context: LayoutContext) {
     normalize(context)
   }
 
@@ -259,7 +191,6 @@ extension TreeLayout {
     case .tree where context.settings.tree.normalizes: root.normalize(alternatingOrientation: true)
     case .tree: root.removeEmptyContainers()
     case .dwindle: root.normalize(alternatingOrientation: false)
-    case .master: arrangeMaster(context: context)
     }
   }
 
@@ -286,53 +217,6 @@ extension TreeLayout {
     }
   }
 
-  private func masterOrder() -> (children: [Child], share: Double?) {
-    let position = master.position
-    guard root.orientation == position.orientation, root.children.count == 2,
-      case .container(let first) = root.children[0].node,
-      case .container(let second) = root.children[1].node
-    else {
-      return (root.leaves, nil)
-    }
-    let (masters, stack) = position.isLast ? (second, first) : (first, second)
-    let total = root.children[0].weight + root.children[1].weight
-    let share = total > 0 ? root.children[position.isLast ? 1 : 0].weight / total : nil
-    return (masters.leaves + stack.leaves, share)
-  }
-
-  private mutating func arrangeMaster(
-    order: [Child]? = nil, share: Double? = nil, context: LayoutContext
-  ) {
-    guard style == .master else { return }
-    let current = masterOrder()
-    let order = order ?? current.children
-    let share = min(max(share ?? current.share ?? context.settings.master.size, 0.05), 0.95)
-    let configured =
-      context.settings.master.position ?? (context.monitorAxis == .vertical ? .top : .left)
-    let position = master.orientation.map(configured.turned(to:)) ?? configured
-    let count = master.count ?? context.settings.master.count
-    var split = order.count
-    var masters = 0
-    for (index, child) in order.enumerated() where context.participates(child.node) {
-      masters += 1
-      if masters == count {
-        split = index + 1
-        break
-      }
-    }
-    let axis = position.orientation
-    let areas = [
-      Child(
-        .container(Container(orientation: axis.opposite, children: Array(order[..<split]))),
-        weight: share),
-      Child(
-        .container(Container(orientation: axis.opposite, children: Array(order[split...]))),
-        weight: 1 - share),
-    ]
-    root = Container(orientation: axis, children: position.isLast ? areas.reversed() : areas)
-    master.position = position
-  }
-
   private mutating func move(
     _ id: WindowID, at path: TreePath, _ direction: Direction, context: LayoutContext
   ) -> EditResult {
@@ -341,9 +225,6 @@ extension TreeLayout {
       return moveInTree(path, direction, context: context)
     case .dwindle:
       return moveInDwindle(id, direction, context: context)
-    case .master:
-      return neighbor(of: id, direction, context: context).map { .swap(with: $0) }
-        ?? .atEdge(direction)
     }
   }
 
@@ -489,136 +370,6 @@ extension TreeLayout {
         parent.children[index] = Child(
           .container(Container(orientation: orientation, children: [Child(child.node)])),
           weight: child.weight)
-      }
-    }
-  }
-
-  private mutating func resize(
-    _ path: TreePath, _ dimension: ResizeDimension, _ amount: Adjustment<Double>,
-    context: LayoutContext
-  ) {
-    let root = self.root
-    let split =
-      stride(from: path.count - 1, through: 0, by: -1).lazy
-      .map { root.container(at: path[..<$0]) }
-      .first { container in
-        !container.showsTabs
-          && container.children.count(where: { context.participates($0.node) }) > 1
-      } ?? root.container(at: path.dropLast())
-    let axis: Orientation =
-      switch dimension {
-      case .width: .horizontal
-      case .height: .vertical
-      case .smart: split.orientation
-      case .smartOpposite: split.orientation.opposite
-      }
-    let rects = arrangement(context).rects
-    for depth in stride(from: path.count - 1, through: 0, by: -1) {
-      let containerPath = Array(path[..<depth])
-      let container = root.container(at: containerPath)
-      let visible = container.children.indices.filter {
-        context.participates(container.children[$0].node)
-      }
-      guard !container.showsTabs, container.orientation == axis, visible.count > 1 else {
-        continue
-      }
-      let lengths = visible.map { rects[containerPath + [$0]]?.length(along: axis) ?? 0 }
-      let total = lengths.reduce(0, +)
-      let weights = visible.map { container.children[$0].weight }
-      let totalWeight = weights.reduce(0, +)
-      guard total > 0, totalWeight > 0, let position = visible.firstIndex(of: path[depth]) else {
-        return
-      }
-      let minimum = total * 0.05
-      let length = min(
-        max(amount.applied(to: lengths[position]), minimum),
-        total - minimum * Double(visible.count - 1))
-      let newWeight = totalWeight * length / total
-      let othersWeight = totalWeight - weights[position]
-      let scale = othersWeight > 0 ? (totalWeight - newWeight) / othersWeight : 1
-      self.root.modifyContainer(at: containerPath) { container in
-        for (offset, index) in visible.enumerated() {
-          container.children[index].weight =
-            offset == position ? newWeight : weights[offset] * scale
-        }
-      }
-      return
-    }
-  }
-
-  private mutating func moveEdge(
-    of id: WindowID, along axis: Orientation, forward: Bool, by offset: Double,
-    context: LayoutContext
-  ) {
-    let root = self.root
-    guard let path = root.path(to: id) else { return }
-    let rects = arrangement(context).rects
-    for depth in stride(from: path.count - 1, through: 0, by: -1) {
-      let containerPath = Array(path[..<depth])
-      let container = root.container(at: containerPath)
-      guard !container.showsTabs, container.orientation == axis else { continue }
-      let visible = container.children.indices.filter {
-        context.participates(container.children[$0].node)
-      }
-      guard let position = visible.firstIndex(of: path[depth]) else { return }
-      let neighbour = position + (forward ? 1 : -1)
-      guard visible.indices.contains(neighbour) else { continue }
-      let lengths = visible.map { rects[containerPath + [$0]]?.length(along: axis) ?? 0 }
-      let (own, other) = (visible[position], visible[neighbour])
-      guard
-        let weights = shiftedWeights(
-          (container.children[own].weight, container.children[other].weight),
-          lengths: (lengths[position], lengths[neighbour]),
-          growth: forward ? offset : -offset,
-          minimum: lengths.reduce(0, +) * 0.05
-        )
-      else { return }
-      self.root.modifyContainer(at: containerPath) {
-        $0.children[own].weight = weights.0
-        $0.children[other].weight = weights.1
-      }
-      return
-    }
-  }
-}
-
-private func shiftedWeights(
-  _ weights: (Double, Double), lengths: (Double, Double), growth: Double, minimum: Double
-) -> (Double, Double)? {
-  let pair = lengths.0 + lengths.1
-  guard pair > 2 * minimum else { return nil }
-  let length = min(max(lengths.0 + growth, minimum), pair - minimum)
-  let weight = (weights.0 + weights.1) * length / pair
-  return (weight, weights.0 + weights.1 - weight)
-}
-
-extension Container {
-  fileprivate func sibling(of index: Int, _ direction: Direction, context: LayoutContext) -> Int? {
-    let step = direction.isForward ? 1 : -1
-    var candidate = index + step
-    while children.indices.contains(candidate) {
-      if context.participates(children[candidate].node) { return candidate }
-      candidate += step
-    }
-    return nil
-  }
-}
-
-extension Node {
-  fileprivate func edgeWindow(facing direction: Direction, context: LayoutContext) -> WindowID? {
-    switch self {
-    case .window(let id):
-      return id
-    case .container(let container):
-      let visible = container.children.indices.filter {
-        context.participates(container.children[$0].node)
-      }
-      let index =
-        container.orientation == direction.orientation && !container.showsTabs
-        ? (direction.isForward ? visible.first : visible.last)
-        : context.activeChild(of: container)
-      return index.flatMap {
-        container.children[$0].node.edgeWindow(facing: direction, context: context)
       }
     }
   }

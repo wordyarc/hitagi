@@ -176,15 +176,6 @@ extension Container {
     children.isEmpty ? 1 : children.reduce(0) { $0 + $1.weight } / Double(children.count)
   }
 
-  var leaves: [Child] {
-    children.flatMap { child in
-      switch child.node {
-      case .window: [child]
-      case .container(let container): container.windows.map { Child(.window($0)) }
-      }
-    }
-  }
-
   mutating func removeEmptyContainers() {
     children = children.compactMap { child in
       guard case .container(var container) = child.node else { return child }

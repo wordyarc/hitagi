@@ -283,6 +283,47 @@ struct MasterTests {
         }))
     #expect(state.tree() == "h[v[1 2 3] v[]]")
   }
+
+  @Test func aTileThatChangesAreaStartsAtAnEvenSize() throws {
+    var state = CoreState.make(config: config(.master), windows: [1, 2, 3])
+    try state.run("resize height +100")
+    #expect(state.frame(of: 2)?.height == 200)
+    try state.run("master-count +1")
+    #expect(state.frame(of: 1)?.height == 300)
+    #expect(state.frame(of: 2)?.height == 300)
+    #expect(state.frame(of: 3)?.height == 600)
+  }
+
+  @Test func aMasterLeavingTheLayoutForAWhileKeepsTheSizes() throws {
+    var state = CoreState.make(config: config(.master), windows: [1, 2, 3])
+    try state.run("resize height +100")
+    let sizes = state.masterLayout("1")
+    state.send(.windowMinimizedChanged(window(1), isMinimized: true))
+    #expect(state.frame(of: 2)?.height == 600)
+    state.send(.windowMinimizedChanged(window(1), isMinimized: false))
+    #expect(state.masterLayout("1") == sizes)
+    #expect(state.frame(of: 3)?.height == 400)
+  }
+
+  @Test func resizingAStackOnTheLeftKeepsTheMasterSize() throws {
+    var state = CoreState.make(
+      config: config(.master) { $0.layout.master.position = .right }, windows: [1, 2, 3])
+    state.send(.focusObserved(pid, window(2), afterRevision: state.revision))
+    try state.run("resize height +100")
+    #expect(state.frame(of: 1) == Rect(x: 450, y: 0, width: 550, height: 600))
+    #expect(state.frame(of: 2) == Rect(x: 0, y: 0, width: 450, height: 400))
+    #expect(state.frame(of: 3) == Rect(x: 0, y: 400, width: 450, height: 200))
+  }
+
+  @Test func aRestartWithoutTheStackKeepsTheMasterSize() throws {
+    var before = CoreState.make(config: config(.master), windows: [1, 2])
+    try before.run("master-size 70%")
+    var after = CoreState.make(config: config(.master))
+    after.send(.layoutRestored(try #require(before.savedLayout)))
+    after.send(.appSnapshot(pid, [info(1, frame: Rect(x: 999, y: 599, width: 300, height: 200))]))
+    after.send(.windowCreated(info(3)))
+    #expect(after.frame(of: 1)?.width == 700)
+  }
 }
 
 struct LayoutSwitchTests {
@@ -355,7 +396,7 @@ struct LayoutSwitchTests {
     var master = CoreState.make(config: config(.master), windows: [1, 2, 3])
     try master.run("master-count 2")
     let recounted = try restart(master, with: config(.master) { $0.layout.master.count = 3 })
-    #expect(recounted.treeLayout("1")?.master.count == nil)
+    #expect(recounted.masterLayout("1")?.count == nil)
     #expect(recounted.tree() == "h[v[1 2 3] v[]]")
   }
 }

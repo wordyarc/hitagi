@@ -208,7 +208,7 @@ extension CoreState {
     -> WindowID?
   {
     guard let space = windows[id].flatMap({ workspaces[$0.workspace] }) else { return nil }
-    let cycle = (space.tiling.order + (includingFloating ? space.floating : [])).filter(
+    let cycle = (space.tiling.windows + (includingFloating ? space.floating : [])).filter(
       isLaidOut)
     guard cycle.count > 1, let index = cycle.firstIndex(of: id) else { return nil }
     return step(cycle, from: index, forward: order == .next, wrapsAround: true)
@@ -216,7 +216,7 @@ extension CoreState {
 
   private mutating func promote(_ id: WindowID) {
     guard let space = windows[id].flatMap({ workspaces[$0.workspace] }) else { return }
-    let order = space.tiling.order.filter(isLaidOut)
+    let order = space.tiling.windows.filter(isLaidOut)
     guard let first = order.first, let other = first == id ? order.dropFirst().first : first
     else { return }
     exchange(id, other)

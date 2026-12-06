@@ -88,7 +88,7 @@ struct InvariantTests {
         #expect((state.windows[id]?.kind == .floating) == space.floating.contains(id), comment)
       }
       #expect(Set(space.recentWindows) == Set(space.windows), comment)
-      checkStructure(of: space, normalizes: state.config.layout.tree.normalizes, comment: comment)
+      checkStructure(of: space, context: state.layoutContext(for: name), comment: comment)
       if state.isVisible(name), space.fullscreenWindow == nil,
         let monitor = state.monitor(of: name)
       {
@@ -159,43 +159,22 @@ struct InvariantTests {
     }
   }
 
-  func checkStructure(of space: Workspace, normalizes: Bool, comment: Comment) {
+  func checkStructure(of space: Workspace, context: LayoutContext, comment: Comment) {
     switch space.tiling {
-    case .tree(let tree) where tree.style == .tree && !normalizes:
+    case .tree(let tree) where tree.style == .tree && !context.settings.tree.normalizes:
       checkKeptTree(tree.root, comment: comment)
     case .tree(let tree):
-      checkStructure(of: tree, comment: comment)
+      checkTree(tree.root, isRoot: true, alternates: tree.style == .tree, comment: comment)
+    case .master(let master):
+      #expect(Set(master.windows).count == master.tiles.count, comment)
+      #expect(master.tiles.allSatisfy { $0.weight > 0 }, comment)
+      #expect((master.count ?? 1) >= 1, comment)
+      #expect(master.size.map { (0.05...0.95).contains($0) } ?? true, comment)
+      #expect(Set(master.tree(context).windows) == Set(master.windows), comment)
     case .strip(let strip):
       #expect(strip.columns.allSatisfy { !$0.windows.isEmpty }, comment)
       #expect(strip.columns.allSatisfy { (0.05...1).contains($0.width) }, comment)
       #expect(strip.anchor.map { strip.column(of: $0) != nil } ?? true, comment)
-    }
-  }
-
-  func checkStructure(of tree: TreeLayout, comment: Comment) {
-    switch tree.style {
-    case .tree:
-      checkTree(tree.root, isRoot: true, alternates: true, comment: comment)
-    case .dwindle:
-      checkTree(tree.root, isRoot: true, alternates: false, comment: comment)
-    case .master:
-      #expect(tree.root.children.count == 2, comment)
-      #expect(tree.root.orientation == tree.master.position.orientation, comment)
-      #expect((tree.master.count ?? 1) >= 1, comment)
-      for child in tree.root.children {
-        #expect(child.weight > 0, comment)
-        guard case .container(let area) = child.node else {
-          Issue.record("a master area isn't a container: \(comment)")
-          continue
-        }
-        #expect(area.orientation == tree.root.orientation.opposite, comment)
-        for leaf in area.children {
-          guard case .window = leaf.node else {
-            Issue.record("a master area nests a container: \(comment)")
-            continue
-          }
-        }
-      }
     }
   }
 

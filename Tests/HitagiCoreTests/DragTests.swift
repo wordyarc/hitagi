@@ -22,6 +22,16 @@ struct DragTests {
       ])
   }
 
+  @Test func draggingEdgesInMasterResizesTheAreasAndTheStack() {
+    var state = CoreState.make(
+      config: gaplessConfig.with { $0.layout.defaultKind = .master }, windows: [1, 2, 3])
+    drag(1, to: Rect(x: 0, y: 0, width: 600, height: 600), in: &state)
+    #expect(state.frame(of: 2) == Rect(x: 600, y: 0, width: 400, height: 300))
+    drag(2, to: Rect(x: 600, y: 0, width: 400, height: 400), in: &state)
+    #expect(state.frame(of: 1) == Rect(x: 0, y: 0, width: 600, height: 600))
+    #expect(state.frame(of: 3) == Rect(x: 600, y: 400, width: 400, height: 200))
+  }
+
   @Test func draggingTheLeadingEdgeGrowsTheWindowTowardsItsNeighbour() {
     var state = CoreState.make(windows: [1, 2])
     drag(2, to: Rect(x: 350, y: 0, width: 650, height: 600), in: &state)

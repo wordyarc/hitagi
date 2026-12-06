@@ -1,11 +1,12 @@
 enum Tiling: Hashable, Sendable, Codable {
   case tree(TreeLayout)
+  case master(MasterLayout)
   case strip(StripLayout)
 
   init(_ kind: LayoutKind, windows: [WindowID], context: LayoutContext) {
     switch kind {
     case .dwindle: self = .tree(TreeLayout(.dwindle, windows: windows, context: context))
-    case .master: self = .tree(TreeLayout(.master, windows: windows, context: context))
+    case .master: self = .master(MasterLayout(windows: windows))
     case .tree: self = .tree(TreeLayout(.tree, windows: windows, context: context))
     case .scroll: self = .strip(StripLayout(windows: windows, context: context))
     }
@@ -42,6 +43,7 @@ extension Tiling {
   var kind: LayoutKind {
     switch self {
     case .tree(let tree): tree.style.kind
+    case .master: .master
     case .strip: .scroll
     }
   }
@@ -49,13 +51,7 @@ extension Tiling {
   var windows: [WindowID] {
     switch self {
     case .tree(let tree): tree.root.windows
-    case .strip(let strip): strip.windows
-    }
-  }
-
-  var order: [WindowID] {
-    switch self {
-    case .tree(let tree): tree.order
+    case .master(let master): master.windows
     case .strip(let strip): strip.windows
     }
   }
@@ -63,6 +59,7 @@ extension Tiling {
   func contains(_ window: WindowID) -> Bool {
     switch self {
     case .tree(let tree): tree.root.contains(window)
+    case .master(let master): master.contains(window)
     case .strip(let strip): strip.column(of: window) != nil
     }
   }
@@ -70,6 +67,7 @@ extension Tiling {
   func frames(_ context: LayoutContext) -> [WindowID: Rect] {
     switch self {
     case .tree(let tree): tree.frames(context)
+    case .master(let master): master.frames(context)
     case .strip(let strip): strip.frames(context)
     }
   }
@@ -77,41 +75,43 @@ extension Tiling {
   func tabStrips(_ context: LayoutContext) -> [TabStrip] {
     switch self {
     case .tree(let tree): tree.tabStrips(context)
-    case .strip: []
+    case .master, .strip: []
     }
   }
 
   func concealedFrames(_ context: LayoutContext) -> [WindowID: Rect] {
     switch self {
     case .tree(let tree): tree.concealedFrames(context)
-    case .strip: [:]
+    case .master, .strip: [:]
     }
   }
 
   func selectionLimit(of window: WindowID) -> Int? {
     switch self {
     case .tree(let tree): tree.selectionLimit(of: window)
-    case .strip: nil
+    case .master, .strip: nil
     }
   }
 
   func selectedFrame(_ context: LayoutContext) -> SelectionOutline? {
     switch self {
     case .tree(let tree): tree.selectedFrame(context)
-    case .strip: nil
+    case .master, .strip: nil
     }
   }
 
   func neighbor(of window: WindowID, _ direction: Direction, context: LayoutContext) -> WindowID? {
     switch self {
     case .tree(let tree): tree.neighbor(of: window, direction, context: context)
+    case .master(let master): master.neighbor(of: window, direction, context: context)
     case .strip(let strip): strip.neighbor(of: window, direction, context: context)
     }
   }
 
-  func dropAxis(beside target: WindowID, frame: Rect) -> Orientation? {
+  func dropAxis(beside target: WindowID, frame: Rect, context: LayoutContext) -> Orientation? {
     switch self {
     case .tree(let tree): tree.dropAxis(beside: target, frame: frame)
+    case .master(let master): master.dropAxis(beside: target, context: context)
     case .strip(let strip): strip.dropAxis(beside: target)
     }
   }
@@ -119,6 +119,7 @@ extension Tiling {
   func pruned(keeping windows: Set<WindowID>) -> Tiling {
     switch self {
     case .tree(let tree): .tree(tree.pruned(keeping: windows))
+    case .master(let master): .master(master.pruned(keeping: windows))
     case .strip(let strip): .strip(strip.pruned(keeping: windows))
     }
   }
@@ -128,22 +129,28 @@ extension Tiling {
   ) {
     update(
       tree: { $0.insert(window, beside: neighbor, before: before, context: context) },
+      master: { $0.insert(window, beside: neighbor, before: before, context: context) },
       strip: { $0.insert(window, beside: neighbor, before: before, context: context) })
   }
 
   mutating func remove(_ window: WindowID, context: LayoutContext) {
     update(
       tree: { $0.remove(window, context: context) },
+      master: { $0.remove(window, context: context) },
       strip: { $0.remove(window, context: context) })
   }
 
   mutating func swap(_ first: WindowID, _ second: WindowID) {
-    update(tree: { $0.swap(first, second) }, strip: { $0.swap(first, second) })
+    update(
+      tree: { $0.swap(first, second) },
+      master: { $0.swap(first, second) },
+      strip: { $0.swap(first, second) })
   }
 
   mutating func replace(_ window: WindowID, with replacement: WindowID) {
     update(
       tree: { $0.replace(window, with: replacement) },
+      master: { $0.replace(window, with: replacement) },
       strip: { $0.replace(window, with: replacement) })
   }
 
@@ -152,6 +159,7 @@ extension Tiling {
   {
     update(
       tree: { $0.apply(edit, to: window, context: context) },
+      master: { $0.apply(edit, to: window, context: context) },
       strip: { $0.apply(edit, to: window, context: context) })
   }
 
@@ -161,24 +169,35 @@ extension Tiling {
   ) {
     update(
       tree: { $0.resize(window, from: origin, to: frame, laidOutAt: laidOut, context: context) },
+      master: { $0.resize(window, from: origin, to: frame, laidOutAt: laidOut, context: context) },
       strip: { $0.resize(window, from: origin, to: frame, laidOutAt: laidOut, context: context) })
   }
 
   mutating func arrange(_ context: LayoutContext) {
-    update(tree: { $0.arrange(context) }, strip: { $0.arrange(context) })
+    guard case .strip(var strip) = self else { return }
+    strip.arrange(context)
+    self = .strip(strip)
   }
 
   mutating func follow(_ previous: LayoutSettings, context: LayoutContext) {
-    update(tree: { $0.follow(previous, context: context) }, strip: { _ in })
+    update(
+      tree: { $0.follow(context) },
+      master: { $0.follow(previous, context: context) },
+      strip: { _ in })
   }
 
   private mutating func update<Result>(
-    tree: (inout TreeLayout) -> Result, strip: (inout StripLayout) -> Result
+    tree: (inout TreeLayout) -> Result, master: (inout MasterLayout) -> Result,
+    strip: (inout StripLayout) -> Result
   ) -> Result {
     switch self {
     case .tree(var layout):
       let result = tree(&layout)
       self = .tree(layout)
+      return result
+    case .master(var layout):
+      let result = master(&layout)
+      self = .master(layout)
       return result
     case .strip(var layout):
       let result = strip(&layout)
@@ -227,7 +246,7 @@ extension CoreState {
   mutating func switchLayout(of workspace: String, to kind: LayoutKind) {
     guard let space = workspaces[workspace], space.layout != kind else { return }
     let context = layoutContext(for: workspace)
-    workspaces[workspace]?.tiling = Tiling(kind, windows: space.tiling.order, context: context)
+    workspaces[workspace]?.tiling = Tiling(kind, windows: space.tiling.windows, context: context)
     workspaces[workspace]?.selectionDepth = 0
   }
 

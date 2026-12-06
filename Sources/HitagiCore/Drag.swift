@@ -56,7 +56,8 @@ extension CoreState {
     let target = tile(at: location, in: name, excluding: id)
     let before = target.flatMap { target -> Bool? in
       guard let frame = frames(of: name)[target],
-        let axis = workspaces[name]?.tiling.dropAxis(beside: target, frame: frame)
+        let axis = workspaces[name]?.tiling.dropAxis(
+          beside: target, frame: frame, context: layoutContext(for: name))
       else { return nil }
       return location.coordinate(along: axis) < frame.middle(along: axis)
     }

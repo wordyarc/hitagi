@@ -86,18 +86,25 @@ extension CoreState {
   }
 
   func tree(_ workspace: String? = nil) -> String {
-    workspaces[workspace ?? focusedWorkspace].map { describe($0.tiling) } ?? "-"
+    let name = workspace ?? focusedWorkspace
+    return workspaces[name].map { describe($0.tiling, context: layoutContext(for: name)) } ?? "-"
   }
 
   func treeLayout(_ workspace: String) -> TreeLayout? {
     guard case .tree(let tree)? = workspaces[workspace]?.tiling else { return nil }
     return tree
   }
+
+  func masterLayout(_ workspace: String) -> MasterLayout? {
+    guard case .master(let master)? = workspaces[workspace]?.tiling else { return nil }
+    return master
+  }
 }
 
-func describe(_ tiling: Tiling) -> String {
+func describe(_ tiling: Tiling, context: LayoutContext) -> String {
   switch tiling {
   case .tree(let tree): describe(.container(tree.root))
+  case .master(let master): describe(.container(master.tree(context)))
   case .strip(let strip):
     "s["
       + strip.columns.map { $0.windows.map { String($0.rawValue) }.joined(separator: " ") }
