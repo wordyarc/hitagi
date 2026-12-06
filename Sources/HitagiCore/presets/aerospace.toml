@@ -1,10 +1,13 @@
 # AeroSpace: the tree layout with the keys of AeroSpace's default config. Alt
 # with h, j, k and l focuses and, with shift, moves; alt with a digit or any
 # other letter switches workspaces, and with shift sends the window there.
-# alt-slash turns a container's tiles and alt-comma turns it into tabs and
-# stacks, as AeroSpace's accordion. The service mode on alt-shift-semicolon
-# flattens the tree, floats a window and joins windows. AeroSpace's
-# close-all-windows-but-current has no hitagi counterpart.
+# alt-slash turns a container's tiles. alt-comma turns tiles into tabs, or
+# stacks if the tiles are vertical, and then switches between the two, as
+# AeroSpace's accordion. Tabs remember their tiles: after a switch, alt-slash
+# brings back the tiles' orientation, where AeroSpace keeps the accordion's.
+# The service mode on alt-shift-semicolon flattens the tree, floats a window
+# and joins windows. AeroSpace's close-all-windows-but-current has no hitagi
+# counterpart.
 
 gaps = 0
 

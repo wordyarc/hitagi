@@ -78,7 +78,7 @@ extension TreeLayout {
 
   func dropAxis(beside target: WindowID, frame: Rect) -> Orientation? {
     guard let path = root.path(to: target) else { return nil }
-    return style == .dwindle ? frame.longAxis : root.container(at: path.dropLast()).orientation
+    return style == .dwindle ? frame.longAxis : root.container(at: path.dropLast()).axis
   }
 
   func pruned(keeping windows: Set<WindowID>) -> TreeLayout {
@@ -149,8 +149,7 @@ extension TreeLayout {
       guard style == .tree else { return .needsLayout(.tree) }
       guard let path else { return .needsTiledWindow }
       let parent = path.dropLast()
-      let layout = layouts.cycled(after: root.container(at: parent).layout)
-      root.modifyContainer(at: parent) { $0.layout = layout }
+      root.modifyContainer(at: parent) { $0.layout = $0.nextLayout(in: layouts) }
       normalize(context)
     case .joinWith(let direction):
       guard style == .tree else { return .needsLayout(.tree) }
@@ -256,7 +255,7 @@ extension TreeLayout {
       let parentPath = Array(path[..<depth])
       let index = path[depth]
       let parent = root.container(at: parentPath)
-      guard parent.orientation == direction.orientation else { continue }
+      guard parent.axis == direction.orientation else { continue }
       if depth == path.count - 1 {
         guard let sibling = parent.sibling(of: index, direction, context: context) else { continue }
         switch parent.children[sibling].node {
@@ -278,7 +277,7 @@ extension TreeLayout {
       normalize(context)
       return .done
     }
-    guard root.orientation != direction.orientation,
+    guard root.axis != direction.orientation,
       root.windows.count(where: context.tiled.contains)
         > node.windows.count(where: context.tiled.contains)
     else {
@@ -302,7 +301,7 @@ extension TreeLayout {
   ) {
     let container = root.container(at: path)
     let position =
-      container.orientation == direction.orientation
+      container.axis == direction.orientation
       ? (direction.isForward ? 0 : container.children.count)
       : context.activeChild(of: container).map { $0 + 1 } ?? container.children.count
     root.insert(node, at: path + [position])
@@ -313,7 +312,7 @@ extension TreeLayout {
   {
     for depth in stride(from: path.count - 1, through: 0, by: -1) {
       let parent = root.container(at: path[..<depth])
-      if parent.orientation == direction.orientation,
+      if parent.axis == direction.orientation,
         let sibling = parent.sibling(of: path[depth], direction, context: context)
       {
         return (depth, sibling)
@@ -340,7 +339,7 @@ extension TreeLayout {
         let pair = [Child(node), Child(.window(other))]
         parent.children[index].node = .container(
           Container(
-            orientation: parent.orientation.opposite,
+            orientation: parent.axis.opposite,
             children: direction.isForward ? pair : pair.reversed()))
       }
     }
@@ -358,7 +357,7 @@ extension TreeLayout {
       ? container.orientation : orientations.cycled(after: container.orientation)
     root.modifyContainer(at: parent) {
       $0.orientation = orientation
-      $0.showsTabs = false
+      $0.layout = .tiles
     }
     if style == .tree, context.settings.tree.normalizes, !container.showsTabs {
       while !parent.isEmpty {
@@ -379,7 +378,7 @@ extension TreeLayout {
         switch split {
         case .horizontal: .horizontal
         case .vertical: .vertical
-        case .toggle: parent.orientation.opposite
+        case .toggle: parent.axis.opposite
         }
       if parent.children.count == 1, !parent.showsTabs {
         parent.orientation = orientation

@@ -1,11 +1,13 @@
 public struct Container: Hashable, Sendable, Codable {
   public var orientation: Orientation
-  public var showsTabs: Bool
+  public var layout: ContainerLayout
   public var children: [Child]
 
-  public init(orientation: Orientation, showsTabs: Bool = false, children: [Child] = []) {
+  public init(
+    orientation: Orientation, layout: ContainerLayout = .tiles, children: [Child] = []
+  ) {
     self.orientation = orientation
-    self.showsTabs = showsTabs
+    self.layout = layout
     self.children = children
   }
 }
@@ -59,22 +61,24 @@ extension Container {
     children.flatMap(\.node.windows)
   }
 
-  public var layout: ContainerLayout {
-    get {
-      guard showsTabs else { return .tiles }
-      return orientation == .horizontal ? .tabbed : .stacked
-    }
-    set {
-      switch newValue {
-      case .tiles:
-        showsTabs = false
-      case .tabbed:
-        showsTabs = true
-        orientation = .horizontal
-      case .stacked:
-        showsTabs = true
-        orientation = .vertical
-      }
+  var showsTabs: Bool {
+    layout != .tiles
+  }
+
+  var axis: Orientation {
+    axis(of: layout)
+  }
+
+  func nextLayout(in layouts: [ContainerLayout]) -> ContainerLayout {
+    guard !layouts.contains(layout) else { return layouts.cycled(after: layout) }
+    return layouts.first { axis(of: $0) == axis } ?? layouts[0]
+  }
+
+  private func axis(of layout: ContainerLayout) -> Orientation {
+    switch layout {
+    case .tiles: orientation
+    case .tabbed: .horizontal
+    case .stacked: .vertical
     }
   }
 

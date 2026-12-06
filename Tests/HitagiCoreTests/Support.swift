@@ -118,7 +118,7 @@ func describe(_ node: Node) -> String {
     return String(id.rawValue)
   case .container(let container):
     let prefix =
-      (container.showsTabs ? "t" : "") + (container.orientation == .horizontal ? "h" : "v")
+      (container.showsTabs ? "t" : "") + (container.axis == .horizontal ? "h" : "v")
     return prefix + "[" + container.children.map { describe($0.node) }.joined(separator: " ") + "]"
   }
 }

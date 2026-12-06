@@ -166,18 +166,45 @@ struct TabTests {
     #expect(state.frame(of: 2) == nil)
   }
 
-  @Test func containerLayoutCyclesAndOrientationOpensTabsIntoTiles() throws {
+  @Test func containerLayoutCyclesThroughTheGivenLayouts() throws {
     var state = try tabbed([1, 2])
     try state.run("container-layout tabbed stacked tiles")
     #expect(state.tree() == "tv[1 2]")
     try state.run("container-layout tabbed stacked tiles")
-    #expect(state.tree() == "v[1 2]")
+    #expect(state.tree() == "h[1 2]")
+  }
+
+  @Test func tabsGiveBackTheSplitTheyCameFromAsInI3() throws {
+    var state = CoreState.make(windows: [1, 2])
+    try state.run("orientation horizontal vertical")
     try state.run("container-layout tabbed")
     try state.run("orientation horizontal vertical")
-    #expect(state.tree() == "h[1 2]")
-    try state.run("container-layout stacked")
-    try state.run("orientation horizontal vertical")
     #expect(state.tree() == "v[1 2]")
+    try state.run("orientation horizontal vertical")
+    try state.run("container-layout stacked")
+    try state.run("container-layout tiles")
+    #expect(state.tree() == "h[1 2]")
+  }
+
+  @Test func tilesTurnIntoTabsAlongTheirOrientationAsAccordionsInAeroSpace() throws {
+    var state = CoreState.make(windows: [1, 2])
+    try state.run("container-layout tabbed stacked")
+    #expect(state.tree() == "th[1 2]")
+    try state.run("orientation vertical")
+    try state.run("container-layout tabbed stacked")
+    #expect(state.tree() == "tv[1 2]")
+    try state.run("container-layout tabbed stacked")
+    #expect(state.tree() == "th[1 2]")
+  }
+
+  @Test func tabsKeepTheirBarWhateverSplitTheyRemember() throws {
+    var state = CoreState.make(windows: [1, 2])
+    try state.run("orientation vertical")
+    try state.run("container-layout tabbed")
+    #expect(state.announcedTabBars.map(\.orientation) == [.horizontal])
+    #expect(state.announcedTabBars.map(\.frame.height) == [24])
+    try state.run("focus left")
+    #expect(state.focusedWindow == window(1))
   }
 
   @Test func nestedTabsKeepTheirOrientationWhenNormalized() throws {

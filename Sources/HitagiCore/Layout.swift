@@ -114,12 +114,12 @@ extension Container {
     into arrangement: inout Arrangement
   ) {
     let active = context.activeChild(of: self) ?? visible[0]
-    let rows = orientation == .vertical ? Double(visible.count) : 1
+    let rows = layout == .stacked ? Double(visible.count) : 1
     let bar = min(tabHeight * rows, rect.height)
     arrangement.tabStrips.append(
       TabStrip(
         frame: rect.withSpan(start: rect.minY, length: bar, along: .vertical),
-        orientation: orientation,
+        orientation: axis,
         windows: visible.compactMap { context.representative(of: children[$0].node) },
         active: visible.firstIndex(of: active) ?? 0))
     let offset = min(bar + context.innerGap.rounded(), rect.height)
@@ -154,7 +154,7 @@ extension Container {
     var path = path
     while let index = path.popLast() {
       let parent = container(at: path)
-      guard parent.orientation == direction.orientation else { continue }
+      guard parent.axis == direction.orientation else { continue }
       if let sibling = parent.sibling(of: index, direction, context: context) {
         return parent.children[sibling].node.edgeWindow(facing: direction, context: context)
       }
