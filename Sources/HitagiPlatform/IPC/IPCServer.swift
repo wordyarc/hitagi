@@ -237,10 +237,6 @@ actor IPCServer {
       } else {
         finish(id, IPCResponse(stderr: "Unknown preset '\(name)'\n", exitCode: 1))
       }
-    case .help:
-      finish(id, IPCResponse(stdout: IPCAction.usage, exitCode: 0))
-    case .version:
-      finish(id, IPCResponse(stdout: "protocol \(IPC.protocolVersion)\n", exitCode: 0))
     }
   }
 
@@ -265,8 +261,8 @@ actor IPCServer {
     switch result {
     case .success:
       finish(id, IPCResponse(exitCode: 0))
-    case .failure(let message):
-      finish(id, IPCResponse(stderr: message + "\n", exitCode: 1))
+    case .failure(let error):
+      finish(id, IPCResponse(stderr: "\(error)\n", exitCode: 1))
     }
   }
 

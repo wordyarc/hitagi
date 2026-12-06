@@ -5,12 +5,13 @@ public enum Command: Hashable, Sendable, Codable {
   case focusInOrder(Order)
   case focusWindow(WindowID)
   case focusKind([WindowKind])
-  case focusParent
-  case focusChild
   case moveInOrder(Order)
   case swap(Direction)
   case promote
   case edit(LayoutEdit)
+  case tree(TreeCommand)
+  case master(MasterCommand)
+  case scroll(ScrollCommand)
   case layout([LayoutKind])
   case float(Toggle)
   case fullscreen(Toggle, keepsOuterGaps: Bool)
@@ -20,7 +21,7 @@ public enum Command: Hashable, Sendable, Codable {
   case moveWorkspaceToMonitor(MonitorTarget)
   case moveToMonitor(MonitorTarget, focusFollowsWindow: Bool)
   case close
-  case mode(String)
+  case mode(ModeName)
   case exec(String)
   case reloadConfig
   case enable(Toggle)
@@ -37,12 +38,23 @@ public enum LayoutEdit: Hashable, Sendable, Codable {
   case resize(ResizeDimension, Adjustment<Double>)
   case balanceSizes
   case orientation([Orientation])
+}
+
+public enum TreeCommand: Hashable, Sendable, Codable {
+  case focusParent
+  case focusChild
   case joinWith(Direction)
   case split(Split)
   case containerLayout([ContainerLayout])
   case flatten
-  case masterSize(Adjustment<Double>)
-  case masterCount(Adjustment<Int>)
+}
+
+public enum MasterCommand: Hashable, Sendable, Codable {
+  case size(Adjustment<Double>)
+  case count(Adjustment<Int>)
+}
+
+public enum ScrollCommand: Hashable, Sendable, Codable {
   case consumeOrExpel(Direction)
   case columnWidth(ColumnWidth)
   case maximizeColumn(Toggle)
@@ -151,7 +163,45 @@ public struct CommandRequest: Hashable, Sendable, Codable {
 
 public enum CommandResult: Hashable, Sendable {
   case success
-  case failure(String)
+  case failure(CommandError)
+}
+
+public enum CommandError: Error, Hashable, Sendable, CustomStringConvertible {
+  case paused
+  case accessibilityNotGranted
+  case suspended
+  case noFocusedWindow
+  case noWindow(WindowID)
+  case noWindowToFocus(WindowKind)
+  case noMonitor
+  case noPreviousWorkspace
+  case unknownMode(ModeName)
+  case needsTiledWindow(command: String)
+  case needsLayout(command: String, layout: LayoutKind, current: LayoutKind)
+  case needsSetting(command: String, setting: String)
+  case unsupported(command: String, layout: LayoutKind)
+  case configErrors([String])
+
+  public var description: String {
+    switch self {
+    case .paused: "Window management is paused"
+    case .accessibilityNotGranted: "Accessibility permission is not granted"
+    case .suspended: "Window management is suspended"
+    case .noFocusedWindow: "No window is focused"
+    case .noWindow(let id): "No window with id \(id.rawValue)"
+    case .noWindowToFocus(.floating): "No floating window to focus"
+    case .noWindowToFocus(.tiling): "No tiled window to focus"
+    case .noMonitor: "No such monitor"
+    case .noPreviousWorkspace: "No previous workspace"
+    case .unknownMode(let name): "Unknown mode '\(name)'"
+    case .needsTiledWindow(let command): "'\(command)' needs a tiled window"
+    case .needsLayout(let command, let layout, let current):
+      "'\(command)' needs the \(layout.rawValue) layout; this workspace uses \(current.rawValue)"
+    case .needsSetting(let command, let setting): "'\(command)' needs \(setting)"
+    case .unsupported(let command, let layout): "The \(layout.rawValue) layout has no '\(command)'"
+    case .configErrors(let errors): errors.joined(separator: "\n")
+    }
+  }
 }
 
 extension Adjustment where Value: AdditiveArithmetic {

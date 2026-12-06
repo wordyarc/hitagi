@@ -142,7 +142,7 @@ struct TreeCommandTests {
   @Test func closeEmitsEffectWithoutForgettingWindow() throws {
     var state = CoreState.make(windows: [1])
     let effects = try state.run("close")
-    #expect(effects.contains(.close(window(1), pid)))
+    #expect(effects.contains(.app(pid, .close(window(1)))))
     #expect(state.windows[window(1)] != nil)
   }
 }
@@ -162,12 +162,12 @@ struct WorkspaceCommandTests {
     #expect(state.focusedWorkspace == "1")
     #expect(placements(in: back)[window(1)] == .frame(Rect(x: 0, y: 0, width: 1000, height: 600)))
     #expect(placements(in: back)[window(2)] == .hidden(Point(x: 999, y: 599)))
-    #expect(back.contains(.focus(window(1), pid, state.revision)))
+    #expect(back.contains(.app(pid, .focus(window(1), state.revision))))
     let showIndex = back.firstIndex {
-      if case .place(window(1), _, _, _) = $0 { true } else { false }
+      if case .app(_, .place(window(1), _, _)) = $0 { true } else { false }
     }
     let hideIndex = back.firstIndex {
-      if case .place(window(2), _, _, _) = $0 { true } else { false }
+      if case .app(_, .place(window(2), _, _)) = $0 { true } else { false }
     }
     #expect(showIndex! < hideIndex!)
   }
@@ -294,7 +294,7 @@ struct ModeTests {
     #expect(
       entered.contains(.registerHotkeys(Config.default.bindings(in: "service").map(\.hotkey))))
     state.send(.hotkeyPressed(Hotkey([], .f)))
-    #expect(state.mode == Config.mainMode)
+    #expect(state.mode == ModeName.main)
     #expect(state.workspaces[state.focusedWorkspace]?.fullscreenWindow == window(2))
   }
 

@@ -92,7 +92,7 @@ struct ScrollEngineTests {
   @Test func centeringHoldsUntilAnotherColumnNeedsTheView() {
     let all = context([1, 2, 3], recent: [1])
     var layout = strip([[1], [2], [3]])
-    #expect(layout.apply(.centerColumn, to: window(1), context: all) == .done)
+    layout.apply(.centerColumn, to: window(1), context: all)
     layout.arrange(all)
     #expect(layout.frames(all)[window(1)] == Rect(x: 253, y: 0, width: 495, height: 600))
     layout.arrange(context([1, 2, 3], recent: [2]))
@@ -176,20 +176,20 @@ struct ScrollEngineTests {
   @Test func consumeOrExpelJoinsALoneWindowToTheNeighbourAndExpelsOtherwise() {
     let all = context([1, 2, 3], recent: [2])
     var layout = strip([[1], [2], [3]])
-    _ = layout.apply(.consumeOrExpel(.left), to: window(2), context: all)
+    layout.apply(.consumeOrExpel(.left), to: window(2), context: all)
     #expect(ids(layout) == [[1, 2], [3]])
-    _ = layout.apply(.consumeOrExpel(.right), to: window(2), context: all)
+    layout.apply(.consumeOrExpel(.right), to: window(2), context: all)
     #expect(ids(layout) == [[1], [2], [3]])
-    _ = layout.apply(.consumeOrExpel(.right), to: window(3), context: all)
+    layout.apply(.consumeOrExpel(.right), to: window(3), context: all)
     #expect(ids(layout) == [[1], [2], [3]])
-    _ = layout.apply(.consumeOrExpel(.left), to: window(3), context: all)
-    _ = layout.apply(.consumeOrExpel(.left), to: window(2), context: all)
+    layout.apply(.consumeOrExpel(.left), to: window(3), context: all)
+    layout.apply(.consumeOrExpel(.left), to: window(2), context: all)
     #expect(ids(layout) == [[1], [2], [3]])
   }
 
   @Test func aWindowWithOnlyHiddenColumnmatesIsAlone() {
     var layout = strip([[1], [2, 3]])
-    _ = layout.apply(.consumeOrExpel(.left), to: window(2), context: context([1, 2]))
+    layout.apply(.consumeOrExpel(.left), to: window(2), context: context([1, 2]))
     #expect(ids(layout) == [[1, 2], [3]])
   }
 
@@ -198,7 +198,7 @@ struct ScrollEngineTests {
     let presets = all.settings.scroll.presetColumnWidths.sorted()
     var layout = strip([[1]])
     func width(after change: ColumnWidth) -> Double {
-      _ = layout.apply(.columnWidth(change), to: window(1), context: all)
+      layout.apply(.columnWidth(change), to: window(1), context: all)
       return layout.columns[0].width
     }
     #expect(presets.count == 3)
@@ -214,8 +214,8 @@ struct ScrollEngineTests {
   @Test func maximizingAColumnTogglesBackToItsWidth() {
     let all = context([1])
     var layout = strip([[1]], width: 0.4)
-    func width(after edit: LayoutEdit) -> Double {
-      _ = layout.apply(edit, to: window(1), context: all)
+    func width(after command: ScrollCommand) -> Double {
+      layout.apply(command, to: window(1), context: all)
       return layout.columns[0].width
     }
     #expect(width(after: .maximizeColumn(.toggle)) == 1)
@@ -226,7 +226,8 @@ struct ScrollEngineTests {
     #expect(width(after: .columnWidth(.share(.by(-0.2)))) == 0.8)
     #expect(width(after: .maximizeColumn(.off)) == 0.8)
     #expect(width(after: .maximizeColumn(.on)) == 1)
-    #expect(width(after: .balanceSizes) == all.settings.scroll.columnWidth)
+    _ = layout.apply(.balanceSizes, to: window(1), context: all)
+    #expect(layout.columns[0].width == all.settings.scroll.columnWidth)
     #expect(!layout.columns[0].isMaximized)
   }
 
@@ -240,13 +241,11 @@ struct ScrollEngineTests {
     #expect(layout.frames(all)[window(1)]?.width == 495)
   }
 
-  @Test func treeOnlyCommandsNameTheLayoutTheyNeed() {
+  @Test func editsWithoutAColumnAreRefused() {
     var layout = strip([[1]])
     let all = context([1])
-    #expect(layout.apply(.joinWith(.left), to: window(1), context: all) == .needsLayout(.tree))
-    #expect(layout.apply(.masterCount(.by(1)), to: nil, context: all) == .needsLayout(.master))
     #expect(layout.apply(.orientation([.vertical]), to: window(1), context: all) == .unsupported)
-    #expect(layout.apply(.centerColumn, to: nil, context: all) == .needsTiledWindow)
+    #expect(layout.apply(.move(.left), to: nil, context: all) == .needsTiledWindow)
   }
 
   @Test func draggingTheLeftEdgeKeepsTheRightEdgeInPlace() {

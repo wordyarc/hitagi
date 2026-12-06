@@ -20,7 +20,7 @@ struct PauseTests {
     let refused = state.send(
       .command(CommandRequest(id: RequestID(rawValue: 1), commands: [.focus(.left)])))
     #expect(
-      refused.contains(.reply(RequestID(rawValue: 1), .failure("Window management is paused"))))
+      refused.contains(.reply(RequestID(rawValue: 1), .failure(.paused))))
   }
 
   @Test func resumingLaysOutEveryWindowAgain() throws {
@@ -32,7 +32,7 @@ struct PauseTests {
     let paused = state.presentation
     let resumed = try state.run("enable toggle")
     #expect(state.readiness.isEnabled)
-    #expect(resumed.contains(.requestSnapshot(pid)))
+    #expect(resumed.contains(.app(pid, .snapshot)))
     #expect(state.presentation.changes(since: paused).contains(.enabledChanged(true)))
     #expect(resumed.contains(.registerHotkeys(Config.default.bindings(in: "main").map(\.hotkey))))
     #expect(
@@ -56,7 +56,7 @@ struct PauseTests {
     let config = gaplessConfig.with {
       $0.modes = [
         BindingMode(
-          name: Config.mainMode,
+          name: ModeName.main,
           bindings: [Keybinding(focusLeft, [.focus(.left)]), Keybinding(pause, [.enable(.toggle)])])
       ]
     }
@@ -88,7 +88,7 @@ struct PauseTests {
     #expect(
       state.status
         == Status(
-          workspace: "1", mode: Config.mainMode, isEnabled: true,
+          workspace: "1", mode: .main, isEnabled: true,
           isAccessibilityGranted: true, isSecureInputEnabled: false, configErrors: []))
     #expect(state.monitorStatuses == workspaces)
     state.send(.accessibilityChanged(isGranted: false))

@@ -69,7 +69,7 @@ struct BatchReduceTests {
         .focusObserved(pid, window(2), afterRevision: observedAt),
       ])
     #expect(state.focusedWindow == window(1))
-    #expect(effects.contains { if case .focus(window(1), _, _) = $0 { true } else { false } })
+    #expect(effects.contains { if case .app(_, .focus(window(1), _)) = $0 { true } else { false } })
   }
 
   @Test func aBatchPlacesEachWindowOnceWhereItEnds() throws {
@@ -87,7 +87,7 @@ struct BatchReduceTests {
     #expect(placed[window(1)] == nil)
     #expect(placed.count == 4)
     for (id, placement) in placed {
-      #expect(state.windows[id]?.request.placement == placement)
+      #expect(state.ledger.placement(of: id) == placement)
     }
     #expect(batched.workspaces == state.workspaces)
     #expect(batched.focusedWindow == state.focusedWindow)

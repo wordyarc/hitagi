@@ -20,10 +20,40 @@ func writeAll(_ data: Data, to descriptor: Int32) {
   }
 }
 
+let usage = """
+  Usage: hitagi-cli <command> [arguments]
+
+    <command> [arguments]        run a command, e.g. `focus left`, `workspace 2`
+    dispatch <command> [args]    the same, spelled like hyprctl
+    --batch '<a>; <b>'           run several commands as one batch
+    query <what> [--json]        print state: \(Query.allCases.map(\.rawValue).joined(separator: ", "))
+    events [--json]              stream workspace, window, mode and pause changes
+    debug latency [--json]       print latency percentiles; --reset clears them afterwards
+    reload                       reload the config
+    config show                  print what your config changes and where each value comes from
+    config defaults              print every setting with its default value
+    config preset <name>         print a built-in preset or one from your presets directory
+    help                         print this help
+    version                      print the protocol version
+
+  """
+
+let arguments = Array(CommandLine.arguments.dropFirst())
+switch arguments.first {
+case nil, "help", "--help", "-h":
+  FileHandle.standardOutput.write(Data(usage.utf8))
+  exit(0)
+case "version", "--version":
+  FileHandle.standardOutput.write(Data("protocol \(IPC.protocolVersion)\n".utf8))
+  exit(0)
+default:
+  break
+}
+
 let environment = ProcessInfo.processInfo.environment
 let path = IPC.socketPath(environment: environment)
 let request = IPCRequest(
-  arguments: Array(CommandLine.arguments.dropFirst()),
+  arguments: arguments,
   windowID: environment[IPC.windowVariable].flatMap { UInt32($0) }
 )
 

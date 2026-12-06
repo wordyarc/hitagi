@@ -50,7 +50,7 @@ struct WindowLifecycleTests {
     var state = CoreState.make(windows: [1, 2, 3])
     let effects = state.send(.windowDestroyed(window(3)))
     #expect(state.tree() == "h[1 2]")
-    #expect(effects.contains(.focus(window(2), pid, state.revision)))
+    #expect(effects.contains(.app(pid, .focus(window(2), state.revision))))
     #expect(placements(in: effects)[window(1)] == .frame(Rect(x: 0, y: 0, width: 500, height: 600)))
   }
 
@@ -72,7 +72,7 @@ struct WindowLifecycleTests {
     state.send(.windowDestroyed(window(1)))
     #expect(state.windows.count == 2)
     let effects = state.send(.sessionChanged(isActive: true))
-    #expect(effects.contains(.requestSnapshot(pid)))
+    #expect(effects.contains(.app(pid, .snapshot)))
     state.send(.appSnapshot(pid, [info(1)]))
     #expect(state.windows.keys.sorted() == [window(1)])
   }
@@ -136,21 +136,21 @@ struct DiffTests {
     let b = window(2)
     let r = Revision.initial
     let effects = coalesce([
-      .place(b, pid, .hidden(Point(x: 1, y: 1)), r),
-      .place(a, pid, .frame(Rect(x: 0, y: 0, width: 1, height: 1)), r),
-      .focus(b, pid, r),
-      .requestSnapshot(pid),
-      .place(a, pid, .frame(Rect(x: 0, y: 0, width: 2, height: 2)), r),
-      .focus(a, pid, r),
-      .requestSnapshot(pid),
-      .close(b, pid),
+      .app(pid, .place(b, .hidden(Point(x: 1, y: 1)), r)),
+      .app(pid, .place(a, .frame(Rect(x: 0, y: 0, width: 1, height: 1)), r)),
+      .app(pid, .focus(b, r)),
+      .app(pid, .snapshot),
+      .app(pid, .place(a, .frame(Rect(x: 0, y: 0, width: 2, height: 2)), r)),
+      .app(pid, .focus(a, r)),
+      .app(pid, .snapshot),
+      .app(pid, .close(b)),
     ])
     #expect(
       effects == [
-        .place(a, pid, .frame(Rect(x: 0, y: 0, width: 2, height: 2)), r),
-        .focus(a, pid, r),
-        .requestSnapshot(pid),
-        .close(b, pid),
+        .app(pid, .place(a, .frame(Rect(x: 0, y: 0, width: 2, height: 2)), r)),
+        .app(pid, .focus(a, r)),
+        .app(pid, .snapshot),
+        .app(pid, .close(b)),
       ]
     )
   }
@@ -176,7 +176,7 @@ struct DiffTests {
       .command(CommandRequest(id: RequestID(rawValue: 7), commands: [.focus(.left)])))
     #expect(
       result.contains(
-        .reply(RequestID(rawValue: 7), .failure("Accessibility permission is not granted"))))
+        .reply(RequestID(rawValue: 7), .failure(.accessibilityNotGranted))))
   }
 
   @Test func terminationRevealsHiddenWindows() throws {

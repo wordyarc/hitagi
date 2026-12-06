@@ -110,9 +110,15 @@ extension MasterLayout {
       }
     case .orientation(let orientations):
       orientation = orientations.cycled(after: position(context).orientation)
-    case .masterSize(let amount):
+    }
+    return .done
+  }
+
+  mutating func apply(_ command: MasterCommand, context: LayoutContext) {
+    switch command {
+    case .size(let amount):
       size = clamped(amount.applied(to: masterSize(context)))
-    case .masterCount(let amount):
+    case .count(let amount):
       let laidOut = max(tiles.count(where: { context.tiled.contains($0.window) }), 1)
       let current = min(masterCount(context), laidOut)
       let masters =
@@ -121,12 +127,7 @@ extension MasterLayout {
         case .to(let count): max(count, 1)
         }
       regroup(context) { $0.count = masters }
-    case .joinWith, .split, .containerLayout, .flatten:
-      return .needsLayout(.tree)
-    case .consumeOrExpel, .columnWidth, .maximizeColumn, .centerColumn:
-      return .needsLayout(.scroll)
     }
-    return .done
   }
 
   mutating func resize(

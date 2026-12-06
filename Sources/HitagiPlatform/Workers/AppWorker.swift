@@ -18,7 +18,6 @@ actor AppWorker {
     var revision = Revision.initial
     var isMinimized: Bool
     var isFullscreen: Bool
-    var lastFrameRead: UInt64 = 0
     var hiddenAt: Point?
 
     func isHidden(at origin: Point) -> Bool {
@@ -30,26 +29,6 @@ actor AppWorker {
       guard let hiddenAt else { return false }
       return abs(observed.minX - hiddenAt.x) <= 1 && observed.size.isClose(to: frame.size)
     }
-  }
-
-  private struct Observations {
-    var created: [AXUIElement] = []
-    var createdDuringDrag = false
-    var destroyed: Set<WindowID> = []
-    var frames: Set<WindowID> = []
-    var titles: Set<WindowID> = []
-    var minimized: [WindowID: Bool] = [:]
-    var focusChanged = false
-
-    var isEmpty: Bool {
-      created.isEmpty && destroyed.isEmpty && frames.isEmpty && titles.isEmpty
-        && minimized.isEmpty && !focusChanged
-    }
-  }
-
-  private enum Health: Equatable {
-    case healthy
-    case unresponsive(attempt: Int)
   }
 
   private enum Subscription {
@@ -86,9 +65,7 @@ actor AppWorker {
   private static let frameAttributes = [
     kAXPositionAttribute, kAXSizeAttribute, AX.fullScreenAttribute,
   ]
-  private static let retryDelays: [Double] = [0.5, 1, 2, 4, 8]
   private static let maximumSubscriptionAttempts = 10
-  private static let frameReadInterval: UInt64 = 8_000_000
   private static let mouseDownRecheckDelay = 0.05
   private static let dragSettleDelay = 0.25
 
@@ -106,16 +83,16 @@ actor AppWorker {
   private var runLoopObserver: CFRunLoopObserver?
   private var windows: [WindowID: TrackedWindow] = [:]
   private var windowIDs: [AXUIElement: WindowID] = [:]
-  private var observations = Observations()
+  private var observations = ObservationBuffer<AXUIElement>()
+  private var frameReads = FrameReadThrottle()
   private var lastFocused: WindowID?
   private var activation: Revision?
   private var appliedFocus = Revision.initial
-  private var health = Health.healthy
+  private var responsiveness = Responsiveness()
   private var isSubscribed = false
   private var subscriptionAttempts = 0
   private var isFlushTimerArmed = false
   private var isStopped = false
-  private var hasHeardWhileUnresponsive = false
   private var probeTimer: CFRunLoopTimer?
 
   nonisolated var unownedExecutor: UnownedSerialExecutor {
@@ -148,7 +125,7 @@ actor AppWorker {
     executor.perform { [self] in assumeIsolated { $0.setUp() } }
   }
 
-  nonisolated func submit(_ effects: [Effect], trace: LatencyTrace? = nil) {
+  nonisolated func submit(_ effects: [AppEffect], trace: LatencyTrace? = nil) {
     let now = uptimeNanoseconds()
     let needsDrain = inbox.withLock { inbox in
       inbox.add(effects, trace: trace, at: now)
@@ -180,28 +157,8 @@ actor AppWorker {
   }
 
   fileprivate func receive(_ notification: String, from element: AXUIElement) {
-    if health != .healthy {
-      hasHeardWhileUnresponsive = true
-    }
-    switch notification {
-    case kAXWindowCreatedNotification:
-      observations.created.append(element)
-    case kAXFocusedWindowChangedNotification, kAXMainWindowChangedNotification,
-      kAXApplicationActivatedNotification:
-      observations.focusChanged = true
-    case kAXUIElementDestroyedNotification:
-      if let id = windowIDs[element] { observations.destroyed.insert(id) }
-    case kAXMovedNotification, kAXResizedNotification:
-      if let id = windowIDs[element] { observations.frames.insert(id) }
-    case kAXWindowMiniaturizedNotification:
-      if let id = windowIDs[element] { observations.minimized[id] = true }
-    case kAXWindowDeminiaturizedNotification:
-      if let id = windowIDs[element] { observations.minimized[id] = false }
-    case kAXTitleChangedNotification:
-      if let id = windowIDs[element] { observations.titles.insert(id) }
-    default:
-      break
-    }
+    responsiveness.noteNotification()
+    observations.record(notification, from: element, window: windowIDs[element])
   }
 
   private func setUp() {
@@ -228,7 +185,8 @@ actor AppWorker {
     observer = nil
     windows = [:]
     windowIDs = [:]
-    observations = Observations()
+    observations = ObservationBuffer()
+    frameReads.reset()
     lastFocused = nil
     activation = nil
   }
@@ -245,7 +203,7 @@ actor AppWorker {
         Diagnostics.worker.error("Giving up on observing pid \(self.pid.rawValue)")
         return
       }
-      after(delay(forAttempt: subscriptionAttempts - 1)) { $0.subscribe() }
+      after(Responsiveness.delay(forAttempt: subscriptionAttempts - 1)) { $0.subscribe() }
     case .unsupported:
       Diagnostics.worker.info("Pid \(self.pid.rawValue) does not support AX notifications")
     }
@@ -274,20 +232,19 @@ actor AppWorker {
 
   private func flush() {
     guard !isStopped else { return }
-    if hasHeardWhileUnresponsive {
-      hasHeardWhileUnresponsive = false
+    if responsiveness.takeNotificationWhileUnresponsive() {
       probeNow()
     }
     guard !observations.isEmpty else { return }
     let pending = observations
-    observations = Observations()
+    observations = ObservationBuffer()
     var output: [Event] = []
 
     for id in pending.destroyed.sorted() where windows[id] != nil {
       forget(id)
       output.append(.windowDestroyed(id))
     }
-    guard health == .healthy else {
+    guard responsiveness.isResponsive else {
       events.post(contentsOf: output)
       return
     }
@@ -313,19 +270,13 @@ actor AppWorker {
     }
 
     let now = uptimeNanoseconds()
-    var earliestDue: UInt64?
-    for id in pending.frames.sorted() {
-      guard let window = windows[id] else { continue }
-      let due = window.lastFrameRead + Self.frameReadInterval
-      if due > now {
-        observations.frames.insert(id)
-        earliestDue = min(earliestDue ?? due, due)
-      } else {
-        output += readFrame(of: id)
-      }
+    let frames = frameReads.split(pending.frames.filter { windows[$0] != nil }, at: now)
+    for id in frames.due {
+      output += readFrame(of: id)
     }
-    if let earliestDue {
-      scheduleFlush(after: Double(earliestDue - now) / 1_000_000_000)
+    observations.frames.formUnion(frames.deferred)
+    if let deadline = frames.deadline {
+      scheduleFlush(after: Double(deadline - now) / 1_000_000_000)
     }
 
     for id in pending.titles.sorted() {
@@ -366,7 +317,7 @@ actor AppWorker {
 
   private func readFrame(of id: WindowID) -> [Event] {
     guard let window = windows[id] else { return [] }
-    windows[id]?.lastFrameRead = uptimeNanoseconds()
+    frameReads.noteRead(id, at: uptimeNanoseconds())
     let values: [CFTypeRef?]
     do {
       values = try window.element.values(of: Self.frameAttributes)
@@ -432,7 +383,7 @@ actor AppWorker {
   }
 
   private func snapshot() {
-    guard !isStopped, health == .healthy else { return }
+    guard !isStopped, responsiveness.isResponsive else { return }
     let listed: [AXUIElement]
     do {
       listed = AX.elements(try element.value(of: kAXWindowsAttribute))
@@ -461,7 +412,7 @@ actor AppWorker {
       note(error)
       return
     }
-    guard health == .healthy else { return }
+    guard responsiveness.isResponsive else { return }
     events.post(.appSnapshot(pid, infos))
   }
 
@@ -543,6 +494,7 @@ actor AppWorker {
   private func forget(_ id: WindowID) {
     guard let window = windows.removeValue(forKey: id) else { return }
     windowIDs[window.element] = nil
+    frameReads.forget(id)
     if let observer {
       for notification in Self.windowNotifications {
         AXObserverRemoveNotification(observer, window.element, notification as CFString)
@@ -554,7 +506,7 @@ actor AppWorker {
   private func drain() {
     guard !isStopped else { return }
     inbox.withLock { $0.isDrainScheduled = false }
-    guard isReadOnly || health == .healthy else {
+    guard isReadOnly || responsiveness.isResponsive else {
       if let focus = inbox.withLock({ $0.takeFocus() }) {
         focusRevisions.markApplied(focus.revision)
       }
@@ -606,10 +558,10 @@ actor AppWorker {
     for placement in batch.hidden where !place(placement) {
       unapplied.append(placement)
     }
-    if restoresEnhancedInterface, health == .healthy {
+    if restoresEnhancedInterface, responsiveness.isResponsive {
       try? element.set(AX.enhancedUserInterfaceAttribute, to: true as CFBoolean)
     }
-    for id in batch.closes where health == .healthy {
+    for id in batch.closes where responsiveness.isResponsive {
       close(id)
     }
     if !unapplied.isEmpty {
@@ -631,7 +583,7 @@ actor AppWorker {
   }
 
   private func place(_ pending: PendingPlacement) -> Bool {
-    guard health == .healthy else { return false }
+    guard responsiveness.isResponsive else { return false }
     guard let window = windows[pending.window] else { return true }
     do {
       switch pending.placement {
@@ -656,45 +608,21 @@ actor AppWorker {
   private func write(_ target: Rect, to window: AXUIElement, from known: Rect) throws(AXFailure)
     -> Rect
   {
-    if Displays.display(containing: Point(x: target.minX, y: target.center.y)) == nil {
-      return try writeKeepingRightEdge(target, to: window, from: known)
-    }
-    let moves = !known.origin.isClose(to: target.origin)
-    let resizes = !known.size.isClose(to: target.size)
-    let position = AX.value(target.origin)
-    let size = AX.value(target.size)
-    switch (moves, resizes) {
-    case (false, false):
-      break
-    case (true, false):
-      try window.set(kAXPositionAttribute, to: position)
-    case (false, true):
-      try window.set(kAXSizeAttribute, to: size)
-    case (true, true):
-      if Displays.display(containing: known.center) != Displays.display(containing: target.center) {
-        try window.set(kAXSizeAttribute, to: size)
-        try window.set(kAXPositionAttribute, to: position)
-        try window.set(kAXSizeAttribute, to: size)
-      } else {
-        try window.set(kAXPositionAttribute, to: position)
-        try window.set(kAXSizeAttribute, to: size)
+    var frame = known
+    for write in FrameWrite.plan(from: known, to: target, display: Displays.display(containing:)) {
+      switch write {
+      case .position(let origin):
+        try window.set(kAXPositionAttribute, to: AX.value(origin))
+        frame = Rect(origin: origin, size: frame.size)
+      case .size(let size):
+        try window.set(kAXSizeAttribute, to: AX.value(size))
+        frame = Rect(origin: frame.origin, size: size)
+      case .alignRight(let edge, let top):
+        let size = AX.size(try window.value(of: kAXSizeAttribute)).map(Size.init) ?? frame.size
+        let origin = Point(x: edge - size.width, y: top)
+        try window.set(kAXPositionAttribute, to: AX.value(origin))
+        frame = Rect(origin: origin, size: size)
       }
-    }
-    return target
-  }
-
-  private func writeKeepingRightEdge(_ target: Rect, to window: AXUIElement, from known: Rect)
-    throws(AXFailure) -> Rect
-  {
-    let resizes = !known.size.isClose(to: target.size)
-    var size = known.size
-    if resizes {
-      try window.set(kAXSizeAttribute, to: AX.value(target.size))
-      size = AX.size(try window.value(of: kAXSizeAttribute)).map(Size.init) ?? target.size
-    }
-    let frame = Rect(origin: Point(x: target.maxX - size.width, y: target.minY), size: size)
-    if resizes || !known.origin.isClose(to: frame.origin) {
-      try window.set(kAXPositionAttribute, to: AX.value(frame.origin))
     }
     return frame
   }
@@ -740,16 +668,15 @@ actor AppWorker {
   }
 
   private func note(_ failure: AXFailure) {
-    guard failure.isTimeout, health == .healthy else { return }
+    guard failure.isTimeout, responsiveness.noteTimeout() else { return }
     Diagnostics.worker.notice("Pid \(self.pid.rawValue) stopped responding to AX requests")
-    health = .unresponsive(attempt: 0)
     events.post(.appResponsivenessChanged(pid, isResponsive: false))
     scheduleProbe()
   }
 
   private func scheduleProbe() {
-    guard case .unresponsive(let attempt) = health else { return }
-    probeTimer = after(delay(forAttempt: attempt)) { $0.probe() }
+    guard let delay = responsiveness.probeDelay else { return }
+    probeTimer = after(delay) { $0.probe() }
   }
 
   private func probeNow() {
@@ -761,18 +688,18 @@ actor AppWorker {
   }
 
   private func probe() {
-    guard !isStopped, case .unresponsive(let attempt) = health else { return }
+    guard !isStopped, !responsiveness.isResponsive else { return }
     do {
       _ = try element.value(of: kAXRoleAttribute)
     } catch {
       if error.isTimeout {
-        health = .unresponsive(attempt: attempt + 1)
+        responsiveness.noteProbeTimedOut()
         scheduleProbe()
       }
       return
     }
     Diagnostics.worker.notice("Pid \(self.pid.rawValue) responds to AX requests again")
-    health = .healthy
+    responsiveness.noteResponded()
     observations.focusChanged = true
     events.post(.appResponsivenessChanged(pid, isResponsive: true))
     if isSubscribed {
@@ -781,10 +708,6 @@ actor AppWorker {
       subscribe()
     }
     drain()
-  }
-
-  private func delay(forAttempt attempt: Int) -> Double {
-    Self.retryDelays[min(attempt, Self.retryDelays.count - 1)]
   }
 
   @discardableResult

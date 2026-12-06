@@ -68,7 +68,9 @@ struct IPCActionTests {
     #expect(throws: IPCAction.UsageError.self) {
       try IPCAction(arguments: ["config", "preset"])
     }
-    #expect(try IPCAction(arguments: []) == .help)
+    #expect(throws: IPCAction.UsageError(message: "No command")) {
+      try IPCAction(arguments: [])
+    }
   }
 
   @Test func latencyReportsAreDebugActions() throws {

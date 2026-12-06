@@ -38,7 +38,7 @@ struct WorkerInbox: Sendable {
   private var traces: [LatencyTrace] = []
   private var submittedAt: UInt64?
 
-  mutating func add(_ effects: [Effect], trace: LatencyTrace?, at time: UInt64) {
+  mutating func add(_ effects: [AppEffect], trace: LatencyTrace?, at time: UInt64) {
     for effect in effects {
       add(effect)
     }
@@ -48,23 +48,20 @@ struct WorkerInbox: Sendable {
     submittedAt = submittedAt ?? time
   }
 
-  mutating func add(_ effect: Effect) {
+  mutating func add(_ effect: AppEffect) {
     switch effect {
-    case .place(let window, _, let placement, let revision):
+    case .place(let window, let placement, let revision):
       placements[window] = PendingPlacement(
         window: window, placement: placement, revision: revision)
-    case .focus(let window, _, let revision):
+    case .focus(let window, let revision):
       focus = PendingFocus(window: window, revision: revision)
-    case .close(let window, _):
+    case .close(let window):
       placements[window] = nil
       if !closes.contains(window) {
         closes.append(window)
       }
-    case .requestSnapshot:
+    case .snapshot:
       wantsSnapshot = true
-    case .releaseFocus, .registerHotkeys, .hotkeyFailed, .spawn, .reloadConfig, .reply,
-      .configReloaded:
-      break
     }
   }
 

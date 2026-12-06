@@ -86,7 +86,7 @@ extension CoreState {
         continue
       }
       detach(id)
-      windows[id]?.request.placement = nil
+      ledger.forget(id)
       settle(id, as: saved)
     }
   }

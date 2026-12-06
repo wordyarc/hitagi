@@ -33,7 +33,7 @@ final class WorkerPool {
   func start() {
     guard !isRunning, !isClosed else { return }
     isRunning = true
-    for app in NSWorkspace.shared.runningApplications where app.isManageable(eagerly: true) {
+    for app in NSWorkspace.shared.runningApplications where app.isManagedAtLaunch {
       startWorker(for: app)
     }
     adoptsSystemFocus = true
@@ -69,7 +69,7 @@ final class WorkerPool {
   func handle(_ change: AppChange) {
     switch change {
     case .launched(let app):
-      guard app.isManageable(eagerly: true) else { return }
+      guard app.isManagedAtLaunch else { return }
       mailbox.post(.appLaunched(App(app)))
       startWorker(for: app)
     case .terminated(let pid):
@@ -85,7 +85,7 @@ final class WorkerPool {
 
   func refresh(_ pid: ProcessID) {
     if let worker = workers[pid] {
-      worker.submit([.requestSnapshot(pid)])
+      worker.submit([.snapshot])
     } else {
       adopt(pid)
     }
@@ -95,13 +95,13 @@ final class WorkerPool {
     adoptsSystemFocus = false
   }
 
-  func deliver(_ effects: [ProcessID: [Effect]], trace: LatencyTrace?) {
-    var batches: [(AppWorker, [Effect])] = []
+  func deliver(_ effects: [ProcessID: [AppEffect]], trace: LatencyTrace?) {
+    var batches: [(AppWorker, [AppEffect])] = []
     for (pid, effects) in effects.sorted(by: { $0.key < $1.key }) {
       let worker = workers[pid]
-      var submitted: [Effect] = []
+      var submitted: [AppEffect] = []
       for effect in effects {
-        if case .focus(_, _, let revision) = effect {
+        if case .focus(_, let revision) = effect {
           focusRevisions.request(revision)
           if adoptsSystemFocus || worker == nil {
             focusRevisions.markApplied(revision)
@@ -145,7 +145,7 @@ final class WorkerPool {
 
   private func adopt(_ pid: ProcessID) {
     guard isRunning, let app = NSRunningApplication(processIdentifier: pid.rawValue),
-      app.isManageable(eagerly: false)
+      app.isManageable
     else { return }
     mailbox.post(.appLaunched(App(app)))
     startWorker(for: app)
@@ -167,15 +167,15 @@ final class WorkerPool {
 }
 
 extension NSRunningApplication {
-  func isManageable(eagerly: Bool) -> Bool {
+  var isManageable: Bool {
     guard processIdentifier > 0, processIdentifier != getpid(), !isTerminated else {
       return false
     }
-    switch activationPolicy {
-    case .regular: return true
-    case .accessory: return !eagerly
-    default: return false
-    }
+    return activationPolicy == .regular || activationPolicy == .accessory
+  }
+
+  var isManagedAtLaunch: Bool {
+    isManageable && activationPolicy == .regular
   }
 }
 

@@ -71,7 +71,7 @@ struct WorkspaceStayTests {
     #expect(state.windows[window(2)]?.isMinimized == false)
     #expect(state.windows[window(2)]?.workspace == "1")
     #expect(state.focusedWindow == window(2))
-    #expect(!effects.contains { if case .focus = $0 { true } else { false } })
+    #expect(!effects.contains { if case .app(_, .focus) = $0 { true } else { false } })
     state.send(.windowMinimizedChanged(window(2), isMinimized: false))
     #expect(state.tree("1") == "h[1 2]")
   }
@@ -91,7 +91,7 @@ struct WorkspaceStayTests {
     let effects = state.send(
       .mouseButtonChanged(isPressed: true, location: Point(x: 1400, y: 300)))
     #expect(state.focusedWorkspace == "2")
-    #expect(!effects.contains { if case .focus = $0 { true } else { false } })
+    #expect(!effects.contains { if case .app(_, .focus) = $0 { true } else { false } })
     #expect(!effects.contains { if case .releaseFocus = $0 { true } else { false } })
     state.send(.windowCreated(info(3)))
     #expect(state.windows[window(3)]?.workspace == "2")

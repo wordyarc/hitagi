@@ -1,0 +1,173 @@
+public struct Status: Hashable, Sendable {
+  public var workspace: WorkspaceName
+  public var mode: ModeName
+  public var isEnabled: Bool
+  public var isAccessibilityGranted: Bool
+  public var isSecureInputEnabled: Bool
+  public var configErrors: [String]
+}
+
+public struct Presentation: Hashable, Sendable {
+  public internal(set) var status: Status
+  var configGeneration: Int
+  public internal(set) var focusedWindow: WindowID?
+  public internal(set) var covers: [ParkingCover] = []
+  public internal(set) var tabBars: [TabBar] = []
+  public internal(set) var selection: SelectionOutline?
+
+  public func changes(since previous: Presentation) -> [StateChange] {
+    var changes: [StateChange] = []
+    if status.workspace != previous.status.workspace {
+      changes.append(.workspaceFocused(status.workspace))
+    }
+    if focusedWindow != previous.focusedWindow {
+      changes.append(.windowFocused(focusedWindow))
+    }
+    if status.mode != previous.status.mode {
+      changes.append(.modeChanged(status.mode))
+    }
+    if status.isEnabled != previous.status.isEnabled {
+      changes.append(.enabledChanged(status.isEnabled))
+    }
+    if configGeneration != previous.configGeneration {
+      changes.append(.configReloaded(errors: status.configErrors))
+    }
+    return changes
+  }
+}
+
+public struct MonitorStatus: Hashable, Sendable {
+  public var name: String
+  public var workspaces: [WorkspaceStatus]
+}
+
+public struct WorkspaceStatus: Hashable, Sendable {
+  public var name: WorkspaceName
+  public var apps: [String]
+  public var isVisible: Bool
+  public var isFocused: Bool
+}
+
+public enum StateChange: Hashable, Sendable {
+  case workspaceFocused(WorkspaceName)
+  case windowFocused(WindowID?)
+  case modeChanged(ModeName)
+  case enabledChanged(Bool)
+  case configReloaded(errors: [String])
+}
+
+public struct ParkingCover: Hashable, Sendable {
+  public var monitor: MonitorID
+  public var side: Direction
+  public var frame: Rect
+  public var windows: [WindowID]
+
+  public init(monitor: MonitorID, side: Direction, frame: Rect, windows: [WindowID]) {
+    self.monitor = monitor
+    self.side = side
+    self.frame = frame
+    self.windows = windows
+  }
+}
+
+public struct SelectionOutline: Hashable, Sendable {
+  public var frame: Rect
+  public var windows: [WindowID]
+}
+
+public struct TabBar: Hashable, Sendable {
+  public struct Tab: Hashable, Sendable {
+    public var window: WindowID
+    public var title: String
+    public var isActive: Bool
+  }
+
+  public var frame: Rect
+  public var orientation: Orientation
+  public var tabs: [Tab]
+}
+
+extension CoreState {
+  public var monitorStatuses: [MonitorStatus] {
+    monitors.map { monitor in
+      MonitorStatus(
+        name: monitor.name,
+        workspaces: sortedWorkspaceNames(on: monitor.id).map { name in
+          WorkspaceStatus(
+            name: name,
+            apps: appNames(in: name),
+            isVisible: visibleWorkspaces[monitor.id] == name,
+            isFocused: name == focusedWorkspace
+          )
+        }
+      )
+    }
+  }
+
+  private func appNames(in name: WorkspaceName) -> [String] {
+    guard let space = workspaces[name] else { return [] }
+    let members = space.windows
+    let present = Set(members)
+    let recent = Set(space.recentWindows)
+    let ordered = space.recentWindows.filter(present.contains)
+    let rest = members.filter { !recent.contains($0) }
+    var seen: Set<String> = []
+    return (ordered + rest).compactMap { id in
+      guard let app = windows[id].flatMap({ apps[$0.pid] }) else { return nil }
+      let name = app.name.isEmpty ? app.bundleID ?? "" : app.name
+      return !name.isEmpty && seen.insert(name).inserted ? name : nil
+    }
+  }
+
+  func parkingCovers(_ arranged: [WorkspaceName: Arrangement]) -> [ParkingCover] {
+    monitors.flatMap { monitor -> [ParkingCover] in
+      guard let name = visibleWorkspaces[monitor.id], let arrangement = arranged[name] else {
+        return []
+      }
+      let parked = parkedFrames(of: name, arranged: arrangement)
+      return [Direction.left, .right].compactMap { side in
+        let edge = side == .left ? monitor.frame.minX : monitor.frame.maxX - 1
+        let slivers = parked.filter { _, frame in
+          frame.minX < edge + 1 && frame.maxX > edge
+            && (frame.minX < monitor.frame.minX || frame.maxX > monitor.frame.maxX)
+        }
+        guard let top = slivers.values.map(\.minY).min(),
+          let bottom = slivers.values.map(\.maxY).max()
+        else { return nil }
+        return ParkingCover(
+          monitor: monitor.id, side: side,
+          frame: Rect(x: edge, y: top, width: 1, height: bottom - top),
+          windows: slivers.keys.sorted())
+      }
+    }
+  }
+
+  func tabBars(_ arranged: [WorkspaceName: Arrangement]) -> [TabBar] {
+    arranged.keys.sorted().flatMap { name -> [TabBar] in
+      guard let space = workspaces[name], let arrangement = arranged[name],
+        space.fullscreenWindow.map(isLaidOut) != true
+      else { return [] }
+      return arrangement.tabStrips.map { strip in
+        TabBar(
+          frame: strip.frame,
+          orientation: strip.orientation,
+          tabs: strip.windows.enumerated().map { index, id in
+            TabBar.Tab(window: id, title: tabTitle(of: id), isActive: index == strip.active)
+          })
+      }
+    }
+  }
+
+  func selectionOutline(_ arranged: [WorkspaceName: Arrangement]) -> SelectionOutline? {
+    guard let space = workspaces[focusedWorkspace], space.selection != nil,
+      case .tree(let layout) = space.tiling, let arrangement = arranged[focusedWorkspace],
+      space.fullscreenWindow.map(isLaidOut) != true
+    else { return nil }
+    return layout.selectedFrame(layoutContext(for: focusedWorkspace), in: arrangement)
+  }
+
+  private func tabTitle(of id: WindowID) -> String {
+    guard let window = windows[id] else { return "" }
+    return window.title.isEmpty ? apps[window.pid]?.name ?? "" : window.title
+  }
+}

@@ -119,7 +119,7 @@ struct InvariantTests {
         let monitor = state.monitor(of: name)
       {
         for id in space.engine.windows where state.isLaidOut(id) {
-          guard case .frame(let placed)? = state.windows[id]?.request.placement else { continue }
+          guard case .frame(let placed)? = state.ledger.placement(of: id) else { continue }
           #expect(placed.intersects(monitor.frame), comment)
           #expect(
             !state.monitors.contains { $0.id != monitor.id && $0.frame.intersects(placed) },
@@ -137,7 +137,8 @@ struct InvariantTests {
       #expect(
         cover.frame.minX >= monitor.frame.minX && cover.frame.maxX <= monitor.frame.maxX, comment)
       for id in cover.windows {
-        guard let window = state.windows[id], case .frame(let placed)? = window.request.placement
+        guard let window = state.windows[id],
+          case .frame(let placed)? = state.ledger.placement(of: id)
         else {
           Issue.record("a cover over a window without a frame: \(comment)")
           continue
@@ -159,7 +160,7 @@ struct InvariantTests {
       #expect(name.flatMap { state.workspaces[$0]?.monitor } == monitor.id, comment)
     }
     #expect(state.isVisible(state.focusedWorkspace), comment)
-    for case .place(let id, _, _, _) in effects {
+    for case .app(_, .place(let id, _, _)) in effects {
       #expect(state.windows[id] != nil, comment)
     }
   }

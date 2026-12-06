@@ -50,7 +50,7 @@ struct SplitTests {
     var state = CoreState.make(windows: [1, 2])
     #expect(
       try state.result(of: "split vertical")
-        == .failure("'split' needs normalize = false in [layout.tree]"))
+        == .failure(.needsSetting(command: "split", setting: "normalize = false in [layout.tree]")))
     #expect(state.tree() == "h[1 2]")
   }
 
@@ -59,7 +59,7 @@ struct SplitTests {
       config: keptContainersConfig.with { $0.layout.defaultKind = .dwindle }, windows: [1, 2])
     #expect(
       try state.result(of: "split vertical")
-        == .failure("'split' needs the tree layout; this workspace uses dwindle"))
+        == .failure(.needsLayout(command: "split", layout: .tree, current: .dwindle)))
   }
 }
 
@@ -253,7 +253,7 @@ struct TabTests {
       config: gaplessConfig.with { $0.layout.defaultKind = .dwindle }, windows: [1, 2])
     #expect(
       try state.result(of: "container-layout tabbed")
-        == .failure("'container-layout' needs the tree layout; this workspace uses dwindle"))
+        == .failure(.needsLayout(command: "container-layout", layout: .tree, current: .dwindle)))
   }
 }
 
@@ -332,7 +332,7 @@ struct SelectionTests {
       config: gaplessConfig.with { $0.layout.defaultKind = .scroll }, windows: [1, 2])
     #expect(
       try state.result(of: "focus parent")
-        == .failure("'focus parent' needs the tree layout; this workspace uses scroll"))
+        == .failure(.needsLayout(command: "focus parent", layout: .tree, current: .scroll)))
   }
 }
 

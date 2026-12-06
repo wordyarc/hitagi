@@ -11,7 +11,9 @@ extension CoreState {
       forgetPendingRestoration { $0.pid == pid }
     case .appHiddenChanged(let pid, let isHidden):
       apps[pid]?.isHidden = isHidden
-      forgetRequests { $0.pid == pid }
+      for window in windows.values where window.pid == pid {
+        ledger.forget(window.id)
+      }
     case .appResponsivenessChanged(let pid, let isResponsive):
       apps[pid]?.isResponsive = isResponsive
     case .appSnapshot(let pid, let infos):
@@ -49,13 +51,15 @@ extension CoreState {
     case .windowNativeFullscreenChanged(let id, let isFullscreen):
       guard windows[id]?.isNativeFullscreen != isFullscreen else { return }
       windows[id]?.isNativeFullscreen = isFullscreen
-      windows[id]?.request.placement = nil
+      ledger.forget(id)
     case .windowTitleChanged(let id, let title):
       windows[id]?.title = title
     case .focusObserved(_, let id, let revision):
-      guard revision >= focusTracking.pendingRevision, let id, windows[id] != nil else { return }
+      guard ledger.focus.accepts(observedAfter: revision), let id, windows[id] != nil else {
+        return
+      }
       setMinimized(id, false)
-      focusTracking.requested = id
+      ledger.focus.noteObserved(id)
       focus(id)
     case .monitorsChanged(let monitors):
       updateMonitors(monitors)
@@ -81,13 +85,21 @@ extension CoreState {
       restoration = nil
       guard let binding = activeBindings.first(where: { $0.hotkey == hotkey }) else { return }
       for command in binding.commands {
-        if case .failure(let message) = run([command], window: nil, effects: &effects) {
-          effects.append(.hotkeyFailed(hotkey, message))
+        do throws(CommandError) {
+          try run(command, window: nil, effects: &effects)
+        } catch {
+          effects.append(.hotkeyFailed(hotkey, error))
         }
       }
     case .command(let request):
       restoration = nil
-      let result = run(request.commands, window: request.window, effects: &effects)
+      let result: CommandResult
+      do throws(CommandError) {
+        try run(request.commands, window: request.window, effects: &effects)
+        result = .success
+      } catch {
+        result = .failure(error)
+      }
       if let id = request.id {
         if result == .success, request.commands.contains(.reloadConfig) {
           pendingConfigReplies.append(id)
@@ -95,8 +107,8 @@ extension CoreState {
           effects.append(.reply(id, result))
         }
       }
-    case .configLoaded(let config, let errors):
-      load(config, effects: &effects)
+    case .configLoaded(let loaded, let errors):
+      load(loaded, effects: &effects)
       finishConfigReload(errors: errors, effects: &effects)
     case .configFailed(let message):
       if !hasLoadedConfig {
@@ -109,34 +121,6 @@ extension CoreState {
       readiness.isTerminating = true
       effects += revealAll()
     }
-  }
-
-  func classify(_ reported: WindowInfo) -> (kind: WindowKind, workspace: WorkspaceName?)? {
-    let info = reported.revealed(isAppHidden: apps[reported.pid]?.isHidden == true)
-    var kind: WindowKind?
-    if info.role == "AXWindow", info.level == 0 {
-      switch info.subrole {
-      case "AXStandardWindow"
-      where !info.isModal && (info.isFullscreen || info.isFullscreenButtonEnabled):
-        kind = .tiling
-      case "AXStandardWindow", "AXDialog", "AXSystemDialog", "AXFloatingWindow":
-        kind = .floating
-      default:
-        kind = nil
-      }
-    }
-    var workspace: WorkspaceName?
-    for rule in config.windowRules where rule.matches(info, app: apps[info.pid]) {
-      for action in rule.actions {
-        switch action {
-        case .float: kind = .floating
-        case .tile: kind = .tiling
-        case .ignore: kind = nil
-        case .moveToWorkspace(let name): workspace = name
-        }
-      }
-    }
-    return kind.map { ($0, workspace) }
   }
 
   func workspace(containing point: Point) -> WorkspaceName {
@@ -157,7 +141,7 @@ extension CoreState {
     ensureWorkspace(name)
     windows[info.id] = Window(info: info, workspace: name, kind: kind)
     if kind == .floating {
-      windows[info.id]?.request.placement = .frame(info.frame)
+      ledger.assume(.frame(info.frame), for: info.id)
     }
     insert(info.id, into: name)
   }
@@ -167,7 +151,7 @@ extension CoreState {
     windows[info.id]?.title = info.title
     if window.isNativeFullscreen != info.isFullscreen {
       windows[info.id]?.isNativeFullscreen = info.isFullscreen
-      windows[info.id]?.request.placement = nil
+      ledger.forget(info.id)
     }
     setMinimized(info.id, info.isMinimized)
   }
@@ -175,7 +159,7 @@ extension CoreState {
   mutating func setMinimized(_ id: WindowID, _ isMinimized: Bool) {
     guard let window = windows[id], window.isMinimized != isMinimized else { return }
     windows[id]?.isMinimized = isMinimized
-    windows[id]?.request.placement = nil
+    ledger.forget(id)
     if !isMinimized, !isVisible(window.workspace) {
       reassign(id, to: focusedWorkspace)
     }
@@ -204,28 +188,24 @@ extension CoreState {
   mutating func removeWindow(_ id: WindowID) {
     detach(id)
     windows[id] = nil
+    ledger.remove(id)
     forgetPendingRestoration { $0.id == id }
-    if focusTracking.requested == id {
-      focusTracking.requested = nil
-    }
   }
 
   mutating func observe(_ frame: Rect, of id: WindowID, after revision: Revision) {
-    guard let window = windows[id], revision >= window.request.revision else { return }
+    guard let window = windows[id], revision >= ledger.revision(of: id) else { return }
     windows[id]?.frame = frame
     guard isVisible(window.workspace), isLaidOut(id) else { return }
     switch window.kind {
     case .floating where workspaces[window.workspace]?.fullscreenWindow != id:
       windows[id]?.floatingFrame = frame
-      windows[id]?.request.placement = .frame(frame)
+      ledger.assume(.frame(frame), for: id)
       if !isMouseDown {
         moveFloatingWindowToItsMonitor(id)
       }
     case .floating, .tiling:
-      if readiness.canManageWindows, isMouseDown, window.displacedFrom == nil,
-        window.request.placement != .frame(frame)
-      {
-        windows[id]?.displacedFrom = window.frame
+      if readiness.canManageWindows, isMouseDown, ledger.placement(of: id) != .frame(frame) {
+        ledger.noteDisplaced(id, from: window.frame)
       }
     }
   }
@@ -234,25 +214,18 @@ extension CoreState {
     workspaces[name]?.engine.swap(first, second)
   }
 
-  mutating func forgetRequests(where predicate: (Window) -> Bool) {
-    for id in windows.keys where predicate(windows[id]!) {
-      windows[id]?.request.placement = nil
-    }
-  }
-
   mutating func resynchronize(effects: inout [Effect]) {
-    forgetRequests { _ in true }
-    focusTracking.requested = nil
+    ledger.forgetAll()
+    ledger.focus.forgetRequest()
     for pid in apps.keys.sorted() {
-      effects.append(.requestSnapshot(pid))
+      effects.append(.app(pid, .snapshot))
     }
   }
 
   mutating func finishConfigReload(errors: [String], effects: inout [Effect]) {
     configErrors = errors
-    effects.append(.configReloaded(errors: errors))
-    let result =
-      errors.isEmpty ? CommandResult.success : .failure(errors.joined(separator: "\n"))
+    configGeneration += 1
+    let result = errors.isEmpty ? CommandResult.success : .failure(.configErrors(errors))
     for id in pendingConfigReplies {
       effects.append(.reply(id, result))
     }
@@ -267,7 +240,7 @@ extension CoreState {
       followConfig(name, configuredLayout: layout, settings: previous.layout)
     }
     if !config.modes.contains(where: { $0.name == mode }) {
-      mode = Config.mainMode
+      mode = .main
     }
     if !hasLoadedConfig || previous.modes != config.modes {
       effects.append(.registerHotkeys(activeBindings.map(\.hotkey)))
@@ -283,7 +256,7 @@ extension CoreState {
     if !hasLoadedConfig {
       hasLoadedConfig = true
       for command in config.startupCommands {
-        _ = run([command], window: nil, effects: &effects)
+        try? run(command, window: nil, effects: &effects)
       }
     }
   }
@@ -297,15 +270,6 @@ extension CoreState {
     }
     let context = layoutContext(for: name)
     workspaces[name]?.engine.follow(previous, context: context)
-  }
-}
-
-extension WindowInfo {
-  fileprivate func revealed(isAppHidden: Bool) -> WindowInfo {
-    guard subrole == "AXDialog", isMinimized || isAppHidden else { return self }
-    var info = self
-    info.subrole = "AXStandardWindow"
-    return info
   }
 }
 

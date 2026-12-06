@@ -79,7 +79,7 @@ private struct ConfigDecoder {
   private(set) var changes = ConfigChanges()
   private(set) var preset = Config.defaultPreset
   private var origin: ConfigChanges.Origin?
-  private var knownModes: Set<String> = []
+  private var knownModes: Set<ModeName> = []
 
   init(config: Config) {
     self.config = config
@@ -135,7 +135,7 @@ private struct ConfigDecoder {
     self.origin = origin
     knownModes = Set(config.modes.map(\.name))
     if case .table(let modes) = root["mode"]?.value {
-      knownModes.formUnion(modes.entries.map(\.key))
+      knownModes.formUnion(modes.entries.map { ModeName(rawValue: $0.key) })
     }
     for entry in root.entries {
       do throws(ConfigError) {
@@ -385,15 +385,15 @@ private struct ConfigDecoder {
         guard !entry.key.isEmpty else {
           throw ConfigError("Mode names must not be empty", at: entry.position)
         }
-        let mode = entry.key
+        let mode = ModeName(rawValue: entry.key)
         let table = try entry.item.table("mode.\(mode)")
         var bindings = config.bindings(in: mode)
         for field in table.entries where field.key == "clear-bindings" {
           do throws(ConfigError) {
             if try field.item.bool("mode.\(mode).clear-bindings") {
               bindings = []
-              changes.remove(under: ["mode", mode, "binding"])
-              record(["mode", mode, "clear-bindings"], field.item)
+              changes.remove(under: ["mode", mode.rawValue, "binding"])
+              record(["mode", mode.rawValue, "clear-bindings"], field.item)
             }
           } catch {
             report(error)
@@ -421,7 +421,7 @@ private struct ConfigDecoder {
   }
 
   private mutating func merge(
-    _ item: TOMLItem, in mode: String, into bindings: inout [Keybinding]
+    _ item: TOMLItem, in mode: ModeName, into bindings: inout [Keybinding]
   ) throws(ConfigError) {
     let name = "mode.\(mode).binding"
     var seen: Set<Hotkey> = []
@@ -448,7 +448,7 @@ private struct ConfigDecoder {
             bindings.append(binding)
           }
         }
-        record(["mode", mode, "binding", hotkey.description], entry.item)
+        record(["mode", mode.rawValue, "binding", hotkey.description], entry.item)
       } catch {
         report(error)
       }

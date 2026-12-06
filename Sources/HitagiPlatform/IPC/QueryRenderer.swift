@@ -1,5 +1,6 @@
 import Foundation
 import HitagiCore
+import HitagiIPC
 
 enum QueryRenderer {
   private struct WorkspaceView: Encodable {
@@ -135,7 +136,7 @@ enum QueryRenderer {
         ? encode(view)
         : "workspace \(view.workspace)\n" + "window \(view.window.map(describe) ?? "-")\n"
     case .mode:
-      return json ? encode(["mode": state.mode]) : state.mode + "\n"
+      return json ? encode(["mode": state.mode]) : "\(state.mode)\n"
     case .apps:
       let views = state.apps.keys.sorted().compactMap { pid in
         state.apps[pid].map {
@@ -166,7 +167,7 @@ enum QueryRenderer {
       switch change {
       case .workspaceFocused(let name): [("workspace", name.rawValue)]
       case .windowFocused(let window): [("window", window.map { String($0.rawValue) } ?? "")]
-      case .modeChanged(let mode): [("mode", mode)]
+      case .modeChanged(let mode): [("mode", mode.rawValue)]
       case .enabledChanged(let isEnabled): [("enabled", String(isEnabled))]
       case .configReloaded(let errors):
         errors.isEmpty ? [("config", "loaded")] : errors.map { ("config-error", $0) }

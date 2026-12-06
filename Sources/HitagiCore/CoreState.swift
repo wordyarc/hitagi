@@ -9,16 +9,17 @@ public struct CoreState: Equatable, Sendable {
   public internal(set) var visibleWorkspaces: [MonitorID: WorkspaceName] = [:]
   public internal(set) var focusedWorkspace: WorkspaceName
   public internal(set) var previousWorkspace: WorkspaceName?
-  public internal(set) var mode = Config.mainMode
+  public internal(set) var mode = ModeName.main
   public internal(set) var revision = Revision.initial
   public internal(set) var readiness = Readiness()
   public internal(set) var isSecureInputEnabled = false
   public internal(set) var configErrors: [String] = []
+  var configGeneration = 0
   public internal(set) var presentation: Presentation
   var hasLoadedConfig = false
   var pendingConfigReplies: [RequestID] = []
   var isMouseDown = false
-  var focusTracking = FocusTracking()
+  var ledger = PlacementLedger()
   var detachedVisibleWorkspaces: [MonitorID: WorkspaceName] = [:]
   var restoration: Restoration?
 
@@ -28,7 +29,8 @@ public struct CoreState: Equatable, Sendable {
     presentation = Presentation(
       status: Status(
         workspace: focusedWorkspace, mode: mode, isEnabled: true, isAccessibilityGranted: true,
-        isSecureInputEnabled: false, configErrors: []))
+        isSecureInputEnabled: false, configErrors: []),
+      configGeneration: 0)
     for name in config.persistentWorkspaces + [focusedWorkspace] {
       ensureWorkspace(name)
     }
@@ -43,37 +45,6 @@ public struct CoreState: Equatable, Sendable {
       isSecureInputEnabled: isSecureInputEnabled,
       configErrors: configErrors
     )
-  }
-
-  public var monitorStatuses: [MonitorStatus] {
-    monitors.map { monitor in
-      MonitorStatus(
-        name: monitor.name,
-        workspaces: sortedWorkspaceNames(on: monitor.id).map { name in
-          WorkspaceStatus(
-            name: name,
-            apps: appNames(in: name),
-            isVisible: visibleWorkspaces[monitor.id] == name,
-            isFocused: name == focusedWorkspace
-          )
-        }
-      )
-    }
-  }
-
-  private func appNames(in name: WorkspaceName) -> [String] {
-    guard let space = workspaces[name] else { return [] }
-    let members = space.windows
-    let present = Set(members)
-    let recent = Set(space.recentWindows)
-    let ordered = space.recentWindows.filter(present.contains)
-    let rest = members.filter { !recent.contains($0) }
-    var seen: Set<String> = []
-    return (ordered + rest).compactMap { id in
-      guard let app = windows[id].flatMap({ apps[$0.pid] }) else { return nil }
-      let name = app.name.isEmpty ? app.bundleID ?? "" : app.name
-      return !name.isEmpty && seen.insert(name).inserted ? name : nil
-    }
   }
 
   var activeBindings: [Keybinding] {

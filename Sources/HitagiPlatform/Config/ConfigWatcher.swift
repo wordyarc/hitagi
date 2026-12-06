@@ -1,5 +1,6 @@
 import CoreServices
 import Foundation
+import HitagiConfig
 import HitagiCore
 
 actor ConfigWatcher {
@@ -10,7 +11,7 @@ actor ConfigWatcher {
   private let deliver: @Sendable (Event) -> Void
   private var stream: FSEventStreamRef?
   private var directories: [String] = []
-  private var snapshot: ConfigFile.Snapshot?
+  private var files: ConfigFiles?
 
   nonisolated var unownedExecutor: UnownedSerialExecutor {
     queue.asUnownedSerialExecutor()
@@ -48,10 +49,27 @@ actor ConfigWatcher {
     if stream != nil, file.watchedDirectories != directories {
       watch()
     }
-    let snapshot = file.read()
-    guard force || snapshot != self.snapshot else { return }
-    self.snapshot = snapshot
-    deliver(file.decode(snapshot))
+    let files = file.read()
+    guard force || files != self.files else { return }
+    self.files = files
+    deliver(event(for: files))
+  }
+
+  private func event(for files: ConfigFiles) -> Event {
+    let load = file.load(files)
+    switch load {
+    case .missing:
+      Diagnostics.config.notice(
+        "No config at \(self.file.displayPath, privacy: .public), using defaults")
+    case .failed(let message):
+      Diagnostics.config.error("\(message, privacy: .public)")
+    case .decoded(_, let errors):
+      for error in errors {
+        Diagnostics.config.error("\(error, privacy: .public)")
+      }
+      Diagnostics.config.notice("Loaded \(self.file.displayPath, privacy: .public)")
+    }
+    return load.event
   }
 
   private func watch() {

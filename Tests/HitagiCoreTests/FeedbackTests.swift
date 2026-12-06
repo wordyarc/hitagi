@@ -44,11 +44,11 @@ struct FeedbackTests {
     let move = Hotkey([.option, .shift], .h)
     let config = gaplessConfig.with {
       $0.modes = [
-        BindingMode(name: Config.mainMode, bindings: [Keybinding(move, [.edit(.move(.left))])])
+        BindingMode(name: ModeName.main, bindings: [Keybinding(move, [.edit(.move(.left))])])
       ]
     }
     var empty = CoreState.make(config: config)
-    #expect(empty.send(.hotkeyPressed(move)) == [.hotkeyFailed(move, "No window is focused")])
+    #expect(empty.send(.hotkeyPressed(move)) == [.hotkeyFailed(move, .noFocusedWindow)])
     #expect(empty.send(.hotkeyPressed(Hotkey(.option, .z))).isEmpty)
 
     var occupied = CoreState.make(config: config, windows: [1])

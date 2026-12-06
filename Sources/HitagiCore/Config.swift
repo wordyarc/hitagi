@@ -34,10 +34,10 @@ public struct Keybinding: Hashable, Sendable, Codable {
 }
 
 public struct BindingMode: Hashable, Sendable, Codable {
-  public var name: String
+  public var name: ModeName
   public var bindings: [Keybinding]
 
-  public init(name: String, bindings: [Keybinding]) {
+  public init(name: ModeName, bindings: [Keybinding]) {
     self.name = name
     self.bindings = bindings
   }
@@ -190,8 +190,6 @@ public struct WorkspaceSettings: Hashable, Sendable, Codable {
 }
 
 public struct Config: Hashable, Sendable, Codable {
-  public static let mainMode = "main"
-
   public var innerGap: Double
   public var outerGaps: Insets
   public var layout: LayoutSettings
@@ -200,7 +198,7 @@ public struct Config: Hashable, Sendable, Codable {
   public var windowRules: [WindowRule]
   public var startupCommands: [Command]
 
-  public func bindings(in mode: String) -> [Keybinding] {
+  public func bindings(in mode: ModeName) -> [Keybinding] {
     modes.first { $0.name == mode }?.bindings ?? []
   }
 

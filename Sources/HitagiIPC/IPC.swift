@@ -5,7 +5,6 @@ public enum IPC {
   public static let socketPathVariable = "HITAGI_SOCKET"
   public static let windowVariable = "HITAGI_WINDOW_ID"
   public static let socketName = "hitagi.sock"
-
   public static func socketPath(environment: [String: String]) -> String {
     if let path = environment[socketPathVariable], !path.isEmpty {
       return path
@@ -22,6 +21,15 @@ public enum IPC {
     }
     return buffer.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }
   }
+}
+
+public enum Query: String, CaseIterable, Sendable {
+  case workspaces
+  case windows
+  case monitors
+  case focused
+  case mode
+  case apps
 }
 
 public struct IPCRequest: Codable, Hashable, Sendable {

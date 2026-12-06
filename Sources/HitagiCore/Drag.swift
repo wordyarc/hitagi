@@ -1,10 +1,9 @@
 extension CoreState {
   mutating func settleDisplacedWindows(droppedAt location: Point) {
-    for id in windows.keys.sorted() {
-      guard let window = windows[id], let origin = window.displacedFrom else { continue }
-      windows[id]?.displacedFrom = nil
+    for (id, origin) in ledger.takeDisplaced() {
+      guard let window = windows[id] else { continue }
       if readiness.canManageWindows, window.kind == .tiling,
-        case .frame(let laidOut)? = window.request.placement
+        case .frame(let laidOut)? = ledger.placement(of: id)
       {
         let isResized =
           abs(window.frame.width - origin.width) >= 1
@@ -21,7 +20,7 @@ extension CoreState {
           swapWindows(id, target, in: window.workspace)
         }
       }
-      windows[id]?.request.placement = nil
+      ledger.forget(id)
     }
     for id in windows.keys.sorted() {
       moveFloatingWindowToItsMonitor(id)
@@ -48,7 +47,7 @@ extension CoreState {
       let name = visibleWorkspaces[monitor.id], name != focusedWorkspace, frames(of: name).isEmpty
     else { return }
     focusWorkspace(name)
-    focusTracking.target = nil
+    ledger.focus.forgetTarget()
   }
 
   private func visibleWorkspace(at location: Point) -> WorkspaceName? {

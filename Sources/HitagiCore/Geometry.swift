@@ -173,3 +173,31 @@ extension Point {
     orientation == .horizontal ? x : y
   }
 }
+
+extension Rect {
+  func hiddenOrigin(on monitor: Monitor, among monitors: [Monitor]) -> Point {
+    let bottom = monitor.frame.maxY - 1
+    let right = Point(x: monitor.frame.maxX - 1, y: bottom)
+    let left = Point(x: monitor.frame.minX - width + 1, y: bottom)
+    func isClear(_ origin: Point) -> Bool {
+      let rect = Rect(origin: origin, size: size)
+      return !monitors.contains { $0.id != monitor.id && rect.intersects($0.frame) }
+    }
+    return isClear(right) || !isClear(left) ? right : left
+  }
+
+  func isBeside(_ area: Rect) -> Bool {
+    (minX < area.minX && maxX <= area.minX) || (maxX > area.maxX && minX >= area.maxX)
+  }
+
+  func placed(in area: Rect, on monitor: Monitor, among monitors: [Monitor]) -> Rect {
+    var placed = self
+    if isBeside(area) {
+      placed.x = maxX <= area.minX ? monitor.frame.minX - width + 1 : monitor.frame.maxX - 1
+    }
+    if monitors.contains(where: { $0.id != monitor.id && $0.frame.intersects(placed) }) {
+      placed.x = min(max(placed.x, area.minX), area.maxX - width)
+    }
+    return placed
+  }
+}

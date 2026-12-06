@@ -6,8 +6,6 @@ protocol TilingEngine: Hashable, Sendable, Codable {
   func arrangement(_ context: LayoutContext) -> Arrangement
   func neighbor(of window: WindowID, _ direction: Direction, context: LayoutContext) -> WindowID?
   func dropAxis(beside target: WindowID, frame: Rect, context: LayoutContext) -> Orientation?
-  func selectionLimit(of window: WindowID) -> Int?
-  func selectedFrame(_ context: LayoutContext, in arrangement: Arrangement) -> SelectionOutline?
   func pruned(keeping windows: Set<WindowID>) -> Self
   mutating func insert(
     _ window: WindowID, beside neighbor: WindowID?, side: InsertionSide?, context: LayoutContext)
@@ -33,12 +31,6 @@ extension TilingEngine {
 
   func frames(_ context: LayoutContext) -> [WindowID: Rect] {
     arrangement(context).frames
-  }
-
-  func selectionLimit(of window: WindowID) -> Int? { nil }
-
-  func selectedFrame(_ context: LayoutContext, in arrangement: Arrangement) -> SelectionOutline? {
-    nil
   }
 
   mutating func promote(_ window: WindowID, context: LayoutContext) {
@@ -89,7 +81,6 @@ enum EditResult: Hashable, Sendable {
   case done
   case swap(with: WindowID)
   case atEdge(Direction)
-  case needsLayout(LayoutKind)
   case needsSetting(String)
   case unsupported
   case needsTiledWindow

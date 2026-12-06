@@ -49,14 +49,14 @@ struct CommandParserTests {
   }
 
   @Test func parsesColumnCommands() throws {
-    #expect(try Command.parse("consume-or-expel left") == [.edit(.consumeOrExpel(.left))])
-    #expect(try Command.parse("column-width next") == [.edit(.columnWidth(.preset(.next)))])
-    #expect(try Command.parse("column-width prev") == [.edit(.columnWidth(.preset(.previous)))])
-    #expect(try Command.parse("column-width -10%") == [.edit(.columnWidth(.share(.by(-0.1))))])
-    #expect(try Command.parse("column-width 50%") == [.edit(.columnWidth(.share(.to(0.5))))])
-    #expect(try Command.parse("maximize-column") == [.edit(.maximizeColumn(.toggle))])
-    #expect(try Command.parse("maximize-column off") == [.edit(.maximizeColumn(.off))])
-    #expect(try Command.parse("center-column") == [.edit(.centerColumn)])
+    #expect(try Command.parse("consume-or-expel left") == [.scroll(.consumeOrExpel(.left))])
+    #expect(try Command.parse("column-width next") == [.scroll(.columnWidth(.preset(.next)))])
+    #expect(try Command.parse("column-width prev") == [.scroll(.columnWidth(.preset(.previous)))])
+    #expect(try Command.parse("column-width -10%") == [.scroll(.columnWidth(.share(.by(-0.1))))])
+    #expect(try Command.parse("column-width 50%") == [.scroll(.columnWidth(.share(.to(0.5))))])
+    #expect(try Command.parse("maximize-column") == [.scroll(.maximizeColumn(.toggle))])
+    #expect(try Command.parse("maximize-column off") == [.scroll(.maximizeColumn(.off))])
+    #expect(try Command.parse("center-column") == [.scroll(.centerColumn)])
     #expect(throws: CommandParseError.invalidArgument(command: "consume-or-expel", argument: "up"))
     {
       try Command.parse("consume-or-expel up")
@@ -67,24 +67,24 @@ struct CommandParserTests {
   }
 
   @Test func parsesTreeContainerCommands() throws {
-    #expect(try Command.parse("focus parent") == [.focusParent])
-    #expect(try Command.parse("focus child") == [.focusChild])
-    #expect(try Command.parse("split horizontal") == [.edit(.split(.horizontal))])
-    #expect(try Command.parse("split vertical") == [.edit(.split(.vertical))])
-    #expect(try Command.parse("split toggle") == [.edit(.split(.toggle))])
+    #expect(try Command.parse("focus parent") == [.tree(.focusParent)])
+    #expect(try Command.parse("focus child") == [.tree(.focusChild)])
+    #expect(try Command.parse("split horizontal") == [.tree(.split(.horizontal))])
+    #expect(try Command.parse("split vertical") == [.tree(.split(.vertical))])
+    #expect(try Command.parse("split toggle") == [.tree(.split(.toggle))])
     #expect(
       try Command.parse("container-layout tabbed stacked tiles")
-        == [.edit(.containerLayout([.tabbed, .stacked, .tiles]))])
+        == [.tree(.containerLayout([.tabbed, .stacked, .tiles]))])
     #expect(throws: CommandParseError.invalidArgument(command: "split", argument: "diagonal")) {
       try Command.parse("split diagonal")
     }
   }
 
   @Test func parsesMasterAdjustments() throws {
-    #expect(try Command.parse("master-size +5%") == [.edit(.masterSize(.by(0.05)))])
-    #expect(try Command.parse("master-size 60%") == [.edit(.masterSize(.to(0.6)))])
-    #expect(try Command.parse("master-count -1") == [.edit(.masterCount(.by(-1)))])
-    #expect(try Command.parse("master-count 2") == [.edit(.masterCount(.to(2)))])
+    #expect(try Command.parse("master-size +5%") == [.master(.size(.by(0.05)))])
+    #expect(try Command.parse("master-size 60%") == [.master(.size(.to(0.6)))])
+    #expect(try Command.parse("master-count -1") == [.master(.count(.by(-1)))])
+    #expect(try Command.parse("master-count 2") == [.master(.count(.to(2)))])
     #expect(throws: CommandParseError.invalidArgument(command: "master-size", argument: "0.6")) {
       try Command.parse("master-size 0.6")
     }

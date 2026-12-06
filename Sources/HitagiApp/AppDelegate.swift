@@ -128,12 +128,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   @objc private func reloadConfig() {
-    driver.reloadConfig()
+    driver.send([.reloadConfig])
   }
 
   @objc private func togglePause() {
     guard let status else { return }
-    driver.setEnabled(!status.isEnabled)
+    driver.send([.enable(status.isEnabled ? .off : .on)])
   }
 
   @objc private func openAccessibilitySettings() {
@@ -142,7 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   @objc private func focusWorkspace(_ sender: NSMenuItem) {
     guard let name = sender.representedObject as? WorkspaceName else { return }
-    driver.focusWorkspace(name)
+    driver.send([.workspace(.name(name))])
   }
 
   private func render() {
@@ -173,7 +173,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   private func title() -> String {
     var title = status?.workspace.rawValue ?? "hitagi"
-    if let mode = status?.mode, mode != Config.mainMode {
+    if let mode = status?.mode, mode != .main {
       title += " · \(mode)"
     }
     if observesOnly {

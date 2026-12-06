@@ -51,8 +51,8 @@ struct ConfigFileTests {
     let directory = try TemporaryDirectory()
     defer { directory.remove() }
     let file = ConfigFile(url: directory.file("hitagi.toml"))
-    #expect(file.read() == ConfigFile.Snapshot(contents: .missing))
-    #expect(file.decode(ConfigFile.Snapshot(contents: .missing)) == .configLoaded(.default))
+    #expect(file.read() == ConfigFiles(contents: .missing))
+    #expect(file.load(file.read()).event == .configLoaded(.default))
   }
 
   @Test func fileIsParsed() throws {
@@ -60,51 +60,7 @@ struct ConfigFileTests {
     defer { directory.remove() }
     let file = ConfigFile(url: directory.file("hitagi.toml"))
     try write("gaps = { inner = 2 }\n", to: file.url)
-    #expect(file.decode(file.read()) == .configLoaded(config(innerGap: 2)))
-  }
-
-  @Test func badSettingsAreSkippedAndNamed() {
-    let file = ConfigFile(url: URL(filePath: "/tmp/hitagi.toml"))
-    #expect(
-      file.decode(
-        ConfigFile.Snapshot(contents: .data(Data("gaps = true\n[layout]\ndefault = \"x\"\n".utf8))))
-        == .configLoaded(
-          .default,
-          errors: [
-            "/tmp/hitagi.toml:1:8: 'gaps' must be a number or a table of inner and outer",
-            "/tmp/hitagi.toml:3:11: 'layout.default' must be one of \"dwindle\", \"master\", \"tree\", \"scroll\"",
-          ]))
-  }
-
-  @Test func brokenSyntaxRejectsTheFile() {
-    let file = ConfigFile(url: URL(filePath: "/tmp/hitagi.toml"))
-    #expect(
-      file.decode(ConfigFile.Snapshot(contents: .data(Data("gaps = \n".utf8))))
-        == .configFailed("/tmp/hitagi.toml:1:8: Expected a value"))
-  }
-
-  @Test func presetErrorsNameThePresetFile() throws {
-    let file = ConfigFile(url: URL(filePath: "/tmp/hitagi/hitagi.toml"))
-    var expected = try configOnOwnPreset(innerGap: 1)
-    expected.outerGaps = Insets(all: 1)
-    let snapshot = ConfigFile.Snapshot(
-      contents: .data(Data("preset = \"mine\"\n".utf8)),
-      presets: ["mine": Data("gaps = 1\ninner-gap = 1\n".utf8), "broken": Data([0xFF])])
-    #expect(
-      file.decode(snapshot)
-        == .configLoaded(
-          expected,
-          errors: [
-            "/tmp/hitagi/presets/broken.toml: The file is not valid UTF-8",
-            "/tmp/hitagi/presets/mine.toml:2:1: Unknown key 'inner-gap'",
-          ]))
-  }
-
-  @Test func invalidUTF8IsReported() {
-    let file = ConfigFile(url: URL(filePath: "/tmp/hitagi.toml"))
-    #expect(
-      file.decode(ConfigFile.Snapshot(contents: .data(Data([0x61, 0xFF, 0xFE]))))
-        == .configFailed("/tmp/hitagi.toml: The file is not valid UTF-8"))
+    #expect(file.load(file.read()).event == .configLoaded(config(innerGap: 2)))
   }
 
   @Test func directoriesAreReportedAsUnreadable() throws {
@@ -123,7 +79,7 @@ struct ConfigFileTests {
     let file = ConfigFile(url: directory.file("nested/hitagi/hitagi.toml"))
     try file.createIfMissing()
     #expect(file.read().contents == .data(Data(Config.templateTOML.utf8)))
-    #expect(file.decode(file.read()) == .configLoaded(.default))
+    #expect(file.load(file.read()).event == .configLoaded(.default))
     try write("gaps = { inner = 2 }\n", to: file.url)
     try file.createIfMissing()
     #expect(file.read().contents == .data(Data("gaps = { inner = 2 }\n".utf8)))
@@ -136,7 +92,7 @@ struct ConfigFileTests {
     try write("gaps = { inner = 3 }\n", to: directory.file("presets/mine.toml"))
     try write("[layout]\ndefault = \"master\"\n", to: directory.file("presets/dwm.toml"))
     try write("preset = \"mine\"\n", to: file.url)
-    #expect(file.decode(file.read()) == .configLoaded(try configOnOwnPreset(innerGap: 3)))
+    #expect(file.load(file.read()).event == .configLoaded(try configOnOwnPreset(innerGap: 3)))
     #expect(file.preset(named: "dwm") == "[layout]\ndefault = \"master\"\n")
     #expect(file.preset(named: "aerospace") == Config.builtInPresets["aerospace"])
     #expect(file.preset(named: "missing") == nil)

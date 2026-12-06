@@ -151,27 +151,24 @@ extension ScrollLayout {
       }
     case .orientation:
       return .unsupported
-    case .joinWith, .split, .containerLayout, .flatten:
-      return .needsLayout(.tree)
-    case .masterSize, .masterCount:
-      return .needsLayout(.master)
+    }
+    return .done
+  }
+
+  mutating func apply(_ command: ScrollCommand, to window: WindowID, context: LayoutContext) {
+    switch command {
     case .consumeOrExpel(let direction):
-      guard let window else { return .needsTiledWindow }
       consumeOrExpel(window, direction, context: context)
     case .columnWidth(let change):
-      guard let window else { return .needsTiledWindow }
-      guard let index = column(of: window) else { return .done }
+      guard let index = column(of: window) else { return }
       let presets = context.settings.scroll.presetColumnWidths
       columns[index].resize(to: columns[index].width(after: change, presets: presets))
     case .maximizeColumn(let toggle):
-      guard let window else { return .needsTiledWindow }
-      guard let index = column(of: window) else { return .done }
+      guard let index = column(of: window) else { return }
       columns[index].setMaximized(toggle.resolve(columns[index].isMaximized))
     case .centerColumn:
-      guard let window else { return .needsTiledWindow }
       center(window, context: context)
     }
-    return .done
   }
 
   mutating func resize(

@@ -19,7 +19,7 @@ struct ScrollLayoutTests {
     #expect(state.tree() == "s[1 | 2 | 3]")
     #expect(state.frame(of: 1) == nil)
     #expect(
-      state.windows[window(1)]?.request.placement
+      state.ledger.placement(of: window(1))
         == .frame(Rect(x: -499, y: 0, width: 500, height: 600)))
     #expect(state.frame(of: 2) == Rect(x: 0, y: 0, width: 500, height: 600))
     #expect(state.frame(of: 3) == Rect(x: 500, y: 0, width: 500, height: 600))
@@ -60,13 +60,13 @@ struct ScrollLayoutTests {
     var parked = CoreState.make(
       config: scrollConfig, monitors: [mainMonitor, rightMonitor], windows: [1, 2, 3])
     #expect(
-      parked.windows[window(1)]?.request.placement
+      parked.ledger.placement(of: window(1))
         == .frame(Rect(x: -499, y: 0, width: 500, height: 600)))
     try parked.run("focus left")
     try parked.run("focus left")
     #expect(parked.frame(of: 3) == nil)
     #expect(
-      parked.windows[window(3)]?.request.placement
+      parked.ledger.placement(of: window(3))
         == .frame(Rect(x: 500, y: 0, width: 500, height: 600)))
     #expect(parked.presentation.covers.isEmpty)
   }
@@ -136,21 +136,22 @@ struct ScrollLayoutTests {
     var scroll = CoreState.make(config: scrollConfig, windows: [1, 2])
     #expect(
       try scroll.result(of: "orientation horizontal")
-        == .failure("The scroll layout has no 'orientation'"))
+        == .failure(.unsupported(command: "orientation", layout: .scroll)))
     #expect(
       try scroll.result(of: "resize height +10")
-        == .failure("The scroll layout has no 'resize height'"))
+        == .failure(.unsupported(command: "resize height", layout: .scroll)))
     #expect(
       try scroll.result(of: "join-with left")
-        == .failure("'join-with' needs the tree layout; this workspace uses scroll"))
+        == .failure(.needsLayout(command: "join-with", layout: .tree, current: .scroll)))
     try scroll.run("float on")
     #expect(
-      try scroll.result(of: "center-column") == .failure("Floating windows aren't in a column"))
+      try scroll.result(of: "center-column")
+        == .failure(.needsTiledWindow(command: "center-column")))
 
     var dwindle = CoreState.make(windows: [1])
     #expect(
       try dwindle.result(of: "consume-or-expel left")
-        == .failure("'consume-or-expel' needs the scroll layout; this workspace uses tree"))
+        == .failure(.needsLayout(command: "consume-or-expel", layout: .scroll, current: .tree)))
   }
 
   @Test func switchingLayoutsKeepsTheOrderOfWindows() throws {

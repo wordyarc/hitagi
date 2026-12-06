@@ -126,7 +126,7 @@ func describe(_ node: Node) -> String {
 
 func placements(in effects: [Effect]) -> [WindowID: Placement] {
   var result: [WindowID: Placement] = [:]
-  for case .place(let id, _, let placement, _) in effects {
+  for case .app(_, .place(let id, let placement, _)) in effects {
     result[id] = placement
   }
   return result

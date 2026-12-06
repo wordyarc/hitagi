@@ -80,10 +80,10 @@ struct DwindleTests {
     var state = CoreState.make(config: config(.dwindle), windows: [1, 2])
     #expect(
       try state.result(of: "join-with left")
-        == .failure("'join-with' needs the tree layout; this workspace uses dwindle"))
+        == .failure(.needsLayout(command: "join-with", layout: .tree, current: .dwindle)))
     #expect(
       try state.result(of: "master-count +1")
-        == .failure("'master-count' needs the master layout; this workspace uses dwindle"))
+        == .failure(.needsLayout(command: "master-count", layout: .master, current: .dwindle)))
   }
 
   @Test func promoteSwapsWithTheFirstWindow() throws {
@@ -102,8 +102,8 @@ struct DwindleTests {
       config: config(.dwindle) {
         $0.modes = [
           BindingMode(
-            name: Config.mainMode,
-            bindings: [Keybinding(hotkey, [.edit(.joinWith(.left)), .mode("x")])]),
+            name: ModeName.main,
+            bindings: [Keybinding(hotkey, [.tree(.joinWith(.left)), .mode("x")])]),
           BindingMode(name: "x", bindings: []),
         ]
       },
@@ -112,7 +112,8 @@ struct DwindleTests {
     #expect(state.mode == "x")
     #expect(
       effects.contains(
-        .hotkeyFailed(hotkey, "'join-with' needs the tree layout; this workspace uses dwindle")))
+        .hotkeyFailed(
+          hotkey, .needsLayout(command: "join-with", layout: .tree, current: .dwindle))))
   }
 
   @Test func droppingAWindowSplitsTheTileUnderThePointer() throws {

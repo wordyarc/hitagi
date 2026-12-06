@@ -52,9 +52,9 @@ extension Command {
         if let direction = Direction(argument) {
           command = .focus(direction)
         } else if argument == "parent" {
-          command = .focusParent
+          command = .tree(.focusParent)
         } else if argument == "child" {
-          command = .focusChild
+          command = .tree(.focusChild)
         } else if let order = Order(argument) {
           command = .focusInOrder(order)
         } else if let kind = WindowKind(argument) {
@@ -84,17 +84,17 @@ extension Command {
     case "promote":
       command = .promote
     case "join-with":
-      command = .edit(.joinWith(try parser.direction()))
+      command = .tree(.joinWith(try parser.direction()))
     case "split":
       let argument = try parser.positional()
       guard let split = Split(argument) else {
         throw .invalidArgument(command: name, argument: argument)
       }
-      command = .edit(.split(split))
+      command = .tree(.split(split))
     case "layout":
       command = .layout(try parser.list(LayoutKind.init(rawValue:)))
     case "container-layout":
-      command = .edit(.containerLayout(try parser.list(ContainerLayout.init)))
+      command = .tree(.containerLayout(try parser.list(ContainerLayout.init)))
     case "orientation":
       command = .edit(.orientation(try parser.list(Orientation.init)))
     case "float":
@@ -114,36 +114,36 @@ extension Command {
       guard let amount = Adjustment<Double>(percentage: argument) else {
         throw .invalidArgument(command: name, argument: argument)
       }
-      command = .edit(.masterSize(amount))
+      command = .master(.size(amount))
     case "master-count":
       let argument = try parser.positional()
       guard let amount = Adjustment<Int>(argument) else {
         throw .invalidArgument(command: name, argument: argument)
       }
-      command = .edit(.masterCount(amount))
+      command = .master(.count(amount))
     case "consume-or-expel":
       let argument = try parser.positional()
       guard let direction = Direction(argument), direction.orientation == .horizontal else {
         throw .invalidArgument(command: name, argument: argument)
       }
-      command = .edit(.consumeOrExpel(direction))
+      command = .scroll(.consumeOrExpel(direction))
     case "column-width":
       let argument = try parser.positional()
       if let order = Order(argument) {
-        command = .edit(.columnWidth(.preset(order)))
+        command = .scroll(.columnWidth(.preset(order)))
       } else if let amount = Adjustment<Double>(percentage: argument) {
-        command = .edit(.columnWidth(.share(amount)))
+        command = .scroll(.columnWidth(.share(amount)))
       } else {
         throw .invalidArgument(command: name, argument: argument)
       }
     case "maximize-column":
-      command = .edit(.maximizeColumn(try parser.toggle(default: .toggle)))
+      command = .scroll(.maximizeColumn(try parser.toggle(default: .toggle)))
     case "center-column":
-      command = .edit(.centerColumn)
+      command = .scroll(.centerColumn)
     case "balance-sizes":
       command = .edit(.balanceSizes)
     case "flatten-workspace-tree":
-      command = .edit(.flatten)
+      command = .tree(.flatten)
     case "fullscreen":
       let keepsOuterGaps = !parser.flag("--no-outer-gaps")
       command = .fullscreen(try parser.toggle(default: .toggle), keepsOuterGaps: keepsOuterGaps)
@@ -165,7 +165,7 @@ extension Command {
     case "close":
       command = .close
     case "mode":
-      command = .mode(try parser.positional())
+      command = .mode(ModeName(rawValue: try parser.positional()))
     case "exec":
       let words = parser.remaining()
       guard !words.isEmpty else { throw .missingArgument(command: name) }
@@ -186,12 +186,13 @@ extension Command {
   var name: String {
     switch self {
     case .focus, .focusInOrder, .focusWindow, .focusKind: "focus"
-    case .focusParent: "focus parent"
-    case .focusChild: "focus child"
     case .moveInOrder: "move"
     case .swap: "swap"
     case .promote: "promote"
     case .edit(let edit): edit.name
+    case .tree(let command): command.name
+    case .master(let command): command.name
+    case .scroll(let command): command.name
     case .layout: "layout"
     case .float: "float"
     case .fullscreen: "fullscreen"
@@ -216,12 +217,35 @@ extension LayoutEdit {
     case .resize(let dimension, _): "resize \(dimension.name)"
     case .balanceSizes: "balance-sizes"
     case .orientation: "orientation"
+    }
+  }
+}
+
+extension TreeCommand {
+  var name: String {
+    switch self {
+    case .focusParent: "focus parent"
+    case .focusChild: "focus child"
     case .joinWith: "join-with"
     case .split: "split"
     case .containerLayout: "container-layout"
     case .flatten: "flatten-workspace-tree"
-    case .masterSize: "master-size"
-    case .masterCount: "master-count"
+    }
+  }
+}
+
+extension MasterCommand {
+  var name: String {
+    switch self {
+    case .size: "master-size"
+    case .count: "master-count"
+    }
+  }
+}
+
+extension ScrollCommand {
+  var name: String {
+    switch self {
     case .consumeOrExpel: "consume-or-expel"
     case .columnWidth: "column-width"
     case .maximizeColumn: "maximize-column"

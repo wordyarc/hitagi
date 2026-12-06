@@ -51,8 +51,7 @@ extension TreeLayout {
   }
 
   func selectionLimit(of window: WindowID) -> Int? {
-    guard style == .tree, let path = root.path(to: window) else { return nil }
-    return path.count - 1
+    root.path(to: window).map { $0.count - 1 }
   }
 
   func selectedFrame(_ context: LayoutContext, in arrangement: Arrangement) -> SelectionOutline? {
@@ -145,31 +144,36 @@ extension TreeLayout {
     case .orientation(let orientations):
       guard let path else { return .needsTiledWindow }
       turn(path, to: orientations, context: context)
-    case .containerLayout(let layouts):
-      guard style == .tree else { return .needsLayout(.tree) }
-      guard let path else { return .needsTiledWindow }
-      let parent = path.dropLast()
-      root.modifyContainer(at: parent) { $0.layout = $0.nextLayout(in: layouts) }
-      normalize(context)
-    case .joinWith(let direction):
-      guard style == .tree else { return .needsLayout(.tree) }
-      guard let path else { return .needsTiledWindow }
-      return join(path, direction, context: context)
-    case .split(let split):
-      guard style == .tree else { return .needsLayout(.tree) }
-      guard !context.settings.tree.normalizes else {
-        return .needsSetting("normalize = false in [layout.tree]")
-      }
-      guard let path else { return .needsTiledWindow }
-      self.split(path, split)
+    }
+    return .done
+  }
+
+  mutating func apply(_ command: TreeCommand, to window: WindowID?, context: LayoutContext)
+    -> EditResult
+  {
+    switch command {
     case .flatten:
-      guard style == .tree else { return .needsLayout(.tree) }
       root.children = root.windows.map { Child(.window($0)) }
       normalize(context)
-    case .masterSize, .masterCount:
-      return .needsLayout(.master)
-    case .consumeOrExpel, .columnWidth, .maximizeColumn, .centerColumn:
-      return .needsLayout(.scroll)
+      return .done
+    case .split where context.settings.tree.normalizes:
+      return .needsSetting("normalize = false in [layout.tree]")
+    default:
+      break
+    }
+    guard let path = window.flatMap({ target(of: $0, context: context) }) else {
+      return .needsTiledWindow
+    }
+    switch command {
+    case .containerLayout(let layouts):
+      root.modifyContainer(at: path.dropLast()) { $0.layout = $0.nextLayout(in: layouts) }
+      normalize(context)
+    case .joinWith(let direction):
+      return join(path, direction, context: context)
+    case .split(let split):
+      self.split(path, split)
+    case .focusParent, .focusChild, .flatten:
+      break
     }
     return .done
   }

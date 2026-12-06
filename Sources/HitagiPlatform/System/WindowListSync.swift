@@ -1,0 +1,95 @@
+import Foundation
+import HitagiCore
+
+@MainActor
+final class WindowListSync {
+  private static let interval = 5.0
+  private static let quietPeriod = 0.25
+
+  private let mailbox: MainMailbox
+  private let queue: DispatchSerialQueue
+  private let knownWindows: @MainActor () -> Set<WindowID>?
+  private var reconciler = WindowListReconciler()
+  private var schedule = WindowListSchedule()
+  private var pending: DispatchWorkItem?
+  private var timer: (any DispatchSourceTimer)?
+
+  init(
+    mailbox: MainMailbox, queue: DispatchSerialQueue,
+    knownWindows: @escaping @MainActor () -> Set<WindowID>?
+  ) {
+    self.mailbox = mailbox
+    self.queue = queue
+    self.knownWindows = knownWindows
+  }
+
+  func start() {
+    guard timer == nil else { return }
+    let timer = DispatchSource.makeTimerSource(queue: .main)
+    timer.schedule(
+      deadline: .now() + Self.interval, repeating: Self.interval, leeway: .milliseconds(250))
+    timer.setEventHandler { [weak self] in
+      MainActor.assumeIsolated { self?.requestIfDue() }
+    }
+    timer.resume()
+    self.timer = timer
+  }
+
+  func stop() {
+    timer?.cancel()
+    timer = nil
+    pending?.cancel()
+    pending = nil
+  }
+
+  func note(_ event: Event) {
+    switch event {
+    case .appSnapshot(_, let infos):
+      reconciler.noteReported(infos.map(\.id))
+    case .windowCreated(let info):
+      reconciler.noteReported([info.id])
+      requestSoon()
+    case .windowDestroyed(let id):
+      reconciler.noteDestroyed(id)
+      requestSoon()
+    case .accessibilityChanged(isGranted: false):
+      reconciler.reset()
+    case .sessionChanged(isActive: true):
+      requestSoon()
+    default:
+      break
+    }
+  }
+
+  func noteActivity() {
+    schedule.noteActivity()
+  }
+
+  func changes(known: Set<WindowID>, entries: [WindowListEntry]) -> WindowListChanges {
+    reconciler.reconcile(known: known, entries: entries, ownPID: ProcessID(rawValue: getpid()))
+  }
+
+  private func requestSoon() {
+    pending?.cancel()
+    let work = DispatchWorkItem { [weak self] in
+      MainActor.assumeIsolated { self?.request() }
+    }
+    pending = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.quietPeriod, execute: work)
+  }
+
+  private func requestIfDue() {
+    guard schedule.isDue(at: uptimeNanoseconds()) else { return }
+    request()
+  }
+
+  private func request() {
+    pending = nil
+    guard timer != nil, let known = knownWindows() else { return }
+    schedule.noteRequest(at: uptimeNanoseconds())
+    let mailbox = mailbox
+    queue.async {
+      mailbox.post(.windowList(known: known, entries: WindowList.entries()))
+    }
+  }
+}

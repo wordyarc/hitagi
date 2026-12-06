@@ -22,7 +22,7 @@ struct FloatingFocusTests {
     var state = try stateWithFloatingWindow()
     let effects = try state.run("focus floating tiling")
     #expect(state.focusedWindow == window(3))
-    #expect(effects.contains(.focus(window(3), pid, state.revision)))
+    #expect(effects.contains(.app(pid, .focus(window(3), state.revision))))
     try state.run("focus floating tiling")
     #expect(state.focusedWindow == window(1))
   }
@@ -36,7 +36,7 @@ struct FloatingFocusTests {
   @Test func aMissingKindFails() throws {
     var state = CoreState.make(windows: [1])
     let effects = state.send(.hotkeyPressed(Hotkey(.option, .space)))
-    #expect(effects.contains(.hotkeyFailed(Hotkey(.option, .space), "No floating window to focus")))
+    #expect(effects.contains(.hotkeyFailed(Hotkey(.option, .space), .noWindowToFocus(.floating))))
     #expect(state.focusedWindow == window(1))
   }
 

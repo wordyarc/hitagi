@@ -12,7 +12,7 @@ struct ConfigFileFormatTests {
     #expect(try Config.decode(toml: "").preset == Config.defaultPreset)
     #expect(try Config(toml: "preset = \"hitagi\"") == .default)
     #expect(Config.defaultSettings.modes.isEmpty)
-    #expect(Config.default.modes.map(\.name) == [Config.mainMode, "service"])
+    #expect(Config.default.modes.map(\.name) == [ModeName.main, "service"])
   }
 
   @Test func yourHitagiPresetReplacesTheBuiltInDefault() throws {
@@ -69,7 +69,7 @@ struct ConfigFileFormatTests {
     #expect(config.layout.tree.orientation == nil)
     #expect(config.layout.tree.normalizes)
     #expect(config.workspaces.isEmpty)
-    #expect(config.modes.map(\.name) == [Config.mainMode, "service"])
+    #expect(config.modes.map(\.name) == [ModeName.main, "service"])
   }
 
   @Test(arguments: Config.builtInPresets.keys.sorted())
@@ -109,7 +109,7 @@ struct ConfigFileFormatTests {
     #expect(decoded.preset == name)
     #expect(decoded.config.layout.defaultKind == layout)
     #expect(decoded.config.innerGap == gap)
-    #expect(!decoded.config.bindings(in: Config.mainMode).isEmpty)
+    #expect(!decoded.config.bindings(in: ModeName.main).isEmpty)
   }
 
   @Test(arguments: ["dwm", "hyprland", "i3", "niri"])
@@ -127,16 +127,16 @@ struct ConfigFileFormatTests {
 
   @Test func theDwmPresetBindsDwmKeys() throws {
     let config = try Config(toml: "preset = \"dwm\"")
-    let main = config.bindings(in: Config.mainMode)
+    let main = config.bindings(in: ModeName.main)
     let commands = { (key: Key) in main.first { $0.hotkey == Hotkey(.option, key) }?.commands }
     #expect(config.layout.master.size == 0.55)
     #expect(config.layout.master.placesNewWindowInMaster)
     #expect(commands(.j) == [.focusInOrder(.next)])
     #expect(commands(.k) == [.focusInOrder(.previous)])
-    #expect(commands(.h) == [.edit(.masterSize(.by(-0.05)))])
-    #expect(commands(.l) == [.edit(.masterSize(.by(0.05)))])
-    #expect(commands(.i) == [.edit(.masterCount(.by(1)))])
-    #expect(commands(.d) == [.edit(.masterCount(.by(-1)))])
+    #expect(commands(.h) == [.master(.size(.by(-0.05)))])
+    #expect(commands(.l) == [.master(.size(.by(0.05)))])
+    #expect(commands(.i) == [.master(.count(.by(1)))])
+    #expect(commands(.d) == [.master(.count(.by(-1)))])
     #expect(commands(.enter) == [.promote])
     #expect(commands(.comma) == [.focusMonitor(.relative(.previous, wrapsAround: true))])
     #expect(commands(.period) == [.focusMonitor(.relative(.next, wrapsAround: true))])
@@ -146,7 +146,7 @@ struct ConfigFileFormatTests {
   }
 
   @Test func theNiriPresetBindsNiriKeys() throws {
-    let main = try Config(toml: "preset = \"niri\"").bindings(in: Config.mainMode)
+    let main = try Config(toml: "preset = \"niri\"").bindings(in: ModeName.main)
     let commands = { (modifiers: Modifiers, key: Key) in
       main.first { $0.hotkey == Hotkey(modifiers, key) }?.commands
     }
@@ -159,18 +159,18 @@ struct ConfigFileFormatTests {
         == [.moveToWorkspace(.name("1"), focusFollowsWindow: true)])
     #expect(
       commands(.option, .u) == [.workspace(.relative(.next))])
-    #expect(commands(.option, .leftSquareBracket) == [.edit(.consumeOrExpel(.left))])
-    #expect(commands(.option, .r) == [.edit(.columnWidth(.preset(.next)))])
-    #expect(commands(.option, .minus) == [.edit(.columnWidth(.share(.by(-0.1))))])
-    #expect(commands(.option, .c) == [.edit(.centerColumn)])
-    #expect(commands(.option, .f) == [.edit(.maximizeColumn(.toggle))])
+    #expect(commands(.option, .leftSquareBracket) == [.scroll(.consumeOrExpel(.left))])
+    #expect(commands(.option, .r) == [.scroll(.columnWidth(.preset(.next)))])
+    #expect(commands(.option, .minus) == [.scroll(.columnWidth(.share(.by(-0.1))))])
+    #expect(commands(.option, .c) == [.scroll(.centerColumn)])
+    #expect(commands(.option, .f) == [.scroll(.maximizeColumn(.toggle))])
     #expect(commands(.option, .q) == [.close])
     #expect(commands(.option, .slash) == nil)
   }
 
   @Test func theHyprlandPresetBindsHyprlandKeys() throws {
     let config = try Config(toml: "preset = \"hyprland\"")
-    let main = config.bindings(in: Config.mainMode)
+    let main = config.bindings(in: ModeName.main)
     let commands = { (modifiers: Modifiers, key: Key) in
       main.first { $0.hotkey == Hotkey(modifiers, key) }?.commands
     }
@@ -193,23 +193,23 @@ struct ConfigFileFormatTests {
 
   @Test func theAerospacePresetBindsAerospaceKeys() throws {
     let config = try Config(toml: "preset = \"aerospace\"")
-    let main = config.bindings(in: Config.mainMode)
+    let main = config.bindings(in: ModeName.main)
     #expect(
       main.first { $0.hotkey == Hotkey(.option, .comma) }?.commands
-        == [.edit(.containerLayout([.tabbed, .stacked]))])
+        == [.tree(.containerLayout([.tabbed, .stacked]))])
     #expect(
       main.first { $0.hotkey == Hotkey(.option, .b) }?.commands
         == [.workspace(.name("B"))])
     #expect(!main.contains { $0.hotkey == Hotkey(.option, .digit0) })
     #expect(
       config.bindings(in: "service").first { $0.hotkey == Hotkey([], .r) }?.commands
-        == [.edit(.flatten), .mode(Config.mainMode)])
+        == [.tree(.flatten), .mode(ModeName.main)])
     #expect(config.layout.tree.normalizes)
   }
 
   @Test func theI3PresetBindsI3Keys() throws {
     let config = try Config(toml: "preset = \"i3\"")
-    let main = config.bindings(in: Config.mainMode)
+    let main = config.bindings(in: ModeName.main)
     let commands = { (modifiers: Modifiers, key: Key) in
       main.first { $0.hotkey == Hotkey(modifiers, key) }?.commands
     }
@@ -220,11 +220,11 @@ struct ConfigFileFormatTests {
     #expect(commands(.option, .f) == [.fullscreen(.toggle, keepsOuterGaps: false)])
     #expect(commands([.option, .shift], .q) == [.close])
     #expect(commands(.option, .r) == [.mode("resize")])
-    #expect(commands(.option, .h) == [.edit(.split(.horizontal))])
-    #expect(commands(.option, .v) == [.edit(.split(.vertical))])
-    #expect(commands(.option, .s) == [.edit(.containerLayout([.stacked]))])
-    #expect(commands(.option, .w) == [.edit(.containerLayout([.tabbed]))])
-    #expect(commands(.option, .a) == [.focusParent])
+    #expect(commands(.option, .h) == [.tree(.split(.horizontal))])
+    #expect(commands(.option, .v) == [.tree(.split(.vertical))])
+    #expect(commands(.option, .s) == [.tree(.containerLayout([.stacked]))])
+    #expect(commands(.option, .w) == [.tree(.containerLayout([.tabbed]))])
+    #expect(commands(.option, .a) == [.tree(.focusParent)])
     #expect(!config.layout.tree.normalizes)
     let resize = config.bindings(in: "resize")
     #expect(
@@ -233,11 +233,11 @@ struct ConfigFileFormatTests {
       ])
     #expect(
       resize.first { $0.hotkey == Hotkey([], .l) }?.commands == [.edit(.resize(.height, .by(-50)))])
-    #expect(resize.first { $0.hotkey == Hotkey([], .escape) }?.commands == [.mode(Config.mainMode)])
+    #expect(resize.first { $0.hotkey == Hotkey([], .escape) }?.commands == [.mode(ModeName.main)])
   }
 
   @Test func everyDigitAndLetterButHJKLSwitchesWorkspaces() {
-    let main = Config.default.bindings(in: Config.mainMode)
+    let main = Config.default.bindings(in: ModeName.main)
     var switches: [Key: WorkspaceName] = [:]
     var moves: [Key: WorkspaceName] = [:]
     for binding in main where binding.commands.count == 1 {
@@ -339,8 +339,8 @@ struct ConfigFileFormatTests {
         h = "resize width -50"
         enter = "mode main"
         """)
-    let defaults = Config.default.bindings(in: Config.mainMode)
-    let main = config.bindings(in: Config.mainMode)
+    let defaults = Config.default.bindings(in: ModeName.main)
+    let main = config.bindings(in: ModeName.main)
     #expect(main.count == defaults.count)
     #expect(main.first { $0.hotkey == Hotkey(.option, .h) }?.commands == [.close])
     #expect(main.firstIndex { $0.hotkey == Hotkey(.option, .h) } == 0)
@@ -371,7 +371,7 @@ struct ConfigFileFormatTests {
         alt-enter = "exec open -a Terminal"
         """)
     #expect(
-      config.bindings(in: Config.mainMode) == [
+      config.bindings(in: ModeName.main) == [
         Keybinding(Hotkey(.option, .enter), [.exec("open -a Terminal")])
       ])
     #expect(config.bindings(in: "service") == Config.default.bindings(in: "service"))
@@ -402,7 +402,7 @@ struct ConfigFileFormatTests {
     #expect(config.innerGap == 2)
     #expect(config.outerGaps == Insets(all: 3))
     #expect(config.layout.defaultKind == .tree)
-    #expect(!config.bindings(in: Config.mainMode).contains { $0.hotkey == Hotkey(.option, .enter) })
+    #expect(!config.bindings(in: ModeName.main).contains { $0.hotkey == Hotkey(.option, .enter) })
     #expect(config.windowRules.map(\.appName) == ["A", "B"])
   }
 
@@ -456,11 +456,11 @@ struct ConfigFileFormatTests {
     #expect(config.layout.defaultKind == .dwindle)
     #expect(config.layout.master.size == 0.6)
     #expect(config.layout.master.count == 1)
-    let main = config.bindings(in: Config.mainMode)
+    let main = config.bindings(in: ModeName.main)
     #expect(!main.contains { $0.hotkey == Hotkey(.option, .e) })
     #expect(
       main.first { $0.hotkey == Hotkey(.option, .x) }?.commands
-        == Config.default.bindings(in: Config.mainMode).first { $0.hotkey == Hotkey(.option, .x) }?
+        == Config.default.bindings(in: ModeName.main).first { $0.hotkey == Hotkey(.option, .x) }?
         .commands)
     #expect(main.first { $0.hotkey == Hotkey(.option, .h) }?.commands == [.focus(.left)])
     #expect(main.first { $0.hotkey == Hotkey(.option, .r) }?.commands == [.mode("resize")])

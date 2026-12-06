@@ -58,4 +58,34 @@ struct CodingTests {
       CommandParseError.invalidArgument(command: "focus", argument: "sideways").description
         == "Invalid argument 'sideways' for 'focus'")
   }
+
+  @Test(arguments: [
+    (CommandError.paused, "Window management is paused"),
+    (.accessibilityNotGranted, "Accessibility permission is not granted"),
+    (.suspended, "Window management is suspended"),
+    (.noFocusedWindow, "No window is focused"),
+    (.noWindow(WindowID(rawValue: 42)), "No window with id 42"),
+    (.noWindowToFocus(.floating), "No floating window to focus"),
+    (.noWindowToFocus(.tiling), "No tiled window to focus"),
+    (.noMonitor, "No such monitor"),
+    (.noPreviousWorkspace, "No previous workspace"),
+    (.unknownMode("resize"), "Unknown mode 'resize'"),
+    (.needsTiledWindow(command: "promote"), "'promote' needs a tiled window"),
+    (
+      .needsLayout(command: "join-with", layout: .tree, current: .dwindle),
+      "'join-with' needs the tree layout; this workspace uses dwindle"
+    ),
+    (
+      .needsSetting(command: "split", setting: "normalize = false in [layout.tree]"),
+      "'split' needs normalize = false in [layout.tree]"
+    ),
+    (
+      .unsupported(command: "orientation", layout: .scroll),
+      "The scroll layout has no 'orientation'"
+    ),
+    (.configErrors(["a:1:1: x", "a:2:1: y"]), "a:1:1: x\na:2:1: y"),
+  ])
+  func commandErrorsDescribeTheProblem(_ error: CommandError, _ text: String) {
+    #expect(error.description == text)
+  }
 }

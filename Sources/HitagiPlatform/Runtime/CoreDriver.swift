@@ -1,0 +1,167 @@
+import AppKit
+import Carbon.HIToolbox
+import HitagiConfig
+import HitagiCore
+import HitagiIPC
+
+@MainActor
+public final class CoreDriver {
+  public struct Options: Sendable {
+    public var observesOnly: Bool
+    public var recordingURL: URL?
+    public var configURL: URL?
+
+    public init(observesOnly: Bool = false, recordingURL: URL? = nil, configURL: URL? = nil) {
+      self.observesOnly = observesOnly
+      self.recordingURL = recordingURL
+      self.configURL = configURL
+    }
+  }
+
+  private enum Lifecycle {
+    case idle
+    case running
+    case terminating
+  }
+
+  private static let accessibilityPollInterval = 2.0
+  private static let secureInputPollInterval = 2.0
+  private static let terminationTimeout = 1.0
+
+  public var onStatusChange: ((Status) -> Void)? {
+    get { loop.onStatusChange }
+    set { loop.onStatusChange = newValue }
+  }
+
+  private let options: Options
+  private let mailbox = MainMailbox()
+  private let latency = LatencyMonitor()
+  private let utility = DispatchSerialQueue(label: "hitagi.utility", qos: .utility)
+  private let axQueue = DispatchSerialQueue(label: "hitagi.ax", qos: .userInitiated)
+  private let configWatcher: ConfigWatcher
+  private let accessibility: AccessibilityWatcher
+  private let pool: WorkerPool
+  private let persistence: SessionPersistence
+  private let server: IPCServer
+  private let system: SystemObserver
+  private let loop: EventLoop
+  private var lifecycle = Lifecycle.idle
+  private var recovery: WindowRecovery.Helper?
+  private var timers: [any DispatchSourceTimer] = []
+  private var terminationHandler: (@MainActor () -> Void)?
+
+  public init(options: Options = Options()) {
+    self.options = options
+    let environment = ProcessInfo.processInfo.environment
+    let file = ConfigFile(
+      url: (options.configURL ?? ConfigFile.defaultURL(environment: environment)).absoluteURL)
+    configWatcher = ConfigWatcher(file: file, queue: utility) { [mailbox] in mailbox.post($0) }
+    accessibility = AccessibilityWatcher(mailbox: mailbox)
+    pool = WorkerPool(
+      mailbox: mailbox, focusRevisions: FocusRevisions(), latency: latency, axQueue: axQueue,
+      isReadOnly: options.observesOnly)
+    persistence = SessionPersistence(store: .standard(), queue: utility)
+    let snapshot = StateSnapshot(CoreState(config: .default))
+    server = IPCServer(
+      path: IPC.socketPath(environment: environment), snapshot: snapshot, latency: latency,
+      mailbox: mailbox, configFile: file)
+    system = SystemObserver(mailbox: mailbox) { [pool] in pool.handle($0) }
+    loop = EventLoop(
+      options: options, mailbox: mailbox, latency: latency, utility: utility, pool: pool,
+      configWatcher: configWatcher, server: server, snapshot: snapshot, persistence: persistence)
+  }
+
+  public func start() {
+    guard lifecycle == .idle else { return }
+    lifecycle = .running
+    if !options.observesOnly {
+      recovery = WindowRecovery.startHelper()
+    }
+    loop.start()
+    system.start()
+    mailbox.post(.monitorsChanged(Screens.monitors()))
+    configWatcher.start()
+    for app in NSWorkspace.shared.runningApplications where app.isManagedAtLaunch {
+      mailbox.post(.appLaunched(App(app)))
+    }
+    if !options.observesOnly, let session = persistence.load() {
+      mailbox.post(.sessionRestored(session))
+    }
+    let accessibility = accessibility
+    axQueue.async {
+      AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), AX.messagingTimeout)
+      accessibility.check(prompting: true)
+    }
+    schedule(every: Self.accessibilityPollInterval, on: axQueue) { accessibility.check() }
+    checkSecureInput()
+    schedule(every: Self.secureInputPollInterval, on: .main) { [weak self] in
+      MainActor.assumeIsolated { self?.checkSecureInput() }
+    }
+    server.start()
+  }
+
+  public func terminate(then completion: @escaping @MainActor () -> Void) {
+    guard lifecycle == .running else {
+      completion()
+      return
+    }
+    lifecycle = .terminating
+    terminationHandler = completion
+    system.stop()
+    server.stop()
+    configWatcher.stop()
+    for timer in timers {
+      timer.cancel()
+    }
+    timers = []
+    loop.finish()
+    pool.close { [weak self] in self?.finishTermination() }
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.terminationTimeout) { [weak self] in
+      MainActor.assumeIsolated { self?.finishTermination() }
+    }
+  }
+
+  public func send(_ commands: [Command]) {
+    mailbox.post(.command(CommandRequest(commands: commands)))
+  }
+
+  public var monitorStatuses: [MonitorStatus] {
+    loop.state.monitorStatuses
+  }
+
+  public var configEditor: URL {
+    configWatcher.file.editor
+  }
+
+  public nonisolated func openConfig() async throws {
+    let file = configWatcher.file
+    try file.createIfMissing()
+    _ = try await NSWorkspace.shared.open(
+      [file.url], withApplicationAt: file.editor, configuration: NSWorkspace.OpenConfiguration())
+  }
+
+  private func finishTermination() {
+    guard let handler = terminationHandler else { return }
+    terminationHandler = nil
+    pool.stop()
+    utility.sync {}
+    recovery?.process.terminate()
+    handler()
+  }
+
+  private func checkSecureInput() {
+    let isEnabled = IsSecureEventInputEnabled()
+    guard isEnabled != loop.state.isSecureInputEnabled else { return }
+    mailbox.post(.secureInputChanged(isEnabled: isEnabled))
+  }
+
+  private func schedule(
+    every interval: Double, on queue: DispatchQueue, _ handler: @escaping @Sendable () -> Void
+  ) {
+    let timer = DispatchSource.makeTimerSource(queue: queue)
+    timer.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(250))
+    timer.setEventHandler(handler: handler)
+    timer.resume()
+    timers.append(timer)
+  }
+}

@@ -11,8 +11,8 @@ struct WorkerInboxTests {
 
   @Test func lastPlacementPerWindowWins() {
     var inbox = WorkerInbox()
-    inbox.add(.place(first, pid, .frame(frame), Revision(rawValue: 1)))
-    inbox.add(.place(first, pid, .hidden(Point(x: 9, y: 9)), Revision(rawValue: 2)))
+    inbox.add(.place(first, .frame(frame), Revision(rawValue: 1)))
+    inbox.add(.place(first, .hidden(Point(x: 9, y: 9)), Revision(rawValue: 2)))
     let batch = inbox.take()
     #expect(batch.shown.isEmpty)
     #expect(
@@ -25,11 +25,11 @@ struct WorkerInboxTests {
 
   @Test func batchShowsBeforeFocusBeforeHides() {
     var inbox = WorkerInbox()
-    inbox.add(.place(second, pid, .hidden(Point(x: 1, y: 1)), Revision(rawValue: 1)))
-    inbox.add(.focus(first, pid, Revision(rawValue: 1)))
-    inbox.add(.place(first, pid, .frame(frame), Revision(rawValue: 1)))
-    inbox.add(.requestSnapshot(pid))
-    inbox.add(.requestSnapshot(pid))
+    inbox.add(.place(second, .hidden(Point(x: 1, y: 1)), Revision(rawValue: 1)))
+    inbox.add(.focus(first, Revision(rawValue: 1)))
+    inbox.add(.place(first, .frame(frame), Revision(rawValue: 1)))
+    inbox.add(.snapshot)
+    inbox.add(.snapshot)
     let batch = inbox.take()
     #expect(batch.shown.map(\.window) == [first])
     #expect(batch.focus == PendingFocus(window: first, revision: Revision(rawValue: 1)))
@@ -39,9 +39,9 @@ struct WorkerInboxTests {
 
   @Test func closeAndDestructionDropPendingPlacements() {
     var inbox = WorkerInbox()
-    inbox.add(.place(first, pid, .frame(frame), Revision(rawValue: 1)))
-    inbox.add(.place(second, pid, .frame(frame), Revision(rawValue: 1)))
-    inbox.add(.close(first, pid))
+    inbox.add(.place(first, .frame(frame), Revision(rawValue: 1)))
+    inbox.add(.place(second, .frame(frame), Revision(rawValue: 1)))
+    inbox.add(.close(first))
     inbox.discard(second)
     let batch = inbox.take()
     #expect(batch.shown.isEmpty)
@@ -54,7 +54,7 @@ struct WorkerInboxTests {
       window: first, placement: .frame(frame), revision: Revision(rawValue: 1))
     let untouched = PendingPlacement(
       window: second, placement: .frame(frame), revision: Revision(rawValue: 1))
-    inbox.add(.place(first, pid, .hidden(Point(x: 0, y: 0)), Revision(rawValue: 2)))
+    inbox.add(.place(first, .hidden(Point(x: 0, y: 0)), Revision(rawValue: 2)))
     inbox.restore([stale, untouched])
     let batch = inbox.take()
     #expect(batch.hidden.map(\.revision) == [Revision(rawValue: 2)])
@@ -65,8 +65,8 @@ struct WorkerInboxTests {
     var inbox = WorkerInbox()
     let first = LatencyTrace(id: 1, start: 10)
     let second = LatencyTrace(id: 2, start: 20)
-    inbox.add([.place(self.first, pid, .frame(frame), Revision(rawValue: 1))], trace: first, at: 30)
-    inbox.add([.focus(self.first, pid, Revision(rawValue: 2))], trace: second, at: 40)
+    inbox.add([.place(self.first, .frame(frame), Revision(rawValue: 1))], trace: first, at: 30)
+    inbox.add([.focus(self.first, Revision(rawValue: 2))], trace: second, at: 40)
     let batch = inbox.take()
     #expect(batch.traces == [first, second])
     #expect(batch.submittedAt == 30)
@@ -78,7 +78,7 @@ struct WorkerInboxTests {
 
   @Test func snapshotsAloneDoNotChangeWindows() {
     var inbox = WorkerInbox()
-    inbox.add([.requestSnapshot(pid)], trace: nil, at: 1)
+    inbox.add([.snapshot], trace: nil, at: 1)
     let batch = inbox.take()
     #expect(!batch.changesWindows)
     #expect(!batch.isEmpty)
@@ -86,8 +86,8 @@ struct WorkerInboxTests {
 
   @Test func focusCanBeTakenWithoutPlacements() {
     var inbox = WorkerInbox()
-    inbox.add(.place(first, pid, .frame(frame), Revision(rawValue: 3)))
-    inbox.add(.focus(first, pid, Revision(rawValue: 3)))
+    inbox.add(.place(first, .frame(frame), Revision(rawValue: 3)))
+    inbox.add(.focus(first, Revision(rawValue: 3)))
     #expect(inbox.takeFocus() == PendingFocus(window: first, revision: Revision(rawValue: 3)))
     let batch = inbox.take()
     #expect(batch.focus == nil)

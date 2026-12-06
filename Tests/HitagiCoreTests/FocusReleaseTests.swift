@@ -44,7 +44,7 @@ struct FocusReleaseTests {
     }
     let stale = state.revision
     let effects = state.send(.windowDestroyed(window(3)))
-    #expect(effects.contains(.focus(window(2), pid, state.revision)))
+    #expect(effects.contains(.app(pid, .focus(window(2), state.revision))))
     state.send(.focusObserved(pid, window(1), afterRevision: stale))
     #expect(state.focusedWorkspace == "2")
     #expect(state.focusedWindow == window(2))
@@ -71,7 +71,7 @@ struct FocusReleaseTests {
   @Test func switchingToANativeFullscreenWindowFocusesIt() throws {
     var state = try stateWithNativeFullscreenWindowOnB()
     let effects = try state.run("workspace B")
-    #expect(effects.contains(.focus(window(1), pid, state.revision)))
+    #expect(effects.contains(.app(pid, .focus(window(1), state.revision))))
     #expect(!releases(effects))
     #expect(state.focusedWindow == window(1))
   }
@@ -80,7 +80,7 @@ struct FocusReleaseTests {
     var state = try stateWithNativeFullscreenWindowOnB()
     let effects = state.send(.focusObserved(pid, window(1), afterRevision: state.revision))
     #expect(state.focusedWorkspace == "B")
-    #expect(!effects.contains { if case .focus = $0 { true } else { false } })
+    #expect(!effects.contains { if case .app(_, .focus) = $0 { true } else { false } })
     #expect(!releases(effects))
   }
 
@@ -107,9 +107,10 @@ struct FocusReleaseTests {
     let first = Revision(rawValue: 1)
     let second = Revision(rawValue: 2)
     #expect(
-      coalesce([.focus(window(1), pid, first), .releaseFocus(second)]) == [.releaseFocus(second)])
+      coalesce([.app(pid, .focus(window(1), first)), .releaseFocus(second)])
+        == [.releaseFocus(second)])
     #expect(
-      coalesce([.releaseFocus(first), .focus(window(1), pid, second)])
-        == [.focus(window(1), pid, second)])
+      coalesce([.releaseFocus(first), .app(pid, .focus(window(1), second))])
+        == [.app(pid, .focus(window(1), second))])
   }
 }
