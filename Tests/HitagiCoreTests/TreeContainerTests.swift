@@ -142,6 +142,21 @@ struct TabTests {
     #expect(state.focusedWindow == window(3))
   }
 
+  @Test func minimizingTheFocusedTabShowsTheTabThatTakesTheFocus() throws {
+    var state = CoreState.make(windows: [1, 3, 4])
+    try state.run("join-with left")
+    try state.run("focus parent")
+    try state.run("focus parent")
+    try state.run("container-layout tabbed")
+    #expect(state.tree() == "th[1 v[3 4]]")
+    state.send(.focusObserved(pid, window(1), afterRevision: state.revision))
+    state.send(.focusObserved(pid, window(3), afterRevision: state.revision))
+    state.send(.windowMinimizedChanged(window(3), isMinimized: true))
+    #expect(state.focusedWindow == window(1))
+    #expect(state.frame(of: 1) != nil)
+    #expect(state.frame(of: 4) == nil)
+  }
+
   @Test func newWindowsOpenAsTabs() throws {
     var state = try tabbed([1, 2])
     state.send(.windowCreated(info(3)))

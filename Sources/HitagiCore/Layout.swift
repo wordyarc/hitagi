@@ -13,7 +13,7 @@ struct LayoutContext {
   }
 
   func recency(of node: Node) -> Int {
-    node.windows.lazy.compactMap { recency[$0] }.min() ?? .max
+    node.windows.lazy.filter(tiled.contains).compactMap { recency[$0] }.min() ?? .max
   }
 
   func mostRecent(of windows: [WindowID]) -> WindowID? {
