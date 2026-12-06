@@ -4,10 +4,10 @@
 # you change. It applies as soon as you save it; errors show up in the menu bar,
 # and a setting with an error is skipped while the rest still apply.
 #
-# `hitagi-cli config defaults` prints every setting with its default value.
-# Don't paste that output here: a copy pins every value, so later changes to the
-# defaults never reach you. `hitagi-cli config show` prints what this file
-# changes on top of its preset.
+# `hitagi-cli config defaults` prints every setting with the value under every
+# preset. Don't paste that output here: a copy overrides your preset and pins
+# every value, so later changes never reach you. `hitagi-cli config show` prints
+# what this file changes on top of its preset.
 #
 # Pick a style with one line. A preset is a layout with the keys and settings
 # of the window manager it is named after; this file can still override any of

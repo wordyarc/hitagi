@@ -11,12 +11,6 @@ gaps = { inner = 10, outer = 20 }
 [layout]
 default = "dwindle"
 
-[layout.dwindle]
-new-window = "after"
-
-[layout.master]
-new-window = "master"
-
 [mode.main.binding]
 alt-c = "close"
 alt-v = "float toggle"

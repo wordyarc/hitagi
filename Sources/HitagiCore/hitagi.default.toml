@@ -1,9 +1,12 @@
-# The settings hitagi starts from. Keys come from a preset, which sits between
-# these settings and your file: without a preset line hitagi uses its own,
+# The settings under every preset. Each layout here works as in the window
+# manager it comes from, and nothing else is on: no gaps, no rules. A preset
+# sits between these settings and your file and picks the gaps, the layout of
+# new workspaces and the keys; in the layout tables it changes only what its
+# window manager does differently. Without a preset line hitagi uses its own,
 # `hitagi-cli config preset hitagi` prints it. Your own file only needs what you
 # change: tables merge key by key, other values replace these.
 
-gaps = { inner = 8, outer = 8 }  # outer: a number or { top, left, bottom, right }
+gaps = 0  # or { inner, outer }, with outer a number or { top, left, bottom, right }
 startup-commands = []  # for example ["exec open -a Terminal"]
 
 # The layout, master-size and master-count commands, and orientation in the
@@ -11,24 +14,26 @@ startup-commands = []  # for example ["exec open -a Terminal"]
 [layout]
 default = "dwindle"  # "dwindle", "master", "tree" or "scroll"
 
+# Hyprland's dwindle.
 [layout.dwindle]
 new-window = "after"  # after or before the focused window, along its longer side
 
+# dwm's tile layout: a new window takes the master area.
 [layout.master]
-master-position = "auto"  # "left", "right", "top", "bottom" or "auto": left if wide, top if tall
+master-position = "left"  # "left", "right", "top", "bottom" or "auto": left if wide, top if tall
 master-size = "55%"
 master-count = 1
-new-window = "stack"  # "stack" or "master"
+new-window = "master"  # "master" or "stack"
 
-# normalize = true keeps the tree flat, as in AeroSpace: a container left with
-# one child dissolves into its parent, and a container inside another runs
-# across it. false keeps containers as you build them until they are empty, as
-# in i3; split needs that.
+# i3's tree: containers stay as you build them until they are empty; split
+# needs that. normalize = true keeps the tree flat, as in AeroSpace: a container
+# left with one child dissolves into its parent, and a container inside another
+# runs across it.
 [layout.tree]
 orientation = "auto"  # of a new workspace: "auto", "horizontal" or "vertical"
-normalize = true
+normalize = false
 
-# A strip of columns that scrolls sideways, as in niri. Widths are shares of the
+# niri's strip of columns that scrolls sideways. Widths are shares of the
 # monitor; column-width next and prev step through the presets.
 [layout.scroll]
 column-width = "50%"  # of a new column

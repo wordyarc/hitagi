@@ -12,10 +12,6 @@ gaps = 16
 [layout]
 default = "scroll"
 
-[layout.scroll]
-column-width = "50%"
-preset-column-widths = ["33.333%", "50%", "66.667%"]
-
 [mode.main.binding]
 alt-q = "close"
 alt-left = "focus left"

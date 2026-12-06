@@ -1,10 +1,25 @@
-# hitagi: Hyprland's dwindle layout with AeroSpace's keys. Alt with h, j, k and
-# l focuses and, with shift, moves. Alt with a digit or any other letter
-# switches workspaces, and with shift sends the window there; unbind the ones
-# you need for typing. alt-shift-semicolon opens the service mode for the rarer
-# commands: switching the layout, fullscreen, balancing sizes and closing.
-# "enable toggle" pauses and resumes hitagi; while paused only bindings that run
-# enable stay registered, so bind it to a free key if you want it on the keyboard.
+# hitagi: Hyprland's dwindle layout with AeroSpace's keys and gaps of 8 points.
+# In the master layout the master area sits on the left of a wide monitor and on
+# top of a tall one, and new windows join the stack; the tree stays flat, as in
+# AeroSpace. Alt with h, j, k and l focuses and, with shift, moves. Alt with a
+# digit or any other letter switches workspaces, and with shift sends the window
+# there; unbind the ones you need for typing. alt-shift-semicolon opens the
+# service mode for the rarer commands: switching the layout, fullscreen,
+# balancing sizes and closing. "enable toggle" pauses and resumes hitagi; while
+# paused only bindings that run enable stay registered, so bind it to a free key
+# if you want it on the keyboard.
+
+gaps = 8
+
+[layout]
+default = "dwindle"
+
+[layout.master]
+master-position = "auto"
+new-window = "stack"
+
+[layout.tree]
+normalize = true
 
 [mode.main.binding]
 alt-h = "focus left"

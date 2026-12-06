@@ -15,7 +15,6 @@ gaps = 0
 default = "tree"
 
 [layout.tree]
-orientation = "auto"
 normalize = true
 
 [mode.main.binding]

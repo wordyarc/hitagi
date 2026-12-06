@@ -18,36 +18,76 @@ struct ConfigFileFormatTests {
     let config = try Config(toml: "", presets: ["hitagi": "gaps = 1"])
     #expect(config.innerGap == 1)
     #expect(config.modes.isEmpty)
+    #expect(config.layout == Config.defaultSettings.layout)
+  }
+
+  private static let unrelated = Config.blank.with {
+    $0.innerGap = 1
+    $0.outerGaps = Insets(all: 1)
+    $0.layout = LayoutSettings(
+      defaultKind: .tree,
+      dwindle: LayoutSettings.Dwindle(placesNewWindowFirst: true),
+      master: LayoutSettings.Master(
+        position: .bottom, size: 0.3, count: 3, placesNewWindowInMaster: false),
+      tree: LayoutSettings.Tree(orientation: .vertical, normalizes: true),
+      scroll: LayoutSettings.Scroll(columnWidth: 0.9, presetColumnWidths: [0.2])
+    )
+    $0.startupCommands = [.close]
   }
 
   @Test func defaultFileSpellsOutEverySetting() throws {
-    let unrelated = Config.blank.with {
-      $0.innerGap = 1
-      $0.outerGaps = Insets(all: 1)
-      $0.layout = LayoutSettings(
-        defaultKind: .tree,
-        dwindle: LayoutSettings.Dwindle(placesNewWindowFirst: true),
-        master: LayoutSettings.Master(
-          position: .bottom, size: 0.3, count: 3, placesNewWindowInMaster: true),
-        tree: LayoutSettings.Tree(orientation: .vertical, normalizes: false),
-        scroll: LayoutSettings.Scroll(columnWidth: 0.9, presetColumnWidths: [0.2])
-      )
-      $0.startupCommands = [.close]
-    }
-    #expect(try Config(toml: Config.defaultTOML, base: unrelated) == .defaultSettings)
+    #expect(try Config(toml: Config.defaultTOML, base: Self.unrelated) == .defaultSettings)
   }
 
-  @Test func defaultsMatchTheDefaultFile() {
+  @Test func theDefaultsRunEachLayoutAsTheWindowManagerItComesFrom() {
+    let base = Config.defaultSettings
+    #expect(base.innerGap == 0)
+    #expect(base.outerGaps == .zero)
+    #expect(base.layout.defaultKind == .dwindle)
+    #expect(!base.layout.dwindle.placesNewWindowFirst)
+    #expect(
+      base.layout.master
+        == LayoutSettings.Master(
+          position: .left, size: 0.55, count: 1, placesNewWindowInMaster: true))
+    #expect(base.layout.tree == LayoutSettings.Tree(orientation: nil, normalizes: false))
+    #expect(base.layout.scroll.columnWidth == 0.5)
+    #expect(base.workspaces.isEmpty)
+    #expect(base.windowRules.isEmpty)
+  }
+
+  @Test func withoutAPresetLineHitagiRunsItsOwnSettings() {
     let config = Config.default
     #expect(config.innerGap == 8)
     #expect(config.outerGaps == Insets(all: 8))
     #expect(config.layout.defaultKind == .dwindle)
     #expect(config.layout.master.position == nil)
     #expect(config.layout.master.size == 0.55)
+    #expect(!config.layout.master.placesNewWindowInMaster)
     #expect(config.layout.tree.orientation == nil)
     #expect(config.layout.tree.normalizes)
     #expect(config.workspaces.isEmpty)
     #expect(config.modes.map(\.name) == [Config.mainMode, "service"])
+  }
+
+  @Test(arguments: Config.builtInPresets.keys.sorted())
+  func builtInPresetsPickTheirGapsAndLayoutThemselves(_ name: String) throws {
+    let text = try #require(Config.builtInPresets[name])
+    let onTheDefaults = try Config(toml: text, base: .defaultSettings)
+    let elsewhere = try Config(toml: text, base: Self.unrelated)
+    #expect(elsewhere.innerGap == onTheDefaults.innerGap)
+    #expect(elsewhere.outerGaps == onTheDefaults.outerGaps)
+    #expect(elsewhere.layout.defaultKind == onTheDefaults.layout.defaultKind)
+  }
+
+  @Test(arguments: Config.builtInPresets.keys.sorted())
+  func builtInPresetsRestateNothingOfTheDefaultLayouts(_ name: String) throws {
+    let defaults = try Config.decode(
+      toml: Config.defaultTOML, presets: [Config.defaultPreset: ""]
+    ).changes.values
+    let preset = try Config.decode(toml: "preset = \"\(name)\"").changes.values
+    for (path, value) in preset where path.count == 3 && path[0] == "layout" {
+      #expect(value != defaults[path], "\(name) restates \(path.joined(separator: "."))")
+    }
   }
 
   @Test func theTemplateChangesNothing() throws {
@@ -130,6 +170,7 @@ struct ConfigFileFormatTests {
       main.first { $0.hotkey == Hotkey(modifiers, key) }?.commands
     }
     #expect(config.outerGaps == Insets(all: 20))
+    #expect(config.layout.master.position == .left)
     #expect(config.layout.master.placesNewWindowInMaster)
     #expect(commands(.option, .left) == [.focus(.left)])
     #expect(commands(.option, .c) == [.close])
@@ -523,11 +564,32 @@ struct ConfigFileFormatTests {
         action = ["float", "workspace 9"]
 
         """)
-    for text in [Config.templateTOML, Config.defaultTOML, "preset = \"hitagi\""] {
+    let hitagi = try #require(Config.builtInPresets[Config.defaultPreset])
+    for text in [Config.templateTOML, hitagi, "preset = \"hitagi\""] {
       #expect(
         try Config.decode(toml: text).renderChanges(fileName: "hitagi.toml")
           == "# hitagi.toml changes nothing: hitagi runs on preset hitagi.\n")
     }
+  }
+
+  @Test func aCopyOfTheDefaultsOverridesThePreset() throws {
+    #expect(
+      try Config.decode(toml: Config.defaultTOML).renderChanges(fileName: "hitagi.toml") == """
+        # What hitagi.toml changes on top of preset hitagi. `hitagi-cli config preset hitagi`
+        # prints the preset, and `hitagi-cli config defaults` the settings under it.
+
+        [gaps]
+        inner = 0  # over preset hitagi
+        outer = 0  # over preset hitagi
+
+        [layout.master]
+        master-position = "left"  # over preset hitagi
+        new-window = "master"  # over preset hitagi
+
+        [layout.tree]
+        normalize = false  # over preset hitagi
+
+        """)
   }
 
   @Test func modesStartEmptyWhenNew() throws {

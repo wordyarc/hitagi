@@ -12,12 +12,6 @@ gaps = 0
 [layout]
 default = "master"
 
-[layout.master]
-master-position = "left"
-master-size = "55%"
-master-count = 1
-new-window = "master"
-
 [mode.main.binding]
 alt-j = "focus next"
 alt-k = "focus prev"
