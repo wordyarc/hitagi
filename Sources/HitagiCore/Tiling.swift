@@ -17,7 +17,6 @@ protocol TilingEngine: Hashable, Sendable, Codable {
   mutating func resize(
     _ window: WindowID, from origin: Rect, to frame: Rect, laidOutAt laidOut: Rect,
     context: LayoutContext)
-  mutating func arrange(_ context: LayoutContext)
   mutating func follow(_ previous: LayoutSettings, context: LayoutContext)
 }
 
@@ -37,8 +36,6 @@ extension TilingEngine {
       swap(window, first)
     }
   }
-
-  mutating func arrange(_ context: LayoutContext) {}
 
   mutating func follow(_ previous: LayoutSettings, context: LayoutContext) {}
 }
@@ -211,12 +208,10 @@ extension CoreState {
   }
 
   mutating func arrangeLayouts() {
-    let scrolling = workspaces.compactMap { name, space in
-      space.layoutKind == .scroll ? name : nil
-    }
-    for name in scrolling.sorted() {
-      let context = layoutContext(for: name)
-      workspaces[name]?.engine.arrange(context)
+    for name in Array(workspaces.keys) {
+      guard case .scroll(var layout) = workspaces[name]?.tiling else { continue }
+      layout.arrange(layoutContext(for: name))
+      workspaces[name]?.tiling = .scroll(layout)
     }
   }
 }

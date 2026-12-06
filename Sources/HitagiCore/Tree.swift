@@ -1,9 +1,9 @@
-public struct Container: Hashable, Sendable, Codable {
-  public var orientation: Orientation
-  public var layout: ContainerLayout
-  public var children: [Child]
+struct Container: Hashable, Sendable, Codable {
+  var orientation: Orientation
+  var layout: ContainerLayout
+  var children: [Child]
 
-  public init(
+  init(
     orientation: Orientation, layout: ContainerLayout = .tiles, children: [Child] = []
   ) {
     self.orientation = orientation
@@ -18,21 +18,21 @@ public enum ContainerLayout: Hashable, Sendable, Codable {
   case stacked
 }
 
-public struct Child: Hashable, Sendable, Codable {
-  public var node: Node
-  public var weight: Double
+struct Child: Hashable, Sendable, Codable {
+  var node: Node
+  var weight: Double
 
-  public init(_ node: Node, weight: Double = 1) {
+  init(_ node: Node, weight: Double = 1) {
     self.node = node
     self.weight = weight
   }
 }
 
-public enum Node: Hashable, Sendable, Codable {
+enum Node: Hashable, Sendable, Codable {
   case window(WindowID)
   case container(Container)
 
-  public var windows: [WindowID] {
+  var windows: [WindowID] {
     switch self {
     case .window(let id): [id]
     case .container(let container): container.windows
@@ -64,7 +64,7 @@ public enum Node: Hashable, Sendable, Codable {
 typealias TreePath = [Int]
 
 extension Container {
-  public var windows: [WindowID] {
+  var windows: [WindowID] {
     children.flatMap(\.node.windows)
   }
 

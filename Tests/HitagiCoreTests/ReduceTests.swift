@@ -131,26 +131,36 @@ struct DiffTests {
     #expect(state.focusedWindow == window(2))
   }
 
-  @Test func coalesceKeepsLastPlacementAndOrdersShowsBeforeHides() {
-    let a = window(1)
-    let b = window(2)
+  @Test func coalesceKeepsTheLastGlobalEffectsAndLeavesTheRestInOrder() {
+    let other = ProcessID(rawValue: pid.rawValue + 1)
     let r = Revision.initial
+    let small = Rect(x: 0, y: 0, width: 1, height: 1)
+    let large = Rect(x: 0, y: 0, width: 2, height: 2)
+    let error = ConfigError(file: "hitagi.toml", message: "Unknown key 'x'")
     let effects = coalesce([
-      .app(pid, .place(b, .hidden(Point(x: 1, y: 1)), r)),
-      .app(pid, .place(a, .frame(Rect(x: 0, y: 0, width: 1, height: 1)), r)),
-      .app(pid, .focus(b, r)),
+      .app(pid, .place(window(1), .frame(small), r)),
+      .app(pid, .focus(window(2), r)),
       .app(pid, .snapshot),
-      .app(pid, .place(a, .frame(Rect(x: 0, y: 0, width: 2, height: 2)), r)),
-      .app(pid, .focus(a, r)),
+      .configReloaded(errors: [error]),
+      .reloadConfig,
+      .app(other, .snapshot),
+      .app(pid, .place(window(1), .frame(large), r)),
+      .app(other, .focus(window(3), r)),
       .app(pid, .snapshot),
-      .app(pid, .close(b)),
+      .configReloaded(errors: []),
+      .reloadConfig,
+      .app(pid, .close(window(2))),
     ])
     #expect(
       effects == [
-        .app(pid, .place(a, .frame(Rect(x: 0, y: 0, width: 2, height: 2)), r)),
-        .app(pid, .focus(a, r)),
+        .app(pid, .place(window(1), .frame(small), r)),
+        .app(other, .snapshot),
+        .app(pid, .place(window(1), .frame(large), r)),
+        .app(other, .focus(window(3), r)),
         .app(pid, .snapshot),
-        .app(pid, .close(b)),
+        .configReloaded(errors: []),
+        .reloadConfig,
+        .app(pid, .close(window(2))),
       ]
     )
   }
