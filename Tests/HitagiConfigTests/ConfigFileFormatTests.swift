@@ -414,13 +414,14 @@ struct ConfigFileFormatTests {
 
   @Test func presetErrorsNameThePreset() {
     #expect(
-      throws: ConfigError(
+      throws: ConfigDecodingError(
         line: 1, column: 1, message: "Only your own file can set 'preset'", preset: "bad")
     ) {
       try Config(toml: "preset = \"bad\"", presets: ["bad": "preset = \"dwm\""])
     }
     #expect(
-      throws: ConfigError(line: 1, column: 1, message: "Unknown key 'inner-gap'", preset: "old")
+      throws: ConfigDecodingError(
+        line: 1, column: 1, message: "Unknown key 'inner-gap'", preset: "old")
     ) {
       try Config(toml: "preset = \"old\"", presets: ["old": "inner-gap = 1"])
     }
@@ -704,13 +705,13 @@ struct ConfigFileFormatTests {
     ("rule = \"float\"", 1, 8, "'rule' must be written as [[rule]] tables"),
   ])
   func errorsPointAtTheProblem(_ text: String, _ line: Int, _ column: Int, _ message: String) {
-    #expect(throws: ConfigError(line: line, column: column, message: message)) {
+    #expect(throws: ConfigDecodingError(line: line, column: column, message: message)) {
       try Config(toml: text)
     }
   }
 
   @Test func invalidTitlePatternsAreRejected() {
-    let error = #expect(throws: ConfigError.self) {
+    let error = #expect(throws: ConfigDecodingError.self) {
       try Config(toml: "[[rule]]\ntitle = \"(\"\naction = \"float\"")
     }
     #expect(error?.line == 2)
@@ -729,9 +730,9 @@ struct ConfigFileFormatTests {
   }
 
   @Test func errorsDescribeThemselvesLikeCompilers() {
-    #expect(ConfigError(line: 2, column: 9, message: "Oops").description == "2:9: Oops")
+    #expect(ConfigDecodingError(line: 2, column: 9, message: "Oops").description == "2:9: Oops")
     #expect(
-      ConfigError(line: 1, column: 1, message: "Oops", preset: "dwm").description
+      ConfigDecodingError(line: 1, column: 1, message: "Oops", preset: "dwm").description
         == "1:1: Oops in preset 'dwm'")
   }
 }

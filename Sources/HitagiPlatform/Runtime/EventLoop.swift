@@ -1,5 +1,4 @@
 import Foundation
-import HitagiConfig
 import HitagiCore
 
 @MainActor
@@ -7,7 +6,6 @@ final class EventLoop {
   var onStatusChange: ((Status) -> Void)?
   private(set) var state: CoreState
 
-  private let options: CoreDriver.Options
   private let mailbox: MainMailbox
   private let latency: LatencyMonitor
   private let utility: DispatchSerialQueue
@@ -15,22 +13,22 @@ final class EventLoop {
   private let configWatcher: ConfigWatcher
   private let server: IPCServer
   private let snapshot: StateSnapshot
-  private let persistence: SessionPersistence
-  private var hotkeys: HotkeyCenter?
-  private var windowList: WindowListSync?
-  private var overlays: Overlays?
-  private var recorder: EventRecorder?
+  private let persistence: SessionPersistence?
+  private let hotkeys: HotkeyCenter?
+  private let windowList: WindowListSync
+  private let overlays: Overlays?
+  private let recorder: EventRecorder?
   private var presentation: Presentation?
   private var isRunning = false
   private var batchCount = 0
   private var nextTraceID: UInt64 = 1
 
   init(
-    options: CoreDriver.Options, mailbox: MainMailbox, latency: LatencyMonitor,
-    utility: DispatchSerialQueue, pool: WorkerPool, configWatcher: ConfigWatcher,
-    server: IPCServer, snapshot: StateSnapshot, persistence: SessionPersistence
+    mailbox: MainMailbox, latency: LatencyMonitor, utility: DispatchSerialQueue,
+    pool: WorkerPool, configWatcher: ConfigWatcher, server: IPCServer, snapshot: StateSnapshot,
+    persistence: SessionPersistence?, hotkeys: HotkeyCenter?, windowList: WindowListSync,
+    overlays: Overlays?, recorder: EventRecorder?
   ) {
-    self.options = options
     self.mailbox = mailbox
     self.latency = latency
     self.utility = utility
@@ -39,56 +37,38 @@ final class EventLoop {
     self.server = server
     self.snapshot = snapshot
     self.persistence = persistence
+    self.hotkeys = hotkeys
+    self.windowList = windowList
+    self.overlays = overlays
+    self.recorder = recorder
     state = snapshot.current
+  }
+
+  var sessionToSave: SavedSession? {
+    guard pool.isRunning, state.readiness.isSessionActive else { return nil }
+    return state.savedSession
   }
 
   func start() {
     guard !isRunning else { return }
     isRunning = true
-    if let url = options.recordingURL {
-      do {
-        recorder = try EventRecorder(url: url)
-      } catch {
-        Diagnostics.driver.error("Cannot record to \(url.path, privacy: .public): \(error)")
-      }
-    }
-    if !options.observesOnly {
-      let overlays = Overlays { [mailbox] in
-        mailbox.post(.command(CommandRequest(commands: [.focusWindow($0)])))
-      }
-      overlays.start()
-      self.overlays = overlays
-    }
-    hotkeys = HotkeyCenter { [weak self] in self?.press($0, delay: $1) }
-    let windowList = WindowListSync(mailbox: mailbox, queue: utility) { [weak self] in
+    hotkeys?.onPress = { [weak self] in self?.press($0, delay: $1) }
+    windowList.knownWindows = { [weak self] in
       guard let self, isTrackingWindows else { return nil }
       return Set(state.windows.keys)
     }
-    windowList.start()
-    self.windowList = windowList
     mailbox.setHandler { [weak self] in self?.drain() }
   }
 
   func finish() {
     guard isRunning else { return }
     isRunning = false
-    hotkeys?.stop()
-    windowList?.stop()
     mailbox.post(.terminationRequested)
     drain()
-    persistence.close(saving: sessionToSave)
-    overlays?.stop()
   }
 
   private var isTrackingWindows: Bool {
     isRunning && pool.isRunning && state.readiness.isSessionActive
-  }
-
-  private var sessionToSave: SavedSession? {
-    guard !options.observesOnly, pool.isRunning, state.readiness.isSessionActive else {
-      return nil
-    }
-    return state.savedSession
   }
 
   private func press(_ hotkey: Hotkey, delay: UInt64) {
@@ -118,11 +98,11 @@ final class EventLoop {
     }
     let effects = reduce(&state, admitted)
     if !admitted.isEmpty {
-      windowList?.noteActivity()
+      windowList.noteActivity()
     }
     recorder?.record(batch: batchCount, events: admitted)
     snapshot.publish(state)
-    persistence.scheduleSave { [weak self] in self?.sessionToSave }
+    persistence?.scheduleSave { [weak self] in self?.sessionToSave }
     perform(effects, trace: trace)
     present(state.presentation)
     latency.record(.reduce, since: start)
@@ -135,7 +115,7 @@ final class EventLoop {
     case .event(let event):
       return [event]
     case .windowList(let known, let entries):
-      guard let windowList, isTrackingWindows else { return [] }
+      guard isTrackingWindows else { return [] }
       let changes = windowList.changes(known: known, entries: entries)
       for pid in changes.unknownOwners {
         pool.refresh(pid)
@@ -157,7 +137,7 @@ final class EventLoop {
   }
 
   private func react(to event: Event) {
-    windowList?.note(event)
+    windowList.note(event)
     switch event {
     case .focusObserved:
       pool.noteFocusObserved()
@@ -179,9 +159,7 @@ final class EventLoop {
       case .releaseFocus(let revision):
         pool.releaseFocus(revision)
       case .registerHotkeys(let list):
-        if !options.observesOnly {
-          hotkeys?.register(list)
-        }
+        hotkeys?.register(list)
       case .hotkeyFailed(let hotkey, let error):
         Diagnostics.hotkeys.info(
           "\(hotkey.description, privacy: .public): \(error.description, privacy: .public)")

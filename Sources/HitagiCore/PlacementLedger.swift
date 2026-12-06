@@ -15,10 +15,8 @@ struct FocusTracking: Hashable, Sendable {
     pendingRevision = revision
   }
 
-  mutating func noteTarget(_ window: WindowID?, updatesRequest: Bool) {
-    if updatesRequest {
-      requested = window
-    }
+  mutating func noteTarget(_ window: WindowID) {
+    requested = window
     target = window
   }
 

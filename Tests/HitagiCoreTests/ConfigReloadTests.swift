@@ -21,12 +21,14 @@ struct ConfigReloadTests {
     var state = CoreState.make()
     state.send(.command(CommandRequest(id: request, commands: [.reloadConfig])))
     let before = state.presentation
-    let errors = ["hitagi.toml:1:1: Expected a value"]
-    let failed = state.send(.configFailed(errors[0]))
-    #expect(failed.contains(.reply(request, .failure(.configErrors(errors)))))
-    #expect(state.presentation.changes(since: before).contains(.configReloaded(errors: errors)))
+    let error = ConfigError(
+      file: "hitagi.toml", position: ConfigError.Position(line: 1, column: 1),
+      message: "Expected a value")
+    let failed = state.send(.configFailed(error))
+    #expect(failed.contains(.reply(request, .failure(.configErrors([error])))))
+    #expect(state.presentation.changes(since: before).contains(.configReloaded(errors: [error])))
     #expect(state.config == gaplessConfig)
-    #expect(state.configErrors == ["hitagi.toml:1:1: Expected a value"])
+    #expect(state.configErrors == [error])
     state.send(.configLoaded(gaplessConfig))
     #expect(state.configErrors.isEmpty)
   }
@@ -35,10 +37,14 @@ struct ConfigReloadTests {
     var state = CoreState.make()
     state.send(.command(CommandRequest(id: request, commands: [.reloadConfig])))
     let config = gaplessConfig.with { $0.innerGap = 3 }
-    let loaded = state.send(.configLoaded(config, errors: ["a:1:1: x", "a:2:1: y"]))
-    #expect(loaded.contains(.reply(request, .failure(.configErrors(["a:1:1: x", "a:2:1: y"])))))
+    let errors = [
+      ConfigError(file: "a", position: ConfigError.Position(line: 1, column: 1), message: "x"),
+      ConfigError(file: "a", position: ConfigError.Position(line: 2, column: 1), message: "y"),
+    ]
+    let loaded = state.send(.configLoaded(config, errors: errors))
+    #expect(loaded.contains(.reply(request, .failure(.configErrors(errors)))))
     #expect(state.config == config)
-    #expect(state.configErrors == ["a:1:1: x", "a:2:1: y"])
+    #expect(state.configErrors == errors)
   }
 
   @Test func failingCommandsReplyAtOnce() {
@@ -51,7 +57,7 @@ struct ConfigReloadTests {
 
   @Test func brokenConfigAtStartupFallsBackToDefaults() {
     var state = CoreState(config: .default)
-    let effects = state.send(.configFailed("broken"))
+    let effects = state.send(.configFailed(ConfigError(file: "hitagi.toml", message: "broken")))
     #expect(
       effects.contains(
         .registerHotkeys(Config.default.bindings(in: ModeName.main).map(\.hotkey))))

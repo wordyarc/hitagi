@@ -61,11 +61,11 @@ actor ConfigWatcher {
     case .missing:
       Diagnostics.config.notice(
         "No config at \(self.file.displayPath, privacy: .public), using defaults")
-    case .failed(let message):
-      Diagnostics.config.error("\(message, privacy: .public)")
+    case .failed(let error):
+      Diagnostics.config.error("\(error.description, privacy: .public)")
     case .decoded(_, let errors):
       for error in errors {
-        Diagnostics.config.error("\(error, privacy: .public)")
+        Diagnostics.config.error("\(error.description, privacy: .public)")
       }
       Diagnostics.config.notice("Loaded \(self.file.displayPath, privacy: .public)")
     }
@@ -124,5 +124,15 @@ actor ConfigWatcher {
     FSEventStreamInvalidate(stream)
     FSEventStreamRelease(stream)
     self.stream = nil
+  }
+}
+
+extension ConfigLoad {
+  var event: Event {
+    switch self {
+    case .missing: .configLoaded(.default)
+    case .failed(let error): .configFailed(error)
+    case .decoded(let decoded, let errors): .configLoaded(decoded.config, errors: errors)
+    }
   }
 }

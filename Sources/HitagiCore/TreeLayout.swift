@@ -1,13 +1,6 @@
 enum TreeStyle: Hashable, Sendable, Codable {
   case dwindle
   case tree
-
-  var kind: LayoutKind {
-    switch self {
-    case .dwindle: .dwindle
-    case .tree: .tree
-    }
-  }
 }
 
 struct TreeLayout: TilingEngine {
@@ -38,9 +31,14 @@ struct TreeLayout: TilingEngine {
 }
 
 extension TreeLayout {
-  var kind: LayoutKind { style.kind }
   var windows: [WindowID] { root.windows }
-  var tiling: Tiling { .tree(self) }
+
+  var tiling: Tiling {
+    switch style {
+    case .dwindle: .dwindle(self)
+    case .tree: .tree(self)
+    }
+  }
 
   func contains(_ window: WindowID) -> Bool {
     root.contains(window)

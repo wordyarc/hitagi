@@ -4,40 +4,65 @@ import Testing
 
 @testable import HitagiConfig
 
+private enum Outcome: Equatable {
+  case missing
+  case failed(ConfigError)
+  case loaded(Config, errors: [ConfigError])
+
+  init(_ load: ConfigLoad) {
+    switch load {
+    case .missing: self = .missing
+    case .failed(let error): self = .failed(error)
+    case .decoded(let decoded, let errors): self = .loaded(decoded.config, errors: errors)
+    }
+  }
+}
+
+private func error(_ file: String, _ line: Int, _ column: Int, _ message: String) -> ConfigError {
+  ConfigError(
+    file: file, position: ConfigError.Position(line: line, column: column), message: message)
+}
+
 struct ConfigLoadingTests {
-  private func load(_ text: String, presets: [String: Data] = [:]) -> Event {
+  private let path = "/tmp/hitagi/hitagi.toml"
+
+  private func load(_ text: String, presets: [String: Data] = [:]) -> Outcome {
     load(Data(text.utf8), presets: presets)
   }
 
-  private func load(_ data: Data, presets: [String: Data] = [:]) -> Event {
-    ConfigFiles(contents: .data(data), presets: presets)
-      .load(path: "/tmp/hitagi/hitagi.toml", presetsDirectory: "/tmp/hitagi/presets").event
+  private func load(_ data: Data, presets: [String: Data] = [:]) -> Outcome {
+    Outcome(
+      ConfigFiles(contents: .data(data), presets: presets)
+        .load(path: path, presetsDirectory: "/tmp/hitagi/presets"))
   }
 
-  @Test func missingFileLoadsDefaults() {
+  @Test func missingFileIsReportedAsMissing() {
     let load = ConfigFiles(contents: .missing).load(path: "/tmp/x.toml", presetsDirectory: "/tmp")
-    #expect(load.event == .configLoaded(.default))
+    #expect(Outcome(load) == .missing)
   }
 
   @Test func unreadableFileNamesThePath() {
     let load = ConfigFiles(contents: .unreadable("Is a directory"))
       .load(path: "/tmp/hitagi.toml", presetsDirectory: "/tmp/presets")
-    #expect(load.event == .configFailed("/tmp/hitagi.toml: Is a directory"))
+    #expect(
+      Outcome(load) == .failed(ConfigError(file: "/tmp/hitagi.toml", message: "Is a directory")))
   }
 
-  @Test func badSettingsAreSkippedAndNamed() {
+  @Test func badSettingsAreSkippedAndLocated() {
     #expect(
       load("gaps = true\n[layout]\ndefault = \"x\"\n")
-        == .configLoaded(
+        == .loaded(
           .default,
           errors: [
-            "/tmp/hitagi/hitagi.toml:1:8: 'gaps' must be a number or a table of inner and outer",
-            "/tmp/hitagi/hitagi.toml:3:11: 'layout.default' must be one of \"dwindle\", \"master\", \"tree\", \"scroll\"",
+            error(path, 1, 8, "'gaps' must be a number or a table of inner and outer"),
+            error(
+              path, 3, 11,
+              "'layout.default' must be one of \"dwindle\", \"master\", \"tree\", \"scroll\""),
           ]))
   }
 
   @Test func brokenSyntaxRejectsTheFile() {
-    #expect(load("gaps = \n") == .configFailed("/tmp/hitagi/hitagi.toml:1:8: Expected a value"))
+    #expect(load("gaps = \n") == .failed(error(path, 1, 8, "Expected a value")))
   }
 
   @Test func presetErrorsNameThePresetFile() throws {
@@ -48,17 +73,18 @@ struct ConfigLoadingTests {
       load(
         "preset = \"mine\"\n",
         presets: ["mine": Data("gaps = 1\ninner-gap = 1\n".utf8), "broken": Data([0xFF])])
-        == .configLoaded(
+        == .loaded(
           expected,
           errors: [
-            "/tmp/hitagi/presets/broken.toml: The file is not valid UTF-8",
-            "/tmp/hitagi/presets/mine.toml:2:1: Unknown key 'inner-gap'",
+            ConfigError(
+              file: "/tmp/hitagi/presets/broken.toml", message: "The file is not valid UTF-8"),
+            error("/tmp/hitagi/presets/mine.toml", 2, 1, "Unknown key 'inner-gap'"),
           ]))
   }
 
   @Test func invalidUTF8IsReported() {
     #expect(
       load(Data([0x61, 0xFF, 0xFE]))
-        == .configFailed("/tmp/hitagi/hitagi.toml: The file is not valid UTF-8"))
+        == .failed(ConfigError(file: path, message: "The file is not valid UTF-8")))
   }
 }

@@ -10,13 +10,9 @@ final class HotkeyCenter {
     let hotkey: Hotkey
   }
 
-  private let onPress: @MainActor (Hotkey, UInt64) -> Void
+  var onPress: (@MainActor (Hotkey, UInt64) -> Void)?
   private var handler: EventHandlerRef?
   private var registrations: [UInt32: Registration] = [:]
-
-  init(onPress: @escaping @MainActor (Hotkey, UInt64) -> Void) {
-    self.onPress = onPress
-  }
 
   func register(_ hotkeys: [Hotkey]) {
     unregisterAll()
@@ -101,6 +97,6 @@ final class HotkeyCenter {
 
   private func fire(_ id: UInt32, delay: UInt64) {
     guard let registration = registrations[id] else { return }
-    onPress(registration.hotkey, delay)
+    onPress?(registration.hotkey, delay)
   }
 }

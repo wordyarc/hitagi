@@ -4,7 +4,7 @@ public struct Status: Hashable, Sendable {
   public var isEnabled: Bool
   public var isAccessibilityGranted: Bool
   public var isSecureInputEnabled: Bool
-  public var configErrors: [String]
+  public var configErrors: [ConfigError]
 }
 
 public struct Presentation: Hashable, Sendable {
@@ -53,7 +53,7 @@ public enum StateChange: Hashable, Sendable {
   case windowFocused(WindowID?)
   case modeChanged(ModeName)
   case enabledChanged(Bool)
-  case configReloaded(errors: [String])
+  case configReloaded(errors: [ConfigError])
 }
 
 public struct ParkingCover: Hashable, Sendable {

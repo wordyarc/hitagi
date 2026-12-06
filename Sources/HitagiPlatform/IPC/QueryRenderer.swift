@@ -170,7 +170,7 @@ enum QueryRenderer {
       case .modeChanged(let mode): [("mode", mode.rawValue)]
       case .enabledChanged(let isEnabled): [("enabled", String(isEnabled))]
       case .configReloaded(let errors):
-        errors.isEmpty ? [("config", "loaded")] : errors.map { ("config-error", $0) }
+        errors.isEmpty ? [("config", "loaded")] : errors.map { ("config-error", $0.description) }
       }
     return events.map { event, value in "\(event)>>\(value)\n" }.joined()
   }

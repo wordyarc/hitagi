@@ -6,21 +6,17 @@ final class WindowListSync {
   private static let interval = 5.0
   private static let quietPeriod = 0.25
 
+  var knownWindows: (@MainActor () -> Set<WindowID>?)?
   private let mailbox: MainMailbox
   private let queue: DispatchSerialQueue
-  private let knownWindows: @MainActor () -> Set<WindowID>?
   private var reconciler = WindowListReconciler()
   private var schedule = WindowListSchedule()
   private var pending: DispatchWorkItem?
   private var timer: (any DispatchSourceTimer)?
 
-  init(
-    mailbox: MainMailbox, queue: DispatchSerialQueue,
-    knownWindows: @escaping @MainActor () -> Set<WindowID>?
-  ) {
+  init(mailbox: MainMailbox, queue: DispatchSerialQueue) {
     self.mailbox = mailbox
     self.queue = queue
-    self.knownWindows = knownWindows
   }
 
   func start() {
@@ -85,7 +81,7 @@ final class WindowListSync {
 
   private func request() {
     pending = nil
-    guard timer != nil, let known = knownWindows() else { return }
+    guard timer != nil, let known = knownWindows?() else { return }
     schedule.noteRequest(at: uptimeNanoseconds())
     let mailbox = mailbox
     queue.async {

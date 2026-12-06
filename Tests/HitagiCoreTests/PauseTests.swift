@@ -95,13 +95,14 @@ struct PauseTests {
     state.send(.secureInputChanged(isEnabled: true))
     try state.run("enable off")
     try state.run("mode service")
-    state.send(.configFailed("hitagi.toml:1:1: Oops"))
+    let error = ConfigError(file: "hitagi.toml", message: "Oops")
+    state.send(.configFailed(error))
     #expect(
       state.status
         == Status(
           workspace: "1", mode: "service", isEnabled: false,
           isAccessibilityGranted: false, isSecureInputEnabled: true,
-          configErrors: ["hitagi.toml:1:1: Oops"]))
+          configErrors: [error]))
     #expect(state.monitorStatuses == workspaces)
   }
 }

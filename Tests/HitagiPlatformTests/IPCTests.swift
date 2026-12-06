@@ -151,8 +151,13 @@ struct QueryRendererTests {
     #expect(
       QueryRenderer.lines(for: .configReloaded(errors: []), json: false) == "config>>loaded\n")
     #expect(
-      QueryRenderer.lines(for: .configReloaded(errors: ["a.toml:1:1: Oops", "b"]), json: false)
-        == "config-error>>a.toml:1:1: Oops\nconfig-error>>b\n")
+      QueryRenderer.lines(
+        for: .configReloaded(errors: [
+          ConfigError(
+            file: "a.toml", position: ConfigError.Position(line: 1, column: 1), message: "Oops"),
+          ConfigError(file: "b.toml", message: "Unreadable"),
+        ]), json: false)
+        == "config-error>>a.toml:1:1: Oops\nconfig-error>>b.toml: Unreadable\n")
     #expect(QueryRenderer.lines(for: .enabledChanged(false), json: false) == "enabled>>false\n")
   }
 
@@ -164,8 +169,11 @@ struct QueryRendererTests {
     (.enabledChanged(false), #"{"enabled":false,"event":"enabled"}"#),
     (.configReloaded(errors: []), #"{"errors":[],"event":"config"}"#),
     (
-      .configReloaded(errors: ["a.toml:1:1: Oops"]),
-      #"{"errors":["a.toml:1:1: Oops"],"event":"config"}"#
+      .configReloaded(errors: [
+        ConfigError(
+          file: "a.toml", position: ConfigError.Position(line: 1, column: 2), message: "Oops")
+      ]),
+      #"{"errors":[{"file":"a.toml","message":"Oops","position":{"column":2,"line":1}}],"event":"config"}"#
     ),
   ])
   func jsonEventsCarryTypedValues(_ change: StateChange, _ line: String) {

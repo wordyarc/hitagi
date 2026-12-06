@@ -21,7 +21,6 @@ extension ScrollLayout {
     arrange(context)
   }
 
-  var kind: LayoutKind { .scroll }
   var tiling: Tiling { .scroll(self) }
 
   var windows: [WindowID] {
@@ -155,20 +154,24 @@ extension ScrollLayout {
     return .done
   }
 
-  mutating func apply(_ command: ScrollCommand, to window: WindowID, context: LayoutContext) {
+  mutating func apply(_ command: ScrollCommand, to window: WindowID?, context: LayoutContext)
+    -> EditResult
+  {
+    guard let window else { return .needsTiledWindow }
     switch command {
     case .consumeOrExpel(let direction):
       consumeOrExpel(window, direction, context: context)
     case .columnWidth(let change):
-      guard let index = column(of: window) else { return }
+      guard let index = column(of: window) else { return .done }
       let presets = context.settings.scroll.presetColumnWidths
       columns[index].resize(to: columns[index].width(after: change, presets: presets))
     case .maximizeColumn(let toggle):
-      guard let index = column(of: window) else { return }
+      guard let index = column(of: window) else { return .done }
       columns[index].setMaximized(toggle.resolve(columns[index].isMaximized))
     case .centerColumn:
       center(window, context: context)
     }
+    return .done
   }
 
   mutating func resize(

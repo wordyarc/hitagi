@@ -21,52 +21,48 @@ public struct ConfigFiles: Hashable, Sendable {
     case .missing:
       return .missing
     case .unreadable(let reason):
-      return .failed("\(path): \(reason)")
+      return .failed(ConfigError(file: path, message: reason))
     case .data(let data):
       guard let text = String(validating: data, as: UTF8.self) else {
-        return .failed("\(path): The file is not valid UTF-8")
+        return .failed(ConfigError(file: path, message: Self.invalidUTF8))
       }
       func presetPath(_ name: String) -> String {
         (presetsDirectory as NSString).appendingPathComponent("\(name).toml")
       }
-      func describe(_ error: ConfigError) -> String {
+      func locate(_ error: ConfigDecodingError) -> ConfigError {
         let file =
           switch error.preset {
           case nil: path
           case let name? where presets[name] != nil: presetPath(name)
           case let name?: "built-in preset '\(name)'"
           }
-        return "\(file):\(error.line):\(error.column): \(error.message)"
+        return ConfigError(
+          file: file, position: ConfigError.Position(line: error.line, column: error.column),
+          message: error.message)
       }
       var texts: [String: String] = [:]
-      var errors: [String] = []
+      var errors: [ConfigError] = []
       for (name, data) in presets.sorted(by: { $0.key < $1.key }) {
         if let text = String(validating: data, as: UTF8.self) {
           texts[name] = text
         } else {
-          errors.append("\(presetPath(name)): The file is not valid UTF-8")
+          errors.append(ConfigError(file: presetPath(name), message: Self.invalidUTF8))
         }
       }
       do {
         let decoded = try Config.decode(toml: text, presets: texts)
-        return .decoded(decoded, errors: errors + decoded.errors.map(describe))
+        return .decoded(decoded, errors: errors + decoded.errors.map(locate))
       } catch {
-        return .failed(describe(error))
+        return .failed(locate(error))
       }
     }
   }
+
+  private static let invalidUTF8 = "The file is not valid UTF-8"
 }
 
 public enum ConfigLoad: Sendable {
   case missing
-  case failed(String)
-  case decoded(DecodedConfig, errors: [String])
-
-  public var event: Event {
-    switch self {
-    case .missing: .configLoaded(.default)
-    case .failed(let message): .configFailed(message)
-    case .decoded(let decoded, let errors): .configLoaded(decoded.config, errors: errors)
-    }
-  }
+  case failed(ConfigError)
+  case decoded(DecodedConfig, errors: [ConfigError])
 }

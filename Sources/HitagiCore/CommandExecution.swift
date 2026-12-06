@@ -57,21 +57,14 @@ extension CoreState {
       }
     case .promote:
       promote(try tiledTarget(window, for: command))
-    case .edit(.balanceSizes):
-      try apply(.balanceSizes, in: targetWorkspace(of: window), window: nil)
-    case .edit(let edit):
-      let current = try target(window)
-      try apply(edit, in: current.workspace, window: current.tile)
-    case .tree(.flatten):
-      try run(.flatten, in: targetWorkspace(of: window), window: nil)
+    case .edit(let command):
+      try apply(command, window: window)
     case .tree(let command):
-      let current = try target(window)
-      try run(command, in: current.workspace, window: current.tile)
+      try apply(command, window: window)
     case .master(let command):
-      try run(command, in: targetWorkspace(of: window))
+      try apply(command, window: window)
     case .scroll(let command):
-      let current = try target(window)
-      try run(command, in: current.workspace, window: current.tile)
+      try apply(command, window: window)
     case .layout(let kinds):
       let name = targetWorkspace(of: window)
       if let layout = workspaces[name]?.layoutKind {
@@ -124,48 +117,23 @@ extension CoreState {
     }
   }
 
-  private mutating func apply(_ edit: LayoutEdit, in name: WorkspaceName, window: WindowID?)
+  private mutating func apply(_ command: some LayoutCommand, window: WindowID?)
     throws(CommandError)
   {
-    guard var engine = workspaces[name]?.engine else { return }
-    let result = engine.apply(edit, to: window, context: layoutContext(for: name))
-    workspaces[name]?.engine = engine
-    try settle(result, of: edit.name, in: name, layout: engine.kind, window: window)
-  }
-
-  private mutating func run(_ command: TreeCommand, in name: WorkspaceName, window: WindowID?)
-    throws(CommandError)
-  {
-    guard let space = workspaces[name] else { return }
-    guard case .tree(var layout) = space.tiling, layout.kind == .tree else {
-      throw .needsLayout(command: command.name, layout: .tree, current: space.layoutKind)
+    let name: WorkspaceName
+    let tile: WindowID?
+    if command.isWorkspaceWide {
+      name = targetWorkspace(of: window)
+      tile = nil
+    } else {
+      let current = try target(window)
+      name = current.workspace
+      tile = current.tile
     }
-    let result = layout.apply(command, to: window, context: layoutContext(for: name))
-    workspaces[name]?.tiling = .tree(layout)
-    try settle(result, of: command.name, in: name, layout: .tree, window: window)
-  }
-
-  private mutating func run(_ command: MasterCommand, in name: WorkspaceName)
-    throws(CommandError)
-  {
-    guard let space = workspaces[name] else { return }
-    guard case .master(var layout) = space.tiling else {
-      throw .needsLayout(command: command.name, layout: .master, current: space.layoutKind)
-    }
-    layout.apply(command, context: layoutContext(for: name))
-    workspaces[name]?.tiling = .master(layout)
-  }
-
-  private mutating func run(_ command: ScrollCommand, in name: WorkspaceName, window: WindowID?)
-    throws(CommandError)
-  {
-    guard let space = workspaces[name] else { return }
-    guard case .scroll(var layout) = space.tiling else {
-      throw .needsLayout(command: command.name, layout: .scroll, current: space.layoutKind)
-    }
-    guard let window else { throw .needsTiledWindow(command: command.name) }
-    layout.apply(command, to: window, context: layoutContext(for: name))
-    workspaces[name]?.tiling = .scroll(layout)
+    guard var tiling = workspaces[name]?.tiling else { return }
+    let result = command.apply(to: &tiling, window: tile, context: layoutContext(for: name))
+    workspaces[name]?.tiling = tiling
+    try settle(result, of: command.name, in: name, layout: tiling.kind, window: tile)
   }
 
   private mutating func settle(
@@ -186,6 +154,8 @@ extension CoreState {
         focus(window)
         workspaces[name]?.selectionDepth = depth
       }
+    case .needsLayout(let required):
+      throw .needsLayout(command: command, layout: required, current: layout)
     case .needsSetting(let setting):
       throw .needsSetting(command: command, setting: setting)
     case .unsupported:

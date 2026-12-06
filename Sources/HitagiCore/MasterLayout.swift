@@ -15,7 +15,6 @@ struct MasterLayout: TilingEngine {
 }
 
 extension MasterLayout {
-  var kind: LayoutKind { .master }
   var tiling: Tiling { .master(self) }
 
   var windows: [WindowID] {

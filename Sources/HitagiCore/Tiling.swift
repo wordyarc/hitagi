@@ -1,5 +1,4 @@
 protocol TilingEngine: Hashable, Sendable, Codable {
-  var kind: LayoutKind { get }
   var windows: [WindowID] { get }
   var tiling: Tiling { get }
   func contains(_ window: WindowID) -> Bool
@@ -45,23 +44,33 @@ extension TilingEngine {
 }
 
 enum Tiling: Hashable, Sendable, Codable {
-  case tree(TreeLayout)
+  case dwindle(TreeLayout)
   case master(MasterLayout)
+  case tree(TreeLayout)
   case scroll(ScrollLayout)
 
   init(_ kind: LayoutKind, windows: [WindowID], context: LayoutContext) {
     switch kind {
-    case .dwindle: self = .tree(TreeLayout(.dwindle, windows: windows, context: context))
+    case .dwindle: self = .dwindle(TreeLayout(.dwindle, windows: windows, context: context))
     case .master: self = .master(MasterLayout(windows: windows))
     case .tree: self = .tree(TreeLayout(.tree, windows: windows, context: context))
     case .scroll: self = .scroll(ScrollLayout(windows: windows, context: context))
     }
   }
 
+  var kind: LayoutKind {
+    switch self {
+    case .dwindle: .dwindle
+    case .master: .master
+    case .tree: .tree
+    case .scroll: .scroll
+    }
+  }
+
   var engine: any TilingEngine {
     get {
       switch self {
-      case .tree(let layout): layout
+      case .dwindle(let layout), .tree(let layout): layout
       case .master(let layout): layout
       case .scroll(let layout): layout
       }
@@ -69,6 +78,53 @@ enum Tiling: Hashable, Sendable, Codable {
     set {
       self = newValue.tiling
     }
+  }
+}
+
+protocol LayoutCommand {
+  var name: String { get }
+  var isWorkspaceWide: Bool { get }
+  func apply(to tiling: inout Tiling, window: WindowID?, context: LayoutContext) -> EditResult
+}
+
+extension LayoutEdit: LayoutCommand {
+  var isWorkspaceWide: Bool { self == .balanceSizes }
+
+  func apply(to tiling: inout Tiling, window: WindowID?, context: LayoutContext) -> EditResult {
+    tiling.engine.apply(self, to: window, context: context)
+  }
+}
+
+extension TreeCommand: LayoutCommand {
+  var isWorkspaceWide: Bool { self == .flatten }
+
+  func apply(to tiling: inout Tiling, window: WindowID?, context: LayoutContext) -> EditResult {
+    guard case .tree(var layout) = tiling else { return .needsLayout(.tree) }
+    let result = layout.apply(self, to: window, context: context)
+    tiling = .tree(layout)
+    return result
+  }
+}
+
+extension MasterCommand: LayoutCommand {
+  var isWorkspaceWide: Bool { true }
+
+  func apply(to tiling: inout Tiling, window: WindowID?, context: LayoutContext) -> EditResult {
+    guard case .master(var layout) = tiling else { return .needsLayout(.master) }
+    layout.apply(self, context: context)
+    tiling = .master(layout)
+    return .done
+  }
+}
+
+extension ScrollCommand: LayoutCommand {
+  var isWorkspaceWide: Bool { false }
+
+  func apply(to tiling: inout Tiling, window: WindowID?, context: LayoutContext) -> EditResult {
+    guard case .scroll(var layout) = tiling else { return .needsLayout(.scroll) }
+    let result = layout.apply(self, to: window, context: context)
+    tiling = .scroll(layout)
+    return result
   }
 }
 
@@ -82,6 +138,7 @@ enum EditResult: Hashable, Sendable {
   case swap(with: WindowID)
   case atEdge(Direction)
   case select(depth: Int)
+  case needsLayout(LayoutKind)
   case needsSetting(String)
   case unsupported
   case needsTiledWindow

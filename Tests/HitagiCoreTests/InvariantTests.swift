@@ -167,10 +167,12 @@ struct InvariantTests {
 
   func checkStructure(of space: Workspace, context: LayoutContext, comment: Comment) {
     switch space.tiling {
-    case .tree(let tree) where tree.style == .tree && !context.settings.tree.normalizes:
+    case .tree(let tree) where !context.settings.tree.normalizes:
       checkKeptTree(tree.root, comment: comment)
     case .tree(let tree):
-      checkTree(tree.root, isRoot: true, alternates: tree.style == .tree, comment: comment)
+      checkTree(tree.root, isRoot: true, alternates: true, comment: comment)
+    case .dwindle(let tree):
+      checkTree(tree.root, isRoot: true, alternates: false, comment: comment)
     case .master(let master):
       #expect(Set(master.windows).count == master.tiles.count, comment)
       #expect(master.tiles.allSatisfy { $0.weight > 0 }, comment)

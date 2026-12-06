@@ -41,9 +41,12 @@ public final class CoreDriver {
   private let configWatcher: ConfigWatcher
   private let accessibility: AccessibilityWatcher
   private let pool: WorkerPool
-  private let persistence: SessionPersistence
+  private let persistence: SessionPersistence?
   private let server: IPCServer
   private let system: SystemObserver
+  private let hotkeys: HotkeyCenter?
+  private let windowList: WindowListSync
+  private let overlays: Overlays?
   private let loop: EventLoop
   private var lifecycle = Lifecycle.idle
   private var recovery: WindowRecovery.Helper?
@@ -60,15 +63,28 @@ public final class CoreDriver {
     pool = WorkerPool(
       mailbox: mailbox, focusRevisions: FocusRevisions(), latency: latency, axQueue: axQueue,
       isReadOnly: options.observesOnly)
-    persistence = SessionPersistence(store: .standard(), queue: utility)
+    persistence =
+      options.observesOnly ? nil : SessionPersistence(store: .standard(), queue: utility)
     let snapshot = StateSnapshot(CoreState(config: .default))
     server = IPCServer(
       path: IPC.socketPath(environment: environment), snapshot: snapshot, latency: latency,
       mailbox: mailbox, configFile: file)
     system = SystemObserver(mailbox: mailbox) { [pool] in pool.handle($0) }
+    hotkeys = options.observesOnly ? nil : HotkeyCenter()
+    windowList = WindowListSync(mailbox: mailbox, queue: utility)
+    overlays =
+      if options.observesOnly {
+        nil
+      } else {
+        Overlays { [mailbox] in
+          mailbox.post(.command(CommandRequest(commands: [.focusWindow($0)])))
+        }
+      }
     loop = EventLoop(
-      options: options, mailbox: mailbox, latency: latency, utility: utility, pool: pool,
-      configWatcher: configWatcher, server: server, snapshot: snapshot, persistence: persistence)
+      mailbox: mailbox, latency: latency, utility: utility, pool: pool,
+      configWatcher: configWatcher, server: server, snapshot: snapshot, persistence: persistence,
+      hotkeys: hotkeys, windowList: windowList, overlays: overlays,
+      recorder: Self.recorder(at: options.recordingURL))
   }
 
   public func start() {
@@ -77,14 +93,16 @@ public final class CoreDriver {
     if !options.observesOnly {
       recovery = WindowRecovery.startHelper()
     }
+    overlays?.start()
     loop.start()
+    windowList.start()
     system.start()
     mailbox.post(.monitorsChanged(Screens.monitors()))
     configWatcher.start()
     for app in NSWorkspace.shared.runningApplications where app.isManagedAtLaunch {
       mailbox.post(.appLaunched(App(app)))
     }
-    if !options.observesOnly, let session = persistence.load() {
+    if let session = persistence?.load() {
       mailbox.post(.sessionRestored(session))
     }
     let accessibility = accessibility
@@ -110,11 +128,15 @@ public final class CoreDriver {
     system.stop()
     server.stop()
     configWatcher.stop()
+    hotkeys?.stop()
+    windowList.stop()
     for timer in timers {
       timer.cancel()
     }
     timers = []
     loop.finish()
+    persistence?.close(saving: loop.sessionToSave)
+    overlays?.stop()
     pool.close { [weak self] in self?.finishTermination() }
     DispatchQueue.main.asyncAfter(deadline: .now() + Self.terminationTimeout) { [weak self] in
       MainActor.assumeIsolated { self?.finishTermination() }
@@ -138,6 +160,16 @@ public final class CoreDriver {
     try file.createIfMissing()
     _ = try await NSWorkspace.shared.open(
       [file.url], withApplicationAt: file.editor, configuration: NSWorkspace.OpenConfiguration())
+  }
+
+  private static func recorder(at url: URL?) -> EventRecorder? {
+    guard let url else { return nil }
+    do {
+      return try EventRecorder(url: url)
+    } catch {
+      Diagnostics.driver.error("Cannot record to \(url.path, privacy: .public): \(error)")
+      return nil
+    }
   }
 
   private func finishTermination() {

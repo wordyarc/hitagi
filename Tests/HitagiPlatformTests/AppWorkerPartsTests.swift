@@ -156,4 +156,18 @@ struct ResponsivenessTests {
     #expect(first)
     #expect(!second)
   }
+
+  @Test func heardNotificationsLastUntilTheAppResponds() {
+    var state = Responsiveness()
+    _ = state.noteTimeout()
+    state.noteNotification()
+    state.noteProbeTimedOut()
+    let afterFailedProbe = state.takeNotificationWhileUnresponsive()
+    state.noteNotification()
+    state.noteResponded()
+    _ = state.noteTimeout()
+    let afterRecovery = state.takeNotificationWhileUnresponsive()
+    #expect(afterFailedProbe)
+    #expect(!afterRecovery)
+  }
 }

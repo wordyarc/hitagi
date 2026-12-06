@@ -173,7 +173,7 @@ struct TOMLTests {
     ("a = 1\r b", 1, 6, "A carriage return must be followed by a line feed"),
   ])
   func errorsPointAtTheProblem(_ text: String, _ line: Int, _ column: Int, _ message: String) {
-    #expect(throws: ConfigError(line: line, column: column, message: message)) {
+    #expect(throws: ConfigDecodingError(line: line, column: column, message: message)) {
       try TOML.parse(text)
     }
   }

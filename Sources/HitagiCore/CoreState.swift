@@ -13,7 +13,7 @@ public struct CoreState: Equatable, Sendable {
   public internal(set) var revision = Revision.initial
   public internal(set) var readiness = Readiness()
   public internal(set) var isSecureInputEnabled = false
-  public internal(set) var configErrors: [String] = []
+  public internal(set) var configErrors: [ConfigError] = []
   var configGeneration = 0
   public internal(set) var presentation: Presentation
   var hasLoadedConfig = false

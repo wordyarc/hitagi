@@ -18,8 +18,8 @@ public enum Event: Hashable, Sendable, Codable {
   case mouseButtonChanged(isPressed: Bool, location: Point)
   case hotkeyPressed(Hotkey)
   case command(CommandRequest)
-  case configLoaded(Config, errors: [String] = [])
-  case configFailed(String)
+  case configLoaded(Config, errors: [ConfigError] = [])
+  case configFailed(ConfigError)
   case sessionRestored(SavedSession)
   case terminationRequested
 }

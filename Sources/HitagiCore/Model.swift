@@ -141,7 +141,7 @@ public struct Workspace: Hashable, Sendable {
     set { tiling.engine = newValue }
   }
 
-  public var layoutKind: LayoutKind { engine.kind }
+  public var layoutKind: LayoutKind { tiling.kind }
   public var windows: [WindowID] { engine.windows + floating }
   public var isEmpty: Bool { floating.isEmpty && engine.isEmpty }
 

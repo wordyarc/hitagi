@@ -20,8 +20,14 @@ extension CoreState {
       ledger.focus.noteRequest(at: revision)
       effects.append(.releaseFocus(revision))
     }
-    ledger.focus.noteTarget(
-      target, updatesRequest: target != nil || workspaces[focusedWorkspace]?.isEmpty == true)
+    if let target {
+      ledger.focus.noteTarget(target)
+    } else {
+      ledger.focus.forgetTarget()
+      if workspaces[focusedWorkspace]?.isEmpty == true {
+        ledger.focus.forgetRequest()
+      }
+    }
     presentation = Presentation(
       status: status, configGeneration: configGeneration, focusedWindow: target,
       covers: parkingCovers(arranged),

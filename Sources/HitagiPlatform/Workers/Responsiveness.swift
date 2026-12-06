@@ -1,38 +1,43 @@
 struct Responsiveness: Hashable, Sendable {
-  private(set) var failedProbes: Int?
-  private var hasHeardFromApp = false
+  private enum State: Hashable, Sendable {
+    case responsive
+    case unresponsive(failedProbes: Int, hasHeardFromApp: Bool)
+  }
+
+  private var state = State.responsive
 
   var isResponsive: Bool {
-    failedProbes == nil
+    state == .responsive
   }
 
   var probeDelay: Double? {
-    failedProbes.map(Backoff.delay(forAttempt:))
+    guard case .unresponsive(let failedProbes, _) = state else { return nil }
+    return Backoff.delay(forAttempt: failedProbes)
   }
 
   mutating func noteTimeout() -> Bool {
     guard isResponsive else { return false }
-    failedProbes = 0
+    state = .unresponsive(failedProbes: 0, hasHeardFromApp: false)
     return true
   }
 
   mutating func noteProbeTimedOut() {
-    failedProbes = failedProbes.map { $0 + 1 }
+    guard case .unresponsive(let failedProbes, let hasHeardFromApp) = state else { return }
+    state = .unresponsive(failedProbes: failedProbes + 1, hasHeardFromApp: hasHeardFromApp)
   }
 
   mutating func noteResponded() {
-    failedProbes = nil
-    hasHeardFromApp = false
+    state = .responsive
   }
 
   mutating func noteNotification() {
-    if !isResponsive {
-      hasHeardFromApp = true
-    }
+    guard case .unresponsive(let failedProbes, _) = state else { return }
+    state = .unresponsive(failedProbes: failedProbes, hasHeardFromApp: true)
   }
 
   mutating func takeNotificationWhileUnresponsive() -> Bool {
-    defer { hasHeardFromApp = false }
-    return hasHeardFromApp
+    guard case .unresponsive(let failedProbes, true) = state else { return false }
+    state = .unresponsive(failedProbes: failedProbes, hasHeardFromApp: false)
+    return true
   }
 }

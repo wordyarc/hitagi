@@ -110,11 +110,11 @@ extension CoreState {
     case .configLoaded(let loaded, let errors):
       load(loaded, effects: &effects)
       finishConfigReload(errors: errors, effects: &effects)
-    case .configFailed(let message):
+    case .configFailed(let error):
       if !hasLoadedConfig {
         load(config, effects: &effects)
       }
-      finishConfigReload(errors: [message], effects: &effects)
+      finishConfigReload(errors: [error], effects: &effects)
     case .sessionRestored(let session):
       restore(session)
     case .terminationRequested:
@@ -222,7 +222,7 @@ extension CoreState {
     }
   }
 
-  mutating func finishConfigReload(errors: [String], effects: inout [Effect]) {
+  mutating func finishConfigReload(errors: [ConfigError], effects: inout [Effect]) {
     configErrors = errors
     configGeneration += 1
     let result = errors.isEmpty ? CommandResult.success : .failure(.configErrors(errors))

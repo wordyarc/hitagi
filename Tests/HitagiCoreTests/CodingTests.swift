@@ -21,6 +21,10 @@ struct CodingTests {
       )),
     .mouseButtonChanged(isPressed: true, location: Point(x: 5, y: 6)),
     .secureInputChanged(isEnabled: true),
+    .configFailed(
+      ConfigError(
+        file: "~/.config/hitagi/hitagi.toml", position: ConfigError.Position(line: 3, column: 7),
+        message: "Expected a value")),
   ])
   func eventsSurviveJSON(_ event: Event) throws {
     let data = try JSONEncoder().encode(event)
@@ -83,7 +87,13 @@ struct CodingTests {
       .unsupported(command: "orientation", layout: .scroll),
       "The scroll layout has no 'orientation'"
     ),
-    (.configErrors(["a:1:1: x", "a:2:1: y"]), "a:1:1: x\na:2:1: y"),
+    (
+      .configErrors([
+        ConfigError(file: "a", position: ConfigError.Position(line: 1, column: 2), message: "x"),
+        ConfigError(file: "b", message: "y"),
+      ]),
+      "a:1:2: x\nb: y"
+    ),
   ])
   func commandErrorsDescribeTheProblem(_ error: CommandError, _ text: String) {
     #expect(error.description == text)

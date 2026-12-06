@@ -247,12 +247,12 @@ actor IPCServer {
         stdout:
           "# There is no \(configFile.displayPath): hitagi runs on preset \(Config.defaultPreset).\n",
         exitCode: 0)
-    case .failed(let message):
-      IPCResponse(stderr: message + "\n", exitCode: 1)
+    case .failed(let error):
+      IPCResponse(stderr: "\(error)\n", exitCode: 1)
     case .decoded(let decoded, let errors):
       IPCResponse(
         stdout: decoded.renderChanges(fileName: configFile.url.lastPathComponent),
-        stderr: errors.map { $0 + "\n" }.joined(), exitCode: errors.isEmpty ? 0 : 1)
+        stderr: errors.map { "\($0)\n" }.joined(), exitCode: errors.isEmpty ? 0 : 1)
     }
   }
 

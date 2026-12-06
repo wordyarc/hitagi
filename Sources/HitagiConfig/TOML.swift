@@ -34,7 +34,7 @@ struct TOMLTable: Equatable, Sendable {
 }
 
 enum TOML {
-  static func parse(_ text: String) throws(ConfigError) -> TOMLTable {
+  static func parse(_ text: String) throws(ConfigDecodingError) -> TOMLTable {
     var parser = TOMLParser(text)
     return try parser.parseDocument()
   }
@@ -123,7 +123,7 @@ private struct TOMLParser {
     self.scalars = scalars
   }
 
-  mutating func parseDocument() throws(ConfigError) -> TOMLTable {
+  mutating func parseDocument() throws(ConfigDecodingError) -> TOMLTable {
     let root = TableBuilder(origin: .header, position: position, path: [])
     var table = root
     while true {
@@ -168,12 +168,14 @@ private struct TOMLParser {
     return true
   }
 
-  private mutating func expect(_ scalar: Unicode.Scalar, _ message: String) throws(ConfigError) {
+  private mutating func expect(_ scalar: Unicode.Scalar, _ message: String)
+    throws(ConfigDecodingError)
+  {
     guard consume(scalar) else { throw error(message) }
   }
 
-  private func error(_ message: String, at position: TOMLPosition? = nil) -> ConfigError {
-    ConfigError(message, at: position ?? self.position)
+  private func error(_ message: String, at position: TOMLPosition? = nil) -> ConfigDecodingError {
+    ConfigDecodingError(message, at: position ?? self.position)
   }
 
   private mutating func skipWhitespace() {
@@ -189,7 +191,7 @@ private struct TOMLParser {
     }
   }
 
-  private mutating func consumeNewline() throws(ConfigError) -> Bool {
+  private mutating func consumeNewline() throws(ConfigDecodingError) -> Bool {
     if consume("\n") { return true }
     guard current == "\r" else { return false }
     guard peek(1) == "\n" else { throw error("A carriage return must be followed by a line feed") }
@@ -197,21 +199,23 @@ private struct TOMLParser {
     return true
   }
 
-  private mutating func skipBlankLines() throws(ConfigError) {
+  private mutating func skipBlankLines() throws(ConfigDecodingError) {
     repeat {
       skipWhitespace()
       skipComment()
     } while try consumeNewline()
   }
 
-  private mutating func finishLine() throws(ConfigError) {
+  private mutating func finishLine() throws(ConfigDecodingError) {
     skipWhitespace()
     skipComment()
     guard let scalar = current, try !consumeNewline() else { return }
     throw error("Expected the end of the line, found '\(scalar)'")
   }
 
-  private mutating func parseHeader(in root: TableBuilder) throws(ConfigError) -> TableBuilder {
+  private mutating func parseHeader(in root: TableBuilder) throws(ConfigDecodingError)
+    -> TableBuilder
+  {
     let start = position
     advance()
     let isArray = consume("[")
@@ -249,7 +253,7 @@ private struct TOMLParser {
     }
   }
 
-  private func parentTable(of key: [KeyPart], in root: TableBuilder) throws(ConfigError)
+  private func parentTable(of key: [KeyPart], in root: TableBuilder) throws(ConfigDecodingError)
     -> TableBuilder
   {
     var table = root
@@ -272,7 +276,7 @@ private struct TOMLParser {
     return table
   }
 
-  private mutating func parseKeyValue(into table: TableBuilder) throws(ConfigError) {
+  private mutating func parseKeyValue(into table: TableBuilder) throws(ConfigDecodingError) {
     let key = try parseKey()
     try expect("=", "Expected '=' after '\(path(of: key, in: table))'")
     skipWhitespace()
@@ -303,7 +307,7 @@ private struct TOMLParser {
     (table.path + key.map(\.name)).joined(separator: ".")
   }
 
-  private mutating func parseKey() throws(ConfigError) -> [KeyPart] {
+  private mutating func parseKey() throws(ConfigDecodingError) -> [KeyPart] {
     var parts: [KeyPart] = []
     repeat {
       skipWhitespace()
@@ -330,7 +334,7 @@ private struct TOMLParser {
     return parts
   }
 
-  private mutating func parseValue() throws(ConfigError) -> TOMLItem {
+  private mutating func parseValue() throws(ConfigDecodingError) -> TOMLItem {
     let start = position
     let value: TOMLValue
     switch current {
@@ -363,7 +367,7 @@ private struct TOMLParser {
     return TOMLItem(value: value, position: start)
   }
 
-  private mutating func parseArray() throws(ConfigError) -> [TOMLItem] {
+  private mutating func parseArray() throws(ConfigDecodingError) -> [TOMLItem] {
     advance()
     var items: [TOMLItem] = []
     while true {
@@ -376,7 +380,7 @@ private struct TOMLParser {
     }
   }
 
-  private mutating func parseInlineTable() throws(ConfigError) -> TOMLTable {
+  private mutating func parseInlineTable() throws(ConfigDecodingError) -> TOMLTable {
     let table = TableBuilder(origin: .dotted, position: position, path: [])
     advance()
     while true {
@@ -389,7 +393,9 @@ private struct TOMLParser {
     }
   }
 
-  private mutating func parseBasicString(allowsMultiline: Bool) throws(ConfigError) -> String {
+  private mutating func parseBasicString(allowsMultiline: Bool) throws(ConfigDecodingError)
+    -> String
+  {
     let start = position
     let isMultiline = peek(1) == "\"" && peek(2) == "\""
     guard !isMultiline || allowsMultiline else {
@@ -437,7 +443,9 @@ private struct TOMLParser {
     }
   }
 
-  private mutating func parseLiteralString(allowsMultiline: Bool) throws(ConfigError) -> String {
+  private mutating func parseLiteralString(allowsMultiline: Bool) throws(ConfigDecodingError)
+    -> String
+  {
     let start = position
     let isMultiline = peek(1) == "'" && peek(2) == "'"
     guard !isMultiline || allowsMultiline else {
@@ -470,7 +478,7 @@ private struct TOMLParser {
     }
   }
 
-  private mutating func closingQuotes(_ quote: Unicode.Scalar) throws(ConfigError) -> Int? {
+  private mutating func closingQuotes(_ quote: Unicode.Scalar) throws(ConfigDecodingError) -> Int? {
     var count = 0
     while peek(count) == quote {
       count += 1
@@ -481,7 +489,9 @@ private struct TOMLParser {
     return count - 3
   }
 
-  private mutating func parseEscape(at start: TOMLPosition) throws(ConfigError) -> Unicode.Scalar {
+  private mutating func parseEscape(at start: TOMLPosition) throws(ConfigDecodingError)
+    -> Unicode.Scalar
+  {
     guard let scalar = current, scalar != "\n", scalar != "\r" else {
       throw error("Unterminated escape", at: start)
     }
@@ -502,7 +512,8 @@ private struct TOMLParser {
     }
   }
 
-  private mutating func parseHexEscape(digits: Int, at start: TOMLPosition) throws(ConfigError)
+  private mutating func parseHexEscape(digits: Int, at start: TOMLPosition)
+    throws(ConfigDecodingError)
     -> Unicode.Scalar
   {
     var value: UInt32 = 0

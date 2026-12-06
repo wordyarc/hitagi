@@ -1,7 +1,7 @@
 import Foundation
 import HitagiCore
 
-public struct ConfigError: Error, Hashable, Sendable, CustomStringConvertible {
+public struct ConfigDecodingError: Error, Hashable, Sendable, CustomStringConvertible {
   public var line: Int
   public var column: Int
   public var message: String
@@ -25,7 +25,7 @@ public struct ConfigError: Error, Hashable, Sendable, CustomStringConvertible {
 
 public struct DecodedConfig: Sendable {
   public let config: Config
-  public let errors: [ConfigError]
+  public let errors: [ConfigDecodingError]
   public let preset: String
   let changes: ConfigChanges
 
@@ -48,7 +48,7 @@ public struct DecodedConfig: Sendable {
 
 extension Config {
   public static func decode(toml text: String, presets: [String: String] = [:])
-    throws(ConfigError) -> DecodedConfig
+    throws(ConfigDecodingError) -> DecodedConfig
   {
     let root = try TOML.parse(text)
     var decoder = ConfigDecoder(config: .defaultSettings)
@@ -59,13 +59,13 @@ extension Config {
       changes: decoder.changes)
   }
 
-  init(toml text: String, presets: [String: String] = [:]) throws(ConfigError) {
+  init(toml text: String, presets: [String: String] = [:]) throws(ConfigDecodingError) {
     let decoded = try Config.decode(toml: text, presets: presets)
     if let error = decoded.errors.first { throw error }
     self = decoded.config
   }
 
-  init(toml text: String, base: Config) throws(ConfigError) {
+  init(toml text: String, base: Config) throws(ConfigDecodingError) {
     var decoder = ConfigDecoder(config: base)
     decoder.decode(try TOML.parse(text), from: nil)
     if let error = decoder.errors.first { throw error }
@@ -75,7 +75,7 @@ extension Config {
 
 private struct ConfigDecoder {
   private(set) var config: Config
-  private(set) var errors: [ConfigError] = []
+  private(set) var errors: [ConfigDecodingError] = []
   private(set) var changes = ConfigChanges()
   private(set) var preset = Config.defaultPreset
   private var origin: ConfigChanges.Origin?
@@ -88,11 +88,11 @@ private struct ConfigDecoder {
   mutating func applyPreset(_ entry: TOMLTable.Entry?, presets: [String: String]) {
     var failedText: String?
     if let entry {
-      do throws(ConfigError) {
+      do throws(ConfigDecodingError) {
         let name = try entry.item.string("preset")
         guard let text = presets[name] ?? Config.builtInPresets[name] else {
           let names = Set(presets.keys).union(Config.builtInPresets.keys).sorted()
-          throw ConfigError(
+          throw ConfigDecodingError(
             "Unknown preset '\(name)'; the presets are \(names.joined(separator: ", "))",
             at: entry.item.position)
         }
@@ -116,7 +116,7 @@ private struct ConfigDecoder {
   }
 
   private mutating func parse(_ text: String, ofPreset name: String) -> TOMLTable? {
-    do throws(ConfigError) {
+    do throws(ConfigDecodingError) {
       return try TOML.parse(text)
     } catch {
       var error = error
@@ -138,7 +138,7 @@ private struct ConfigDecoder {
       knownModes.formUnion(modes.entries.map { ModeName(rawValue: $0.key) })
     }
     for entry in root.entries {
-      do throws(ConfigError) {
+      do throws(ConfigDecodingError) {
         try decode(entry)
       } catch {
         report(error)
@@ -146,7 +146,7 @@ private struct ConfigDecoder {
     }
   }
 
-  private mutating func report(_ error: ConfigError) {
+  private mutating func report(_ error: ConfigDecodingError) {
     var error = error
     if case .preset(let name) = origin {
       error.preset = name
@@ -163,12 +163,12 @@ private struct ConfigDecoder {
     changes.set(path, to: value, from: origin)
   }
 
-  private mutating func decode(_ entry: TOMLTable.Entry) throws(ConfigError) {
+  private mutating func decode(_ entry: TOMLTable.Entry) throws(ConfigDecodingError) {
     let item = entry.item
     switch entry.key {
     case "preset":
       guard origin == .file else {
-        throw ConfigError("Only your own file can set 'preset'", at: entry.position)
+        throw ConfigDecodingError("Only your own file can set 'preset'", at: entry.position)
       }
     case "gaps":
       try gaps(item)
@@ -184,11 +184,11 @@ private struct ConfigDecoder {
     case "rule":
       try rules(item)
     default:
-      throw ConfigError("Unknown key '\(entry.key)'", at: entry.position)
+      throw ConfigDecodingError("Unknown key '\(entry.key)'", at: entry.position)
     }
   }
 
-  private mutating func gaps(_ item: TOMLItem) throws(ConfigError) {
+  private mutating func gaps(_ item: TOMLItem) throws(ConfigDecodingError) {
     switch item.value {
     case .integer, .float:
       let gap = try item.length("gaps")
@@ -198,7 +198,7 @@ private struct ConfigDecoder {
       record(["gaps", "outer"], config.outerGaps.rendered)
     case .table(let table):
       for entry in table.entries {
-        do throws(ConfigError) {
+        do throws(ConfigDecodingError) {
           switch entry.key {
           case "inner":
             config.innerGap = try entry.item.length("gaps.inner")
@@ -207,24 +207,25 @@ private struct ConfigDecoder {
             try outerGaps(entry.item)
             record(["gaps", "outer"], config.outerGaps.rendered)
           default:
-            throw ConfigError("Unknown key 'gaps.\(entry.key)'", at: entry.position)
+            throw ConfigDecodingError("Unknown key 'gaps.\(entry.key)'", at: entry.position)
           }
         } catch {
           report(error)
         }
       }
     default:
-      throw ConfigError("'gaps' must be a number or a table of inner and outer", at: item.position)
+      throw ConfigDecodingError(
+        "'gaps' must be a number or a table of inner and outer", at: item.position)
     }
   }
 
-  private mutating func outerGaps(_ item: TOMLItem) throws(ConfigError) {
+  private mutating func outerGaps(_ item: TOMLItem) throws(ConfigDecodingError) {
     switch item.value {
     case .integer, .float:
       config.outerGaps = Insets(all: try item.length("gaps.outer"))
     case .table(let table):
       for entry in table.entries {
-        do throws(ConfigError) {
+        do throws(ConfigDecodingError) {
           let name = "gaps.outer.\(entry.key)"
           let side: WritableKeyPath<Insets, Double>
           switch entry.key {
@@ -232,7 +233,7 @@ private struct ConfigDecoder {
           case "left": side = \.left
           case "bottom": side = \.bottom
           case "right": side = \.right
-          default: throw ConfigError("Unknown key '\(name)'", at: entry.position)
+          default: throw ConfigDecodingError("Unknown key '\(name)'", at: entry.position)
           }
           config.outerGaps[keyPath: side] = try entry.item.length(name)
         } catch {
@@ -240,31 +241,33 @@ private struct ConfigDecoder {
         }
       }
     default:
-      throw ConfigError(
+      throw ConfigDecodingError(
         "'gaps.outer' must be a number or a table of top, left, bottom and right",
         at: item.position)
     }
   }
 
-  private mutating func layout(_ item: TOMLItem) throws(ConfigError) {
+  private mutating func layout(_ item: TOMLItem) throws(ConfigDecodingError) {
     for entry in try item.table("layout").entries {
       let path = ["layout", entry.key]
-      do throws(ConfigError) {
+      do throws(ConfigDecodingError) {
         switch entry.key {
         case "default":
           config.layout.defaultKind = try entry.item.layoutKind(path.dotted)
           record(path, entry.item)
         case "dwindle":
-          try fields(of: entry.item, at: path) { (decoder, field, path) throws(ConfigError) in
+          try fields(of: entry.item, at: path) {
+            (decoder, field, path) throws(ConfigDecodingError) in
             switch field.key {
             case "new-window":
               decoder.config.layout.dwindle.placesNewWindowFirst = try field.item.choice(
                 path.dotted, [("after", false), ("before", true)])
-            default: throw ConfigError("Unknown key '\(path.dotted)'", at: field.position)
+            default: throw ConfigDecodingError("Unknown key '\(path.dotted)'", at: field.position)
             }
           }
         case "master":
-          try fields(of: entry.item, at: path) { (decoder, field, path) throws(ConfigError) in
+          try fields(of: entry.item, at: path) {
+            (decoder, field, path) throws(ConfigDecodingError) in
             switch field.key {
             case "master-position":
               decoder.config.layout.master.position = try field.item.choice(
@@ -280,22 +283,24 @@ private struct ConfigDecoder {
             case "new-window":
               decoder.config.layout.master.placesNewWindowInMaster = try field.item.choice(
                 path.dotted, [("stack", false), ("master", true)])
-            default: throw ConfigError("Unknown key '\(path.dotted)'", at: field.position)
+            default: throw ConfigDecodingError("Unknown key '\(path.dotted)'", at: field.position)
             }
           }
         case "tree":
-          try fields(of: entry.item, at: path) { (decoder, field, path) throws(ConfigError) in
+          try fields(of: entry.item, at: path) {
+            (decoder, field, path) throws(ConfigDecodingError) in
             switch field.key {
             case "orientation":
               decoder.config.layout.tree.orientation = try field.item.choice(
                 path.dotted, [("auto", nil), ("horizontal", .horizontal), ("vertical", .vertical)])
             case "normalize":
               decoder.config.layout.tree.normalizes = try field.item.bool(path.dotted)
-            default: throw ConfigError("Unknown key '\(path.dotted)'", at: field.position)
+            default: throw ConfigDecodingError("Unknown key '\(path.dotted)'", at: field.position)
             }
           }
         case "scroll":
-          try fields(of: entry.item, at: path) { (decoder, field, path) throws(ConfigError) in
+          try fields(of: entry.item, at: path) {
+            (decoder, field, path) throws(ConfigDecodingError) in
             switch field.key {
             case "column-width":
               decoder.config.layout.scroll.columnWidth = try field.item.share(
@@ -303,11 +308,11 @@ private struct ConfigDecoder {
             case "preset-column-widths":
               decoder.config.layout.scroll.presetColumnWidths = try field.item.shares(
                 path.dotted, within: columnWidths)
-            default: throw ConfigError("Unknown key '\(path.dotted)'", at: field.position)
+            default: throw ConfigDecodingError("Unknown key '\(path.dotted)'", at: field.position)
             }
           }
         default:
-          throw ConfigError("Unknown key '\(path.dotted)'", at: entry.position)
+          throw ConfigDecodingError("Unknown key '\(path.dotted)'", at: entry.position)
         }
       } catch {
         report(error)
@@ -317,10 +322,10 @@ private struct ConfigDecoder {
 
   private mutating func fields(
     of item: TOMLItem, at path: [String],
-    _ decode: (inout ConfigDecoder, TOMLTable.Entry, [String]) throws(ConfigError) -> Void
-  ) throws(ConfigError) {
+    _ decode: (inout ConfigDecoder, TOMLTable.Entry, [String]) throws(ConfigDecodingError) -> Void
+  ) throws(ConfigDecodingError) {
     for field in try item.table(path.dotted).entries {
-      do throws(ConfigError) {
+      do throws(ConfigDecodingError) {
         try decode(&self, field, path + [field.key])
         record(path + [field.key], field.item)
       } catch {
@@ -329,21 +334,21 @@ private struct ConfigDecoder {
     }
   }
 
-  private mutating func workspaces(_ item: TOMLItem) throws(ConfigError) {
+  private mutating func workspaces(_ item: TOMLItem) throws(ConfigDecodingError) {
     for entry in try item.table("workspace").entries {
-      do throws(ConfigError) {
+      do throws(ConfigDecodingError) {
         guard !entry.key.isEmpty else {
-          throw ConfigError("Workspace names must not be empty", at: entry.position)
+          throw ConfigDecodingError("Workspace names must not be empty", at: entry.position)
         }
         let name = WorkspaceName(rawValue: entry.key)
         var settings = config.settings(of: name) ?? WorkspaceSettings(name: name)
         try fields(of: entry.item, at: ["workspace", entry.key]) {
-          (_, field, path) throws(ConfigError) in
+          (_, field, path) throws(ConfigDecodingError) in
           switch field.key {
           case "monitor": settings.monitor = try field.item.monitor(path.dotted)
           case "persistent": settings.isPersistent = try field.item.bool(path.dotted)
           case "layout": settings.layout = try field.item.layoutKind(path.dotted)
-          default: throw ConfigError("Unknown key '\(path.dotted)'", at: field.position)
+          default: throw ConfigDecodingError("Unknown key '\(path.dotted)'", at: field.position)
           }
         }
         if let index = config.workspaces.firstIndex(where: { $0.name == name }) {
@@ -358,7 +363,7 @@ private struct ConfigDecoder {
   }
 
   private func commands(_ item: TOMLItem, _ name: String, allowsEmpty: Bool)
-    throws(ConfigError) -> [Command]
+    throws(ConfigDecodingError) -> [Command]
   {
     var commands: [Command] = []
     for (text, position) in try item.strings(name) {
@@ -366,30 +371,30 @@ private struct ConfigDecoder {
       do {
         parsed = try Command.parse(text)
       } catch {
-        throw ConfigError("\(error) in '\(name)'", at: position)
+        throw ConfigDecodingError("\(error) in '\(name)'", at: position)
       }
       for case .mode(let mode) in parsed where !knownModes.contains(mode) {
-        throw ConfigError("Unknown mode '\(mode)' in '\(name)'", at: position)
+        throw ConfigDecodingError("Unknown mode '\(mode)' in '\(name)'", at: position)
       }
       commands += parsed
     }
     guard allowsEmpty || !commands.isEmpty else {
-      throw ConfigError("'\(name)' has no commands", at: item.position)
+      throw ConfigDecodingError("'\(name)' has no commands", at: item.position)
     }
     return commands
   }
 
-  private mutating func modes(_ item: TOMLItem) throws(ConfigError) {
+  private mutating func modes(_ item: TOMLItem) throws(ConfigDecodingError) {
     for entry in try item.table("mode").entries {
-      do throws(ConfigError) {
+      do throws(ConfigDecodingError) {
         guard !entry.key.isEmpty else {
-          throw ConfigError("Mode names must not be empty", at: entry.position)
+          throw ConfigDecodingError("Mode names must not be empty", at: entry.position)
         }
         let mode = ModeName(rawValue: entry.key)
         let table = try entry.item.table("mode.\(mode)")
         var bindings = config.bindings(in: mode)
         for field in table.entries where field.key == "clear-bindings" {
-          do throws(ConfigError) {
+          do throws(ConfigDecodingError) {
             if try field.item.bool("mode.\(mode).clear-bindings") {
               bindings = []
               changes.remove(under: ["mode", mode.rawValue, "binding"])
@@ -400,9 +405,10 @@ private struct ConfigDecoder {
           }
         }
         for field in table.entries where field.key != "clear-bindings" {
-          do throws(ConfigError) {
+          do throws(ConfigDecodingError) {
             guard field.key == "binding" else {
-              throw ConfigError("Unknown key 'mode.\(mode).\(field.key)'", at: field.position)
+              throw ConfigDecodingError(
+                "Unknown key 'mode.\(mode).\(field.key)'", at: field.position)
             }
             try merge(field.item, in: mode, into: &bindings)
           } catch {
@@ -422,19 +428,19 @@ private struct ConfigDecoder {
 
   private mutating func merge(
     _ item: TOMLItem, in mode: ModeName, into bindings: inout [Keybinding]
-  ) throws(ConfigError) {
+  ) throws(ConfigDecodingError) {
     let name = "mode.\(mode).binding"
     var seen: Set<Hotkey> = []
     for entry in try item.table(name).entries {
-      do throws(ConfigError) {
+      do throws(ConfigDecodingError) {
         let hotkey: Hotkey
         do {
           hotkey = try Hotkey(parsing: entry.key)
         } catch {
-          throw ConfigError(error.description, at: entry.position)
+          throw ConfigDecodingError(error.description, at: entry.position)
         }
         guard seen.insert(hotkey).inserted else {
-          throw ConfigError(
+          throw ConfigDecodingError(
             "Hotkey '\(hotkey)' is bound more than once in '\(name)'", at: entry.position)
         }
         if entry.item.value == .string("unbind") {
@@ -455,12 +461,12 @@ private struct ConfigDecoder {
     }
   }
 
-  private mutating func rules(_ item: TOMLItem) throws(ConfigError) {
+  private mutating func rules(_ item: TOMLItem) throws(ConfigDecodingError) {
     guard case .array(let elements) = item.value else {
-      throw ConfigError("'rule' must be written as [[rule]] tables", at: item.position)
+      throw ConfigDecodingError("'rule' must be written as [[rule]] tables", at: item.position)
     }
     for element in elements {
-      do throws(ConfigError) {
+      do throws(ConfigDecodingError) {
         let table = try element.table("rule")
         config.windowRules.append(try rule(table, at: element.position))
         if let origin {
@@ -472,7 +478,7 @@ private struct ConfigDecoder {
     }
   }
 
-  private func rule(_ table: TOMLTable, at position: TOMLPosition) throws(ConfigError)
+  private func rule(_ table: TOMLTable, at position: TOMLPosition) throws(ConfigDecodingError)
     -> WindowRule
   {
     var rule = WindowRule(actions: [])
@@ -488,7 +494,7 @@ private struct ConfigDecoder {
         do {
           rule.titlePattern = try TitlePattern(pattern)
         } catch {
-          throw ConfigError(
+          throw ConfigDecodingError(
             "Invalid regular expression in '\(field)': \(error.localizedDescription)",
             at: entry.item.position)
         }
@@ -499,17 +505,17 @@ private struct ConfigDecoder {
           rule.actions.append(try action(text, field, at: position))
         }
       default:
-        throw ConfigError("Unknown key '\(field)'", at: entry.position)
+        throw ConfigDecodingError("Unknown key '\(field)'", at: entry.position)
       }
     }
     guard !rule.actions.isEmpty else {
-      throw ConfigError("A rule needs an 'action'", at: position)
+      throw ConfigDecodingError("A rule needs an 'action'", at: position)
     }
     return rule
   }
 
   private func action(_ text: String, _ name: String, at position: TOMLPosition)
-    throws(ConfigError) -> WindowRule.Action
+    throws(ConfigDecodingError) -> WindowRule.Action
   {
     let words = text.split(whereSeparator: \.isWhitespace).map(String.init)
     switch (words.first, words.count) {
@@ -518,7 +524,7 @@ private struct ConfigDecoder {
     case ("ignore"?, 1): return .ignore
     case ("workspace"?, 2): return .moveToWorkspace(WorkspaceName(rawValue: words[1]))
     default:
-      throw ConfigError(
+      throw ConfigDecodingError(
         "Unknown action '\(text)' in '\(name)': expected float, tile, ignore or workspace <name>",
         at: position)
     }
@@ -532,19 +538,21 @@ extension [String] {
 private let columnWidths = 5...100
 
 extension TOMLItem {
-  fileprivate func length(_ name: String) throws(ConfigError) -> Double {
+  fileprivate func length(_ name: String) throws(ConfigDecodingError) -> Double {
     let number: Double
     switch value {
     case .integer(let integer): number = Double(integer)
     case .float(let float) where float.isFinite: number = float
-    default: throw ConfigError("'\(name)' must be a number", at: position)
+    default: throw ConfigDecodingError("'\(name)' must be a number", at: position)
     }
-    guard number >= 0 else { throw ConfigError("'\(name)' must not be negative", at: position) }
+    guard number >= 0 else {
+      throw ConfigDecodingError("'\(name)' must not be negative", at: position)
+    }
     return number
   }
 
   fileprivate func share(_ name: String, within range: ClosedRange<Int> = 5...95)
-    throws(ConfigError) -> Double
+    throws(ConfigDecodingError) -> Double
   {
     if case .string(let text) = value, text.hasSuffix("%"),
       let percent = Double(text.dropLast()),
@@ -552,16 +560,17 @@ extension TOMLItem {
     {
       return percent / 100
     }
-    throw ConfigError(
+    throw ConfigDecodingError(
       "'\(name)' must be a percentage from \(range.lowerBound)% to \(range.upperBound)%, such as \"55%\"",
       at: position)
   }
 
-  fileprivate func shares(_ name: String, within range: ClosedRange<Int>) throws(ConfigError)
+  fileprivate func shares(_ name: String, within range: ClosedRange<Int>)
+    throws(ConfigDecodingError)
     -> [Double]
   {
     guard case .array(let items) = value, !items.isEmpty else {
-      throw ConfigError(
+      throw ConfigDecodingError(
         "'\(name)' must be a non-empty array of percentages, such as [\"50%\", \"100%\"]",
         at: position)
     }
@@ -572,52 +581,52 @@ extension TOMLItem {
     return shares
   }
 
-  fileprivate func count(_ name: String) throws(ConfigError) -> Int {
+  fileprivate func count(_ name: String) throws(ConfigDecodingError) -> Int {
     guard case .integer(let count) = value, count >= 1 else {
-      throw ConfigError("'\(name)' must be a whole number from 1", at: position)
+      throw ConfigDecodingError("'\(name)' must be a whole number from 1", at: position)
     }
     return count
   }
 
-  fileprivate func layoutKind(_ name: String) throws(ConfigError) -> LayoutKind {
+  fileprivate func layoutKind(_ name: String) throws(ConfigDecodingError) -> LayoutKind {
     try choice(name, LayoutKind.allCases.map { ($0.rawValue, $0) })
   }
 
-  fileprivate func monitor(_ name: String) throws(ConfigError) -> MonitorPattern {
+  fileprivate func monitor(_ name: String) throws(ConfigDecodingError) -> MonitorPattern {
     switch value {
     case .integer(let index) where index >= 1:
       return .index(index)
     case .string(let text) where !text.isEmpty:
       return MonitorPattern(text)
     default:
-      throw ConfigError(
+      throw ConfigDecodingError(
         "'\(name)' must be \"main\", \"secondary\", a monitor name or a number from 1",
         at: position)
     }
   }
 
-  fileprivate func bool(_ name: String) throws(ConfigError) -> Bool {
+  fileprivate func bool(_ name: String) throws(ConfigDecodingError) -> Bool {
     guard case .boolean(let flag) = value else {
-      throw ConfigError("'\(name)' must be true or false", at: position)
+      throw ConfigDecodingError("'\(name)' must be true or false", at: position)
     }
     return flag
   }
 
-  func string(_ name: String) throws(ConfigError) -> String {
+  func string(_ name: String) throws(ConfigDecodingError) -> String {
     guard case .string(let text) = value else {
-      throw ConfigError("'\(name)' must be a string", at: position)
+      throw ConfigDecodingError("'\(name)' must be a string", at: position)
     }
     return text
   }
 
-  fileprivate func table(_ name: String) throws(ConfigError) -> TOMLTable {
+  fileprivate func table(_ name: String) throws(ConfigDecodingError) -> TOMLTable {
     guard case .table(let table) = value else {
-      throw ConfigError("'\(name)' must be a table", at: position)
+      throw ConfigDecodingError("'\(name)' must be a table", at: position)
     }
     return table
   }
 
-  fileprivate func strings(_ name: String) throws(ConfigError) -> [(String, TOMLPosition)] {
+  fileprivate func strings(_ name: String) throws(ConfigDecodingError) -> [(String, TOMLPosition)] {
     let message = "'\(name)' must be a string or an array of strings"
     switch value {
     case .string(let text):
@@ -626,23 +635,23 @@ extension TOMLItem {
       var strings: [(String, TOMLPosition)] = []
       for item in items {
         guard case .string(let text) = item.value else {
-          throw ConfigError(message, at: item.position)
+          throw ConfigDecodingError(message, at: item.position)
         }
         strings.append((text, item.position))
       }
       return strings
     default:
-      throw ConfigError(message, at: position)
+      throw ConfigDecodingError(message, at: position)
     }
   }
 
   fileprivate func choice<Option>(_ name: String, _ options: [(String, Option)])
-    throws(ConfigError) -> Option
+    throws(ConfigDecodingError) -> Option
   {
     if case .string(let text) = value, let option = options.first(where: { $0.0 == text }) {
       return option.1
     }
     let names = options.map { "\"\($0.0)\"" }.joined(separator: ", ")
-    throw ConfigError("'\(name)' must be one of \(names)", at: position)
+    throw ConfigDecodingError("'\(name)' must be one of \(names)", at: position)
   }
 }

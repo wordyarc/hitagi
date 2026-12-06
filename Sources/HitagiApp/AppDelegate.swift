@@ -162,7 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       button.imagePosition = .imageLeading
     }
     accessibilityItem.isHidden = status?.isAccessibilityGranted ?? true
-    configErrorItem.title = configErrors.first ?? ""
+    configErrorItem.title = configErrors.first?.description ?? ""
     configErrorItem.subtitle =
       configErrors.count > 1
       ? "and \(configErrors.count - 1) more; hitagi-cli config show lists them all" : nil

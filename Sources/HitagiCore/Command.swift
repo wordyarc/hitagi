@@ -180,7 +180,7 @@ public enum CommandError: Error, Hashable, Sendable, CustomStringConvertible {
   case needsLayout(command: String, layout: LayoutKind, current: LayoutKind)
   case needsSetting(command: String, setting: String)
   case unsupported(command: String, layout: LayoutKind)
-  case configErrors([String])
+  case configErrors([ConfigError])
 
   public var description: String {
     switch self {
@@ -199,7 +199,7 @@ public enum CommandError: Error, Hashable, Sendable, CustomStringConvertible {
       "'\(command)' needs the \(layout.rawValue) layout; this workspace uses \(current.rawValue)"
     case .needsSetting(let command, let setting): "'\(command)' needs \(setting)"
     case .unsupported(let command, let layout): "The \(layout.rawValue) layout has no '\(command)'"
-    case .configErrors(let errors): errors.joined(separator: "\n")
+    case .configErrors(let errors): errors.map(\.description).joined(separator: "\n")
     }
   }
 }
