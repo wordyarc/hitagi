@@ -90,6 +90,9 @@ struct DwindleTests {
     try state.run("promote")
     #expect(state.tree() == "h[3 v[2 1]]")
     #expect(state.focusedWindow == window(3))
+    try state.run("promote")
+    #expect(state.tree() == "h[2 v[3 1]]")
+    #expect(state.focusedWindow == window(2))
   }
 
   @Test func hotkeysRunTheRestOfTheirCommandsAfterOneDoesNothing() {
@@ -159,13 +162,23 @@ struct MasterTests {
     #expect(tall.tree() == "v[h[1] h[2 3]]")
   }
 
-  @Test func promoteSwapsWithTheMaster() throws {
-    var state = CoreState.make(config: config(.master), windows: [1, 2, 3])
+  @Test func promotePushesTheWindowToTheTopLikeZoomInDwm() throws {
+    var state = CoreState.make(config: config(.master), windows: [1, 2, 3, 4])
+    try state.run("focus --window-id 3")
     try state.run("promote")
-    #expect(state.tree() == "h[v[3] v[2 1]]")
+    #expect(state.tree() == "h[v[3] v[1 2 4]]")
     #expect(state.focusedWindow == window(3))
     try state.run("promote")
-    #expect(state.tree() == "h[v[2] v[3 1]]")
+    #expect(state.tree() == "h[v[1] v[3 2 4]]")
+    #expect(state.focusedWindow == window(1))
+  }
+
+  @Test func promoteLeavesWindowsOutOfTheLayoutInTheirPlaces() throws {
+    var state = CoreState.make(config: config(.master), windows: [1, 2, 3, 4])
+    state.send(.windowMinimizedChanged(window(2), isMinimized: true))
+    try state.run("focus --window-id 4")
+    try state.run("promote")
+    #expect(state.masterLayout("1")?.windows == [4, 2, 1, 3].map(window))
   }
 
   @Test func theNextWindowStandsInForAMissingMaster() {

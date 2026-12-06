@@ -26,6 +26,7 @@ enum LayoutEdit: Hashable, Sendable {
   case masterCount(Adjustment<Int>)
   case consumeOrExpel(Direction)
   case columnWidth(ColumnWidth)
+  case maximizeColumn(Toggle)
   case centerColumn
 }
 
@@ -145,6 +146,14 @@ extension Tiling {
       tree: { $0.swap(first, second) },
       master: { $0.swap(first, second) },
       strip: { $0.swap(first, second) })
+  }
+
+  mutating func promote(_ window: WindowID, context: LayoutContext) {
+    let first = windows.first(where: context.tiled.contains)
+    update(
+      tree: { if let first { $0.swap(window, first) } },
+      master: { $0.promote(window, context: context) },
+      strip: { if let first { $0.swap(window, first) } })
   }
 
   mutating func replace(_ window: WindowID, with replacement: WindowID) {

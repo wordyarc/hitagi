@@ -123,6 +123,8 @@ extension CoreState {
       return edit(.consumeOrExpel(direction), in: current.workspace, window: tiled)
     case .columnWidth(let width):
       return edit(.columnWidth(width), in: current.workspace, window: tiled)
+    case .maximizeColumn(let toggle):
+      return edit(.maximizeColumn(toggle), in: current.workspace, window: tiled)
     case .centerColumn:
       return edit(.centerColumn, in: current.workspace, window: tiled)
     case .fullscreen(let toggle, let keepsOuterGaps):
@@ -215,11 +217,13 @@ extension CoreState {
   }
 
   private mutating func promote(_ id: WindowID) {
-    guard let space = windows[id].flatMap({ workspaces[$0.workspace] }) else { return }
+    guard let name = windows[id]?.workspace, let space = workspaces[name] else { return }
     let order = space.tiling.windows.filter(isLaidOut)
-    guard let first = order.first, let other = first == id ? order.dropFirst().first : first
+    guard order.contains(id), let promoted = order.first == id ? order.dropFirst().first : id
     else { return }
-    exchange(id, other)
+    let context = layoutContext(for: name)
+    workspaces[name]?.tiling.promote(promoted, context: context)
+    focus(promoted)
   }
 
   private var unmanagedReason: String {
@@ -437,6 +441,7 @@ extension LayoutEdit {
     case .masterCount: "master-count"
     case .consumeOrExpel: "consume-or-expel"
     case .columnWidth: "column-width"
+    case .maximizeColumn: "maximize-column"
     case .centerColumn: "center-column"
     }
   }
@@ -449,7 +454,8 @@ extension LayoutEdit {
     case .joinWith: "Floating windows can't be joined"
     case .split: "Floating windows can't be split"
     case .containerLayout: "Floating windows aren't in a container"
-    case .consumeOrExpel, .columnWidth, .centerColumn: "Floating windows aren't in a column"
+    case .consumeOrExpel, .columnWidth, .maximizeColumn, .centerColumn:
+      "Floating windows aren't in a column"
     case .balanceSizes, .flatten, .masterSize, .masterCount: "Floating windows aren't tiled"
     }
   }

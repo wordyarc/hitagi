@@ -136,6 +136,8 @@ extension Command {
       } else {
         throw .invalidArgument(command: name, argument: argument)
       }
+    case "maximize-column":
+      command = .maximizeColumn(try parser.toggle(default: .toggle))
     case "center-column":
       command = .centerColumn
     case "balance-sizes":

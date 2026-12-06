@@ -210,6 +210,25 @@ struct StripTests {
     #expect(width(after: .share(.to(0))) == 0.05)
   }
 
+  @Test func maximizingAColumnTogglesBackToItsWidth() {
+    let all = context([1])
+    var layout = strip([[1]], width: 0.4)
+    func width(after edit: LayoutEdit) -> Double {
+      _ = layout.apply(edit, to: window(1), context: all)
+      return layout.columns[0].width
+    }
+    #expect(width(after: .maximizeColumn(.toggle)) == 1)
+    #expect(width(after: .maximizeColumn(.on)) == 1)
+    #expect(width(after: .maximizeColumn(.toggle)) == 0.4)
+    #expect(width(after: .maximizeColumn(.off)) == 0.4)
+    #expect(width(after: .maximizeColumn(.on)) == 1)
+    #expect(width(after: .columnWidth(.share(.by(-0.2)))) == 0.8)
+    #expect(width(after: .maximizeColumn(.off)) == 0.8)
+    #expect(width(after: .maximizeColumn(.on)) == 1)
+    #expect(width(after: .balanceSizes) == all.settings.scroll.columnWidth)
+    #expect(!layout.columns[0].isMaximized)
+  }
+
   @Test func resizingTheWidthChangesTheColumnByPoints() {
     let all = context([1, 2])
     var layout = strip([[1], [2]])

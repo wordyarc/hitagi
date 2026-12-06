@@ -17,6 +17,7 @@ struct InvariantTests {
     "focus-monitor next --wrap-around", "move-workspace-to-monitor next --wrap-around",
     "move-to-monitor next", "enable toggle", "layout scroll tree", "consume-or-expel left",
     "consume-or-expel right", "column-width next", "column-width -20%", "center-column",
+    "maximize-column",
     "split vertical", "split toggle", "container-layout tabbed stacked tiles", "focus parent",
     "focus child",
   ]

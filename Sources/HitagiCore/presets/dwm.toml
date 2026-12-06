@@ -1,10 +1,11 @@
 # dwm: the master layout with the keys of dwm's config.def.h, with Alt as
 # MODKEY. alt-j and alt-k walk the windows in order, alt-h and alt-l size the
 # master area, alt-i and alt-d change how many windows it holds, and alt-enter
-# moves the focused window into the master area. New windows open there too.
-# Workspaces stand in for tags. dmenu, the terminal, the bar, quit, the floating
-# and monocle layouts and viewing several tags at once have no hitagi
-# counterpart, so their keys stay with the apps.
+# moves the focused window to the top, or the next one when the master has the
+# focus, as zoom does. New windows open at the top too. Workspaces stand in for
+# tags. dmenu, the terminal, the bar, quit, the floating and monocle layouts and
+# viewing several tags at once have no hitagi counterpart, so their keys stay
+# with the apps.
 
 gaps = 0
 

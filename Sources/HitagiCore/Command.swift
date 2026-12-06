@@ -22,6 +22,7 @@ public enum Command: Hashable, Sendable, Codable {
   case masterCount(Adjustment<Int>)
   case consumeOrExpel(Direction)
   case columnWidth(ColumnWidth)
+  case maximizeColumn(Toggle)
   case centerColumn
   case balanceSizes
   case flattenWorkspaceTree

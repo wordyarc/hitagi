@@ -112,6 +112,22 @@ struct ScrollLayoutTests {
     #expect(state.frame(of: 3) == Rect(x: 250, y: 0, width: 500, height: 600))
   }
 
+  @Test func maximizeColumnFillsTheViewAndGivesTheWidthBack() throws {
+    var state = CoreState.make(config: scrollConfig, windows: [1, 2])
+    try state.run("maximize-column")
+    #expect(state.frame(of: 2) == Rect(x: 0, y: 0, width: 1000, height: 600))
+    #expect(state.frame(of: 1) == nil)
+    try state.run("maximize-column")
+    #expect(state.frame(of: 2)?.width == 500)
+  }
+
+  @Test func promoteSwapsWithTheFirstColumnWindow() throws {
+    var state = CoreState.make(config: scrollConfig, windows: [1, 2, 3])
+    try state.run("promote")
+    #expect(state.tree() == "s[3 | 2 | 1]")
+    #expect(state.focusedWindow == window(3))
+  }
+
   @Test func commandsOfOtherLayoutsExplainWhyTheyFail() throws {
     var scroll = CoreState.make(config: scrollConfig, windows: [1, 2])
     #expect(

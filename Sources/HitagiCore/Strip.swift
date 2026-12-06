@@ -1,6 +1,7 @@
 struct Column: Hashable, Sendable, Codable {
   var windows: [WindowID]
-  var width: Double
+  private(set) var width: Double
+  private(set) var widthBeforeMaximizing: Double?
 
   init(_ windows: [WindowID], width: Double) {
     self.windows = windows
@@ -129,13 +130,13 @@ extension StripLayout {
       case .width, .smart:
         guard let index = column(of: window), let view = context.area?.width else { return .done }
         let length = columns[index].length(along: view, gap: context.innerGap)
-        columns[index].width = width(ofLength: amount.applied(to: length), along: view, context)
+        columns[index].resize(to: width(ofLength: amount.applied(to: length), along: view, context))
       case .height, .smartOpposite:
         return .unsupported
       }
     case .balanceSizes:
       for index in columns.indices {
-        columns[index].width = context.settings.scroll.columnWidth
+        columns[index].resize(to: context.settings.scroll.columnWidth)
       }
     case .orientation:
       return .unsupported
@@ -149,8 +150,12 @@ extension StripLayout {
     case .columnWidth(let change):
       guard let window else { return .needsTiledWindow }
       guard let index = column(of: window) else { return .done }
-      columns[index].width = columns[index].width(
-        after: change, presets: context.settings.scroll.presetColumnWidths)
+      let presets = context.settings.scroll.presetColumnWidths
+      columns[index].resize(to: columns[index].width(after: change, presets: presets))
+    case .maximizeColumn(let toggle):
+      guard let window else { return .needsTiledWindow }
+      guard let index = column(of: window) else { return .done }
+      columns[index].setMaximized(toggle.resolve(columns[index].isMaximized))
     case .centerColumn:
       guard let window else { return .needsTiledWindow }
       center(window, context: context)
@@ -167,7 +172,7 @@ extension StripLayout {
     else { return }
     let before = columns[index].length(along: view, gap: context.innerGap)
     keepingView(context) { strip in
-      strip.columns[index].width = strip.width(ofLength: frame.width, along: view, context)
+      strip.columns[index].resize(to: strip.width(ofLength: frame.width, along: view, context))
     }
     if abs(frame.minX - origin.minX) >= 1 {
       scroll -= columns[index].length(along: view, gap: context.innerGap) - before
@@ -298,6 +303,27 @@ extension StripLayout {
 extension Column {
   static func clamped(_ width: Double) -> Double {
     min(max(width, 0.05), 1)
+  }
+
+  var isMaximized: Bool {
+    widthBeforeMaximizing != nil
+  }
+
+  mutating func resize(to width: Double) {
+    self.width = width
+    widthBeforeMaximizing = nil
+  }
+
+  mutating func setMaximized(_ maximized: Bool) {
+    switch (maximized, widthBeforeMaximizing) {
+    case (true, nil):
+      widthBeforeMaximizing = width
+      width = 1
+    case (false, let restored?):
+      resize(to: restored)
+    default:
+      break
+    }
   }
 
   func length(along view: Double, gap: Double) -> Double {

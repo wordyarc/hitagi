@@ -27,6 +27,26 @@ struct TreeCommandTests {
     #expect(state.tree() == "h[1 v[2 3]]")
   }
 
+  @Test func joinWithLooksUpTheTreeForASiblingAlongTheDirection() throws {
+    var state = CoreState.make(windows: [1, 2, 3])
+    try state.run("join-with left")
+    #expect(state.tree() == "h[1 v[2 3]]")
+    try state.run("join-with left")
+    #expect(state.tree() == "h[v[1 3] 2]")
+    #expect(state.focusedWindow == window(3))
+  }
+
+  @Test func joinWithEntersAContainerFoundUpTheTree() throws {
+    var state = CoreState.make(windows: [1, 2, 3, 4])
+    try state.run("join-with left")
+    try state.run("focus --window-id 2")
+    try state.run("join-with left")
+    #expect(state.tree() == "h[v[1 2] v[3 4]]")
+    try state.run("focus --window-id 4")
+    try state.run("join-with left")
+    #expect(state.tree() == "h[v[1 2 4] 3]")
+  }
+
   @Test func moveOutOfNestedContainer() throws {
     var state = CoreState.make(windows: [1, 2, 3])
     try state.run("join-with left")

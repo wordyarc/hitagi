@@ -118,6 +118,7 @@ struct ConfigFileFormatTests {
     #expect(commands(.option, .r) == [.columnWidth(.preset(.next))])
     #expect(commands(.option, .minus) == [.columnWidth(.share(.by(-0.1)))])
     #expect(commands(.option, .c) == [.centerColumn])
+    #expect(commands(.option, .f) == [.maximizeColumn(.toggle)])
     #expect(commands(.option, .q) == [.close])
     #expect(commands(.option, .slash) == nil)
   }

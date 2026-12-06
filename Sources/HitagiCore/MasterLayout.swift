@@ -73,6 +73,15 @@ extension MasterLayout {
     tiles[b].window = first
   }
 
+  mutating func promote(_ window: WindowID, context: LayoutContext) {
+    let slots = tiles.indices.filter { context.tiled.contains(tiles[$0].window) }
+    let order = slots.map { tiles[$0].window }
+    guard order.contains(window) else { return }
+    for (slot, id) in zip(slots, [window] + order.filter { $0 != window }) {
+      tiles[slot].window = id
+    }
+  }
+
   mutating func replace(_ window: WindowID, with replacement: WindowID) {
     guard let index = index(of: window) else { return }
     tiles[index].window = replacement
@@ -111,7 +120,7 @@ extension MasterLayout {
       regroup(context) { $0.count = masters }
     case .joinWith, .split, .containerLayout, .flatten:
       return .needsLayout(.tree)
-    case .consumeOrExpel, .columnWidth, .centerColumn:
+    case .consumeOrExpel, .columnWidth, .maximizeColumn, .centerColumn:
       return .needsLayout(.scroll)
     }
     return .done

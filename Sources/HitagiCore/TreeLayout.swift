@@ -169,7 +169,7 @@ extension TreeLayout {
       normalize(context)
     case .masterSize, .masterCount:
       return .needsLayout(.master)
-    case .consumeOrExpel, .columnWidth, .centerColumn:
+    case .consumeOrExpel, .columnWidth, .maximizeColumn, .centerColumn:
       return .needsLayout(.scroll)
     }
     return .done
@@ -266,16 +266,10 @@ extension TreeLayout {
             $0.children[sibling].node = node
             $0.children[index].node = .window(other)
           }
-        case .container(let container):
+        case .container:
           self.root.removeChild(at: path)
-          let target = parentPath + [sibling > index ? sibling - 1 : sibling]
-          let position: Int
-          if container.orientation == direction.orientation {
-            position = direction.isForward ? 0 : container.children.count
-          } else {
-            position = context.activeChild(of: container).map { $0 + 1 } ?? container.children.count
-          }
-          self.root.insert(node, at: target + [position])
+          enter(
+            node, at: parentPath + [sibling > index ? sibling - 1 : sibling], direction, context)
         }
       } else {
         self.root.removeChild(at: path)
@@ -303,28 +297,52 @@ extension TreeLayout {
     return .done
   }
 
+  private mutating func enter(
+    _ node: Node, at path: TreePath, _ direction: Direction, _ context: LayoutContext
+  ) {
+    let container = root.container(at: path)
+    let position =
+      container.orientation == direction.orientation
+      ? (direction.isForward ? 0 : container.children.count)
+      : context.activeChild(of: container).map { $0 + 1 } ?? container.children.count
+    root.insert(node, at: path + [position])
+  }
+
+  private func nearestSibling(of path: TreePath, _ direction: Direction, context: LayoutContext)
+    -> (depth: Int, index: Int)?
+  {
+    for depth in stride(from: path.count - 1, through: 0, by: -1) {
+      let parent = root.container(at: path[..<depth])
+      if parent.orientation == direction.orientation,
+        let sibling = parent.sibling(of: path[depth], direction, context: context)
+      {
+        return (depth, sibling)
+      }
+    }
+    return nil
+  }
+
   private mutating func join(_ path: TreePath, _ direction: Direction, context: LayoutContext)
     -> EditResult
   {
-    let parentPath = Array(path.dropLast())
-    let index = path[path.count - 1]
-    let parent = root.container(at: parentPath)
-    guard parent.orientation == direction.orientation,
-      let sibling = parent.sibling(of: index, direction, context: context)
-    else { return .done }
-    if case .container = parent.children[sibling].node {
-      return moveInTree(path, direction, context: context)
+    guard let (depth, sibling) = nearestSibling(of: path, direction, context: context) else {
+      return .done
     }
-    root.modifyContainer(at: parentPath) { container in
-      let low = min(index, sibling)
-      let high = max(index, sibling)
-      let joined = Container(
-        orientation: container.orientation.opposite,
-        children: [Child(container.children[low].node), Child(container.children[high].node)]
-      )
-      let weight = container.children[sibling].weight
-      container.children.remove(at: high)
-      container.children[low] = Child(.container(joined), weight: weight)
+    let parentPath = Array(path[..<depth])
+    let node = root.node(at: path)
+    root.removeChild(at: path)
+    let index = depth == path.count - 1 && sibling > path[depth] ? sibling - 1 : sibling
+    switch root.node(at: parentPath + [index]) {
+    case .container:
+      enter(node, at: parentPath + [index], direction, context)
+    case .window(let other):
+      root.modifyContainer(at: parentPath) { parent in
+        let pair = [Child(node), Child(.window(other))]
+        parent.children[index].node = .container(
+          Container(
+            orientation: parent.orientation.opposite,
+            children: direction.isForward ? pair : pair.reversed()))
+      }
     }
     normalize(context)
     return .done

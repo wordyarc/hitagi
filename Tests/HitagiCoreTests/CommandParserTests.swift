@@ -54,6 +54,8 @@ struct CommandParserTests {
     #expect(try Command.parse("column-width prev") == [.columnWidth(.preset(.previous))])
     #expect(try Command.parse("column-width -10%") == [.columnWidth(.share(.by(-0.1)))])
     #expect(try Command.parse("column-width 50%") == [.columnWidth(.share(.to(0.5)))])
+    #expect(try Command.parse("maximize-column") == [.maximizeColumn(.toggle)])
+    #expect(try Command.parse("maximize-column off") == [.maximizeColumn(.off)])
     #expect(try Command.parse("center-column") == [.centerColumn])
     #expect(throws: CommandParseError.invalidArgument(command: "consume-or-expel", argument: "up"))
     {
