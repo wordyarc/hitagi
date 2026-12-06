@@ -85,8 +85,9 @@ struct PauseTests {
     #expect(
       state.status
         == Status(
-          workspace: "1", monitors: workspaces, mode: Config.mainMode, isEnabled: true,
+          workspace: "1", mode: Config.mainMode, isEnabled: true,
           isAccessibilityGranted: true, isSecureInputEnabled: false, configErrors: []))
+    #expect(state.monitorStatuses == workspaces)
     state.send(.accessibilityChanged(isGranted: false))
     state.send(.secureInputChanged(isEnabled: true))
     try state.run("enable off")
@@ -95,8 +96,9 @@ struct PauseTests {
     #expect(
       state.status
         == Status(
-          workspace: "1", monitors: workspaces, mode: "service", isEnabled: false,
+          workspace: "1", mode: "service", isEnabled: false,
           isAccessibilityGranted: false, isSecureInputEnabled: true,
           configErrors: ["hitagi.toml:1:1: Oops"]))
+    #expect(state.monitorStatuses == workspaces)
   }
 }

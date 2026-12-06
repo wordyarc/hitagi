@@ -52,6 +52,13 @@ public enum Node: Hashable, Sendable, Codable {
     case .container(let container): container.children.contains { $0.node.containsAny(of: windows) }
     }
   }
+
+  var containsWindows: Bool {
+    switch self {
+    case .window: true
+    case .container(let container): container.containsWindows
+    }
+  }
 }
 
 typealias TreePath = [Int]
@@ -84,6 +91,10 @@ extension Container {
 
   func contains(_ window: WindowID) -> Bool {
     children.contains { $0.node.contains(window) }
+  }
+
+  var containsWindows: Bool {
+    children.contains { $0.node.containsWindows }
   }
 
   func path(to window: WindowID) -> TreePath? {

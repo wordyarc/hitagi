@@ -7,7 +7,7 @@ struct FeedbackTests {
     var state = CoreState.make(monitors: [mainMonitor, rightMonitor], windows: [1, 2])
     try state.run("move-to-workspace 3")
     #expect(
-      state.status.monitors == [
+      state.monitorStatuses == [
         MonitorStatus(
           name: "Built-in",
           workspaces: [
@@ -33,10 +33,10 @@ struct FeedbackTests {
           frame: Rect(x: 10, y: 10, width: 300, height: 200))))
     state.send(.focusObserved(other, window(3), afterRevision: state.revision))
     #expect(
-      state.status.monitors.first?.workspaces.first?.apps == ["com.example.other", "Example"])
+      state.monitorStatuses.first?.workspaces.first?.apps == ["com.example.other", "Example"])
     state.send(.focusObserved(pid, window(1), afterRevision: state.revision))
     #expect(
-      state.status.monitors.first?.workspaces.first?.apps == ["Example", "com.example.other"])
+      state.monitorStatuses.first?.workspaces.first?.apps == ["Example", "com.example.other"])
   }
 
   @Test func failedHotkeysAreReported() {

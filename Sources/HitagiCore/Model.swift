@@ -143,7 +143,6 @@ public struct Window: Hashable, Sendable {
 
 public struct Status: Hashable, Sendable {
   public var workspace: String
-  public var monitors: [MonitorStatus]
   public var mode: String
   public var isEnabled: Bool
   public var isAccessibilityGranted: Bool
@@ -183,7 +182,7 @@ public struct Workspace: Hashable, Sendable {
 
   public var layout: LayoutKind { tiling.kind }
   public var windows: [WindowID] { tiling.windows + floating }
-  public var isEmpty: Bool { tiling.windows.isEmpty && floating.isEmpty }
+  public var isEmpty: Bool { floating.isEmpty && tiling.isEmpty }
 
   func contains(_ window: WindowID) -> Bool {
     floating.contains(window) || tiling.contains(window)
@@ -216,15 +215,14 @@ public struct Workspace: Hashable, Sendable {
 
 extension Rect {
   func hiddenOrigin(on monitor: Monitor, among monitors: [Monitor]) -> Point {
-    let others = monitors.filter { $0.id != monitor.id }
     let bottom = monitor.frame.maxY - 1
-    let candidates = [
-      Point(x: monitor.frame.maxX - 1, y: bottom),
-      Point(x: monitor.frame.minX - width + 1, y: bottom),
-    ]
-    return candidates.first { origin in
-      !others.contains { Rect(origin: origin, size: size).intersects($0.frame) }
-    } ?? candidates[0]
+    let right = Point(x: monitor.frame.maxX - 1, y: bottom)
+    let left = Point(x: monitor.frame.minX - width + 1, y: bottom)
+    func isClear(_ origin: Point) -> Bool {
+      let rect = Rect(origin: origin, size: size)
+      return !monitors.contains { $0.id != monitor.id && rect.intersects($0.frame) }
+    }
+    return isClear(right) || !isClear(left) ? right : left
   }
 
   func isBeside(_ area: Rect) -> Bool {

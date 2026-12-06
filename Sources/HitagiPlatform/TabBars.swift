@@ -3,11 +3,13 @@ import HitagiCore
 
 @MainActor
 final class TabBars {
+  private let onScreen: OnScreenWindows
   private let onSelect: @MainActor (WindowID) -> Void
   private var bars: [TabBar] = []
   private var panels: [OverlayWindow] = []
 
-  init(onSelect: @escaping @MainActor (WindowID) -> Void) {
+  init(onScreen: OnScreenWindows, onSelect: @escaping @MainActor (WindowID) -> Void) {
+    self.onScreen = onScreen
     self.onSelect = onSelect
   }
 
@@ -18,12 +20,11 @@ final class TabBars {
 
   func refresh() {
     while panels.count < bars.count {
-      panels.append(OverlayWindow(makePanel()))
+      panels.append(OverlayWindow(makePanel(), onScreen: onScreen))
     }
-    var onScreen = OnScreenWindows()
     for (panel, bar) in zip(panels, bars) {
       (panel.window.contentView as? TabBarView)?.show(bar)
-      panel.show(at: bar.frame, over: bar.tabs.map(\.window), onScreen: &onScreen)
+      panel.show(at: bar.frame, over: bar.tabs.map(\.window))
     }
     for panel in panels.dropFirst(bars.count) {
       panel.hide()

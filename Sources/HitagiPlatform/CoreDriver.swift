@@ -23,6 +23,7 @@ public final class CoreDriver {
   private static let reconcileQuietPeriod = 0.25
   private static let terminationTimeout = 1.0
   private static let initialFocusTimeout = 1.0
+  private static let layoutSaveDelay = 1.0
 
   public var onStatusChange: ((Status) -> Void)?
 
@@ -48,6 +49,7 @@ public final class CoreDriver {
   private var workers: [ProcessID: AppWorker] = [:]
   private var seenWindows: Set<WindowID> = []
   private var pendingReconcile: DispatchWorkItem?
+  private var isLayoutSaveScheduled = false
   private var windowListSchedule = WindowListSchedule()
   private var terminationHandler: (@MainActor () -> Void)?
   private var hasAccessibility = false
@@ -142,6 +144,7 @@ public final class CoreDriver {
     pendingReconcile?.cancel()
     mailbox.post(.terminationRequested)
     drain()
+    saveLayout()
     overlays?.stop()
 
     let group = DispatchGroup()
@@ -175,6 +178,10 @@ public final class CoreDriver {
 
   public var configEditor: URL {
     configWatcher.file.editor
+  }
+
+  public var monitorStatuses: [MonitorStatus] {
+    state.monitorStatuses
   }
 
   public nonisolated func openConfig() async throws {
@@ -270,12 +277,24 @@ public final class CoreDriver {
     }
     recorder?.record(batch: batchCount, events: admitted)
     snapshot.publish(state)
-    saveLayout()
+    scheduleLayoutSave()
     perform(effects, trace: trace)
     latency.record(.reduce, since: start)
     signposter.endInterval(
       "reduce", interval, "\(effects.count) effects, revision \(self.state.revision.rawValue)")
     publishStatus()
+  }
+
+  private func scheduleLayoutSave() {
+    guard !isLayoutSaveScheduled, !isTerminating else { return }
+    isLayoutSaveScheduled = true
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.layoutSaveDelay) { [weak self] in
+      MainActor.assumeIsolated {
+        guard let self, !self.isTerminating else { return }
+        self.isLayoutSaveScheduled = false
+        self.saveLayout()
+      }
+    }
   }
 
   private func saveLayout() {
@@ -337,16 +356,19 @@ public final class CoreDriver {
 
   private func perform(_ effects: [Effect], trace: LatencyTrace?) {
     var routed: [ProcessID: [Effect]] = [:]
+    var covers: [ParkingCover]?
+    var tabBars: [TabBar]?
+    var selection: SelectionOutline??
     for effect in effects {
       switch effect {
       case .place(_, let pid, _, _), .close(_, let pid), .requestSnapshot(let pid):
         routed[pid, default: []].append(effect)
       case .coverParkedWindows(let list):
-        overlays?.show(list)
+        covers = list
       case .showTabBars(let bars):
-        overlays?.show(bars)
+        tabBars = bars
       case .outlineSelection(let outline):
-        overlays?.show(outline)
+        selection = .some(outline)
       case .focus(_, let pid, let revision):
         focusRevisions.request(revision)
         if adoptsSystemFocus {
@@ -405,6 +427,15 @@ public final class CoreDriver {
           focusRevisions.markApplied(revision)
         }
       }
+    }
+    if let covers {
+      overlays?.show(covers)
+    }
+    if let tabBars {
+      overlays?.show(tabBars)
+    }
+    if let selection {
+      overlays?.show(selection)
     }
   }
 

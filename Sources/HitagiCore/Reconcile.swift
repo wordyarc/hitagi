@@ -49,37 +49,54 @@ extension CoreState {
   }
 
   mutating func reconcile() -> [Effect] {
-    var effects: [Effect] = []
-    if canManageWindows {
-      effects += request(placements(revealingAll: false))
-      let target = focusedWindow
-      if let target, target != requestedFocus, let pid = windows[target]?.pid {
-        pendingFocusRevision = revision
-        effects.append(.focus(target, pid, revision))
-      } else if target == nil, let previous = focusTarget, needsFocusRelease(after: previous) {
-        pendingFocusRevision = revision
-        effects.append(.releaseFocus(revision))
-      }
-      if target != nil || workspaces[focusedWorkspace]?.isEmpty == true {
-        requestedFocus = target
-      }
-      focusTarget = target
+    guard canManageWindows else {
+      return announce(covers: [], bars: [], selection: nil) + announceFocus()
     }
-    let covers = parkingCovers()
+    var effects: [Effect] = []
+    var arranged: [String: Arrangement] = [:]
+    for name in visibleWorkspaces.values where isVisible(name) {
+      arranged[name] = arrangement(of: name)
+    }
+    effects += request(changedPlacements(arranged: arranged))
+    let target = focusedWindow
+    if let target, target != requestedFocus, let pid = windows[target]?.pid {
+      pendingFocusRevision = revision
+      effects.append(.focus(target, pid, revision))
+    } else if target == nil, let previous = focusTarget, needsFocusRelease(after: previous) {
+      pendingFocusRevision = revision
+      effects.append(.releaseFocus(revision))
+    }
+    if target != nil || workspaces[focusedWorkspace]?.isEmpty == true {
+      requestedFocus = target
+    }
+    focusTarget = target
+    effects += announce(
+      covers: parkingCovers(arranged), bars: tabBars(arranged),
+      selection: selectionOutline(arranged))
+    return effects + announceFocus()
+  }
+
+  private mutating func announce(
+    covers: [ParkingCover], bars: [TabBar], selection: SelectionOutline?
+  ) -> [Effect] {
+    var effects: [Effect] = []
     if announcedCovers != covers {
       announcedCovers = covers
       effects.append(.coverParkedWindows(covers))
     }
-    let bars = tabBars()
     if announcedTabBars != bars {
       announcedTabBars = bars
       effects.append(.showTabBars(bars))
     }
-    let selection = selectionOutline()
     if announcedSelection != selection {
       announcedSelection = selection
       effects.append(.outlineSelection(selection))
     }
+    return effects
+  }
+
+  private mutating func announceFocus() -> [Effect] {
+    var effects: [Effect] = []
     if announcedWorkspace != focusedWorkspace {
       announcedWorkspace = focusedWorkspace
       effects.append(.broadcast(.workspaceFocused(focusedWorkspace)))
@@ -97,15 +114,13 @@ extension CoreState {
   }
 
   mutating func revealAll() -> [Effect] {
-    request(placements(revealingAll: true))
+    request(changedPlacements(revealingAll: true))
   }
 
-  private mutating func request(_ placements: [WindowID: Placement]) -> [Effect] {
+  private mutating func request(_ placements: [(WindowID, Placement)]) -> [Effect] {
     var effects: [Effect] = []
-    for id in windows.keys.sorted() {
-      guard let placement = placements[id], let window = windows[id],
-        window.requested != placement
-      else { continue }
+    for (id, placement) in placements {
+      guard let window = windows[id], window.requested != placement else { continue }
       windows[id]?.requested = placement
       windows[id]?.requestedRevision = revision
       switch placement {
@@ -117,11 +132,12 @@ extension CoreState {
     return effects
   }
 
-  func parkingCovers() -> [ParkingCover] {
-    guard canManageWindows else { return [] }
-    return monitors.flatMap { monitor -> [ParkingCover] in
-      guard let name = visibleWorkspaces[monitor.id] else { return [] }
-      let parked = parkedFrames(of: name)
+  private func parkingCovers(_ arranged: [String: Arrangement]) -> [ParkingCover] {
+    monitors.flatMap { monitor -> [ParkingCover] in
+      guard let name = visibleWorkspaces[monitor.id], let arrangement = arranged[name] else {
+        return []
+      }
+      let parked = parkedFrames(of: name, arranged: arrangement)
       return [Direction.left, .right].compactMap { side in
         let edge = side == .left ? monitor.frame.minX : monitor.frame.maxX - 1
         let slivers = parked.filter { _, frame in
@@ -139,13 +155,12 @@ extension CoreState {
     }
   }
 
-  func tabBars() -> [TabBar] {
-    guard canManageWindows else { return [] }
-    return sortedWorkspaceNames().filter(isVisible).flatMap { name -> [TabBar] in
-      guard let space = workspaces[name], space.fullscreenWindow.map(isLaidOut) != true else {
-        return []
-      }
-      return space.tiling.tabStrips(layoutContext(for: name)).map { strip in
+  private func tabBars(_ arranged: [String: Arrangement]) -> [TabBar] {
+    arranged.keys.sorted(by: Self.precedes).flatMap { name -> [TabBar] in
+      guard let space = workspaces[name], let arrangement = arranged[name],
+        space.fullscreenWindow.map(isLaidOut) != true
+      else { return [] }
+      return arrangement.tabStrips.map { strip in
         TabBar(
           frame: strip.frame,
           orientation: strip.orientation,
@@ -156,11 +171,11 @@ extension CoreState {
     }
   }
 
-  func selectionOutline() -> SelectionOutline? {
-    guard canManageWindows, let space = workspaces[focusedWorkspace], isVisible(focusedWorkspace),
-      space.fullscreenWindow.map(isLaidOut) != true
+  private func selectionOutline(_ arranged: [String: Arrangement]) -> SelectionOutline? {
+    guard let space = workspaces[focusedWorkspace], space.selection != nil,
+      let arrangement = arranged[focusedWorkspace], space.fullscreenWindow.map(isLaidOut) != true
     else { return nil }
-    return space.tiling.selectedFrame(layoutContext(for: focusedWorkspace))
+    return space.tiling.selectedFrame(layoutContext(for: focusedWorkspace), in: arrangement)
   }
 
   private func tabTitle(of id: WindowID) -> String {
@@ -168,24 +183,33 @@ extension CoreState {
     return window.title.isEmpty ? apps[window.pid]?.name ?? "" : window.title
   }
 
-  func placements(revealingAll: Bool) -> [WindowID: Placement] {
-    var placements: [WindowID: Placement] = [:]
-    for name in sortedWorkspaceNames() {
-      guard let space = workspaces[name], let monitor = monitor(of: name) else { continue }
-      var placed: [WindowID: Rect] = [:]
+  private func changedPlacements(
+    revealingAll: Bool = false, arranged: [String: Arrangement] = [:]
+  ) -> [(WindowID, Placement)] {
+    var placed: [WindowID: Rect] = [:]
+    var hiddenOn: [String: Monitor] = [:]
+    for name in workspaces.keys {
+      guard let monitor = monitor(of: name) else { continue }
+      hiddenOn[name] = monitor
       if revealingAll {
-        placed = frames(of: name, revealing: true)
-      } else if isVisible(name) {
-        placed = parkedFrames(of: name).merging(frames(of: name)) { _, shown in shown }
-      }
-      for (id, frame) in placed {
-        placements[id] = .frame(frame)
-      }
-      for id in space.windows where placed[id] == nil && isLaidOut(id) {
-        guard let window = windows[id] else { continue }
-        placements[id] = .hidden(window.frame.hiddenOrigin(on: monitor, among: monitors))
+        placed.merge(frames(of: name, revealing: true)) { _, frame in frame }
+      } else if let arrangement = arranged[name] {
+        let shown = frames(of: name, arranged: arrangement, revealing: false)
+        placed.merge(parkedFrames(of: name, arranged: arrangement)) { _, frame in frame }
+        placed.merge(shown) { _, frame in frame }
       }
     }
-    return placements
+    var changes: [(WindowID, Placement)] = []
+    for (id, frame) in placed where windows[id]?.requested != .frame(frame) {
+      changes.append((id, .frame(frame)))
+    }
+    for window in windows.values where placed[window.id] == nil && isLaidOut(window) {
+      guard let monitor = hiddenOn[window.workspace] else { continue }
+      let placement = Placement.hidden(window.frame.hiddenOrigin(on: monitor, among: monitors))
+      if window.requested != placement {
+        changes.append((window.id, placement))
+      }
+    }
+    return changes.sorted { $0.0 < $1.0 }
   }
 }

@@ -96,6 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       atPath: driver.configEditor.path(percentEncoded: false))
     openConfigItem.title = "Open Config in \(editor)"
     launchAtLoginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
+    renderWorkspaceItems()
   }
 
   @objc private func openConfig() {
@@ -168,7 +169,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     configErrorItem.isHidden = configErrors.isEmpty
     secureInputItem.isHidden = !blocksHotkeys
     pauseItem.title = isPaused ? "Resume hitagi" : "Pause hitagi"
-    renderWorkspaceItems()
   }
 
   private func title() -> String {
@@ -187,7 +187,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       menu.removeItem(item)
     }
     workspaceItems = []
-    let monitors = (status?.monitors ?? []).filter { !$0.workspaces.isEmpty }
+    let monitors = driver.monitorStatuses.filter { !$0.workspaces.isEmpty }
     let canSwitch = status.map { $0.isEnabled && $0.isAccessibilityGranted } ?? false
     for monitor in monitors {
       workspaceItems.append(.sectionHeader(title: monitors.count > 1 ? monitor.name : "Workspaces"))

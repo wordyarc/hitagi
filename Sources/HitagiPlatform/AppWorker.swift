@@ -19,6 +19,17 @@ actor AppWorker {
     var isMinimized: Bool
     var isFullscreen: Bool
     var lastFrameRead: UInt64 = 0
+    var hiddenAt: Point?
+
+    func isHidden(at origin: Point) -> Bool {
+      frame.origin.isClose(to: origin)
+        || (hiddenAt?.isClose(to: origin) == true && abs(frame.minX - origin.x) <= 1)
+    }
+
+    func isClampedWhileHidden(_ observed: Rect) -> Bool {
+      guard let hiddenAt else { return false }
+      return abs(observed.minX - hiddenAt.x) <= 1 && observed.size.isClose(to: frame.size)
+    }
   }
 
   private struct Observations {
@@ -104,6 +115,8 @@ actor AppWorker {
   private var subscriptionAttempts = 0
   private var isFlushTimerArmed = false
   private var isStopped = false
+  private var hasHeardWhileUnresponsive = false
+  private var probeTimer: CFRunLoopTimer?
 
   nonisolated var unownedExecutor: UnownedSerialExecutor {
     executor.asUnownedSerialExecutor()
@@ -167,6 +180,9 @@ actor AppWorker {
   }
 
   fileprivate func receive(_ notification: String, from element: AXUIElement) {
+    if health != .healthy {
+      hasHeardWhileUnresponsive = true
+    }
     switch notification {
     case kAXWindowCreatedNotification:
       observations.created.append(element)
@@ -257,7 +273,12 @@ actor AppWorker {
   }
 
   private func flush() {
-    guard !isStopped, !observations.isEmpty else { return }
+    guard !isStopped else { return }
+    if hasHeardWhileUnresponsive {
+      hasHeardWhileUnresponsive = false
+      probeNow()
+    }
+    guard !observations.isEmpty else { return }
     let pending = observations
     observations = Observations()
     var output: [Event] = []
@@ -361,7 +382,9 @@ actor AppWorker {
       let frame = Rect(origin: Point(origin), size: Size(size))
       if !frame.isClose(to: window.frame) {
         windows[id]?.frame = frame
-        output.append(.windowFrameObserved(id, frame, afterRevision: window.revision))
+        if !window.isClampedWhileHidden(frame) {
+          output.append(.windowFrameObserved(id, frame, afterRevision: window.revision))
+        }
       }
     }
     return output
@@ -614,11 +637,13 @@ actor AppWorker {
       switch pending.placement {
       case .frame(let target):
         windows[pending.window]?.frame = try write(target, to: window.element, from: window.frame)
+        windows[pending.window]?.hiddenAt = nil
       case .hidden(let origin):
-        if !window.frame.origin.isClose(to: origin) {
+        if !window.isHidden(at: origin) {
           try window.element.set(kAXPositionAttribute, to: AX.value(origin))
+          windows[pending.window]?.frame = Rect(origin: origin, size: window.frame.size)
         }
-        windows[pending.window]?.frame = Rect(origin: origin, size: window.frame.size)
+        windows[pending.window]?.hiddenAt = origin
       }
       windows[pending.window]?.revision = pending.revision
       return true
@@ -724,7 +749,15 @@ actor AppWorker {
 
   private func scheduleProbe() {
     guard case .unresponsive(let attempt) = health else { return }
-    after(delay(forAttempt: attempt)) { $0.probe() }
+    probeTimer = after(delay(forAttempt: attempt)) { $0.probe() }
+  }
+
+  private func probeNow() {
+    if let probeTimer {
+      CFRunLoopTimerInvalidate(probeTimer)
+    }
+    probeTimer = nil
+    probe()
   }
 
   private func probe() {
@@ -754,12 +787,16 @@ actor AppWorker {
     Self.retryDelays[min(attempt, Self.retryDelays.count - 1)]
   }
 
-  private func after(_ delay: Double, _ action: @escaping (isolated AppWorker) -> Void) {
+  @discardableResult
+  private func after(_ delay: Double, _ action: @escaping (isolated AppWorker) -> Void)
+    -> CFRunLoopTimer?
+  {
     let timer = CFRunLoopTimerCreateWithHandler(
       nil, CFAbsoluteTimeGetCurrent() + delay, 0, 0, 0
     ) { [weak self] _ in
       self?.assumeIsolated(action)
     }
     CFRunLoopAddTimer(CFRunLoopGetCurrent(), timer, .commonModes)
+    return timer
   }
 }

@@ -3,13 +3,16 @@ import HitagiCore
 
 @MainActor
 final class Overlays {
-  private let covers = ParkingCovers()
+  private let covers: ParkingCovers
   private let tabBars: TabBars
-  private let selection = SelectionOutlineWindow()
+  private let selection: SelectionOutlineWindow
   private var observer: (any NSObjectProtocol)?
 
   init(onSelectTab: @escaping @MainActor (WindowID) -> Void) {
-    tabBars = TabBars(onSelect: onSelectTab)
+    let onScreen = OnScreenWindows()
+    covers = ParkingCovers(onScreen: onScreen)
+    tabBars = TabBars(onScreen: onScreen, onSelect: onSelectTab)
+    selection = SelectionOutlineWindow(onScreen: onScreen)
   }
 
   func start() {
@@ -52,35 +55,72 @@ final class Overlays {
 @MainActor
 final class OverlayWindow {
   let window: NSWindow
+  private let onScreen: OnScreenWindows
   private var isShown = false
+  private var generation = 0
 
-  init(_ window: NSWindow) {
+  init(_ window: NSWindow, onScreen: OnScreenWindows) {
     self.window = window
+    self.onScreen = onScreen
   }
 
-  func show(at frame: Rect, over windows: [WindowID], onScreen: inout OnScreenWindows) {
+  func show(at frame: Rect, over windows: [WindowID]) {
     let cocoaFrame = CocoaCoordinates.cocoaRect(frame, primaryHeight: Screens.primaryHeight)
     if window.frame != cocoaFrame {
       window.setFrame(cocoaFrame, display: true)
     }
-    guard !isShown, onScreen.containsAny(of: windows) else { return }
-    window.orderFrontRegardless()
-    isShown = true
+    guard !isShown else { return }
+    generation += 1
+    let generation = generation
+    onScreen.whenAnyIsShown(windows) { [weak self] in
+      guard let self, self.generation == generation, !self.isShown else { return }
+      self.window.orderFrontRegardless()
+      self.isShown = true
+    }
   }
 
   func hide() {
+    generation += 1
     guard isShown else { return }
     window.orderOut(nil)
     isShown = false
   }
 }
 
-struct OnScreenWindows {
-  private var windows: Set<WindowID>?
+@MainActor
+final class OnScreenWindows {
+  private struct Request {
+    var windows: [WindowID]
+    var reveal: @MainActor () -> Void
+  }
 
-  mutating func containsAny(of ids: [WindowID]) -> Bool {
-    let windows = self.windows ?? WindowList.onScreen()
-    self.windows = windows
-    return ids.contains(where: windows.contains)
+  private let queue = DispatchSerialQueue(label: "hitagi.overlays", qos: .userInitiated)
+  private var waiting: [Request] = []
+  private var listing: [Request] = []
+
+  func whenAnyIsShown(_ windows: [WindowID], then reveal: @escaping @MainActor () -> Void) {
+    waiting.append(Request(windows: windows, reveal: reveal))
+    listIfNeeded()
+  }
+
+  private func listIfNeeded() {
+    guard listing.isEmpty, !waiting.isEmpty else { return }
+    listing = waiting
+    waiting = []
+    queue.async { [weak self] in
+      let shown = WindowList.onScreen()
+      DispatchQueue.main.async {
+        MainActor.assumeIsolated { self?.reveal(among: shown) }
+      }
+    }
+  }
+
+  private func reveal(among shown: Set<WindowID>) {
+    let requests = listing
+    listing = []
+    for request in requests where request.windows.contains(where: shown.contains) {
+      request.reveal()
+    }
+    listIfNeeded()
   }
 }

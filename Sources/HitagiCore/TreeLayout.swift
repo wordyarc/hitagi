@@ -42,24 +42,16 @@ extension TreeLayout {
     root.arrangement(context).frames
   }
 
-  func tabStrips(_ context: LayoutContext) -> [TabStrip] {
-    root.arrangement(context).tabStrips
-  }
-
-  func concealedFrames(_ context: LayoutContext) -> [WindowID: Rect] {
-    root.arrangement(context).concealedFrames
-  }
-
   func selectionLimit(of window: WindowID) -> Int? {
     guard style == .tree, let path = root.path(to: window) else { return nil }
     return path.count - 1
   }
 
-  func selectedFrame(_ context: LayoutContext) -> SelectionOutline? {
+  func selectedFrame(_ context: LayoutContext, in arrangement: Arrangement) -> SelectionOutline? {
     guard let selection = context.selection,
       let path = target(of: selection.window, context: context),
       case .container(let container) = root.node(at: path),
-      let frame = root.arrangement(context).rects[path]
+      let frame = arrangement.rects[path]
     else { return nil }
     return SelectionOutline(frame: frame, windows: container.windows.filter(context.tiled.contains))
   }

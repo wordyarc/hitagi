@@ -57,6 +57,14 @@ extension Tiling {
     }
   }
 
+  var isEmpty: Bool {
+    switch self {
+    case .tree(let tree): !tree.root.containsWindows
+    case .master(let master): master.tiles.isEmpty
+    case .strip(let strip): strip.columns.allSatisfy(\.windows.isEmpty)
+    }
+  }
+
   func contains(_ window: WindowID) -> Bool {
     switch self {
     case .tree(let tree): tree.root.contains(window)
@@ -73,17 +81,11 @@ extension Tiling {
     }
   }
 
-  func tabStrips(_ context: LayoutContext) -> [TabStrip] {
+  func arrangement(_ context: LayoutContext) -> Arrangement {
     switch self {
-    case .tree(let tree): tree.tabStrips(context)
-    case .master, .strip: []
-    }
-  }
-
-  func concealedFrames(_ context: LayoutContext) -> [WindowID: Rect] {
-    switch self {
-    case .tree(let tree): tree.concealedFrames(context)
-    case .master, .strip: [:]
+    case .tree(let tree): tree.root.arrangement(context)
+    case .master(let master): Arrangement(frames: master.frames(context))
+    case .strip(let strip): Arrangement(frames: strip.frames(context))
     }
   }
 
@@ -94,9 +96,9 @@ extension Tiling {
     }
   }
 
-  func selectedFrame(_ context: LayoutContext) -> SelectionOutline? {
+  func selectedFrame(_ context: LayoutContext, in arrangement: Arrangement) -> SelectionOutline? {
     switch self {
-    case .tree(let tree): tree.selectedFrame(context)
+    case .tree(let tree): tree.selectedFrame(context, in: arrangement)
     case .master, .strip: nil
     }
   }
@@ -226,23 +228,33 @@ extension CoreState {
   }
 
   func layoutContext(for workspace: String, on monitor: Monitor?) -> LayoutContext {
-    let members = windows.values.filter { $0.workspace == workspace }
+    var tiled: Set<WindowID> = []
+    var knownFrames: [WindowID: Rect] = [:]
+    for window in windows.values where window.workspace == workspace {
+      knownFrames[window.id] = window.frame
+      if isLaidOut(window) {
+        tiled.insert(window.id)
+      }
+    }
+    var recency: [WindowID: Int] = [:]
+    for (rank, id) in (workspaces[workspace]?.recentWindows ?? []).enumerated()
+    where recency[id] == nil {
+      recency[id] = rank
+    }
     return LayoutContext(
       area: monitor.map(tilingArea(of:)),
       monitorAxis: monitor?.visibleFrame.longAxis,
       innerGap: config.innerGap,
-      tiled: Set(members.map(\.id).filter(isLaidOut)),
-      recency: Dictionary(
-        (workspaces[workspace]?.recentWindows ?? []).enumerated().map { ($1, $0) },
-        uniquingKeysWith: min),
-      knownFrames: Dictionary(uniqueKeysWithValues: members.map { ($0.id, $0.frame) }),
+      tiled: tiled,
+      recency: recency,
+      knownFrames: knownFrames,
       settings: config.layout,
       selection: workspaces[workspace]?.selection
     )
   }
 
-  func tileFrames(of workspace: String) -> [WindowID: Rect] {
-    workspaces[workspace]?.tiling.frames(layoutContext(for: workspace)) ?? [:]
+  func arrangement(of workspace: String) -> Arrangement {
+    workspaces[workspace]?.tiling.arrangement(layoutContext(for: workspace)) ?? Arrangement()
   }
 
   mutating func insertTile(
@@ -260,7 +272,8 @@ extension CoreState {
   }
 
   mutating func arrangeLayouts() {
-    for name in workspaces.keys.sorted() {
+    let strips = workspaces.compactMap { name, space in space.layout == .scroll ? name : nil }
+    for name in strips.sorted() {
       let context = layoutContext(for: name)
       workspaces[name]?.tiling.arrange(context)
     }

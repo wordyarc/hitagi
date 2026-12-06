@@ -46,19 +46,6 @@ public struct CoreState: Equatable, Sendable {
   public var status: Status {
     Status(
       workspace: focusedWorkspace,
-      monitors: monitors.map { monitor in
-        MonitorStatus(
-          name: monitor.name,
-          workspaces: sortedWorkspaceNames(on: monitor.id).map { name in
-            WorkspaceStatus(
-              name: name,
-              apps: appNames(in: name),
-              isVisible: visibleWorkspaces[monitor.id] == name,
-              isFocused: name == focusedWorkspace
-            )
-          }
-        )
-      },
       mode: mode,
       isEnabled: isEnabled,
       isAccessibilityGranted: isAccessibilityGranted,
@@ -67,11 +54,29 @@ public struct CoreState: Equatable, Sendable {
     )
   }
 
+  public var monitorStatuses: [MonitorStatus] {
+    monitors.map { monitor in
+      MonitorStatus(
+        name: monitor.name,
+        workspaces: sortedWorkspaceNames(on: monitor.id).map { name in
+          WorkspaceStatus(
+            name: name,
+            apps: appNames(in: name),
+            isVisible: visibleWorkspaces[monitor.id] == name,
+            isFocused: name == focusedWorkspace
+          )
+        }
+      )
+    }
+  }
+
   private func appNames(in name: String) -> [String] {
     guard let space = workspaces[name] else { return [] }
-    let present = Set(space.windows)
+    let members = space.windows
+    let present = Set(members)
+    let recent = Set(space.recentWindows)
     let ordered = space.recentWindows.filter(present.contains)
-    let rest = space.windows.filter { !space.recentWindows.contains($0) }
+    let rest = members.filter { !recent.contains($0) }
     var seen: Set<String> = []
     return (ordered + rest).compactMap { id in
       guard let app = windows[id].flatMap({ apps[$0.pid] }) else { return nil }
@@ -107,12 +112,18 @@ public struct CoreState: Equatable, Sendable {
   }
 
   func frames(of workspace: String, revealing: Bool) -> [WindowID: Rect] {
+    frames(of: workspace, arranged: arrangement(of: workspace), revealing: revealing)
+  }
+
+  func frames(of workspace: String, arranged arrangement: Arrangement, revealing: Bool)
+    -> [WindowID: Rect]
+  {
     guard let space = workspaces[workspace], let monitor = monitor(of: workspace) else {
       return [:]
     }
     let area = tilingArea(of: monitor)
     var frames: [WindowID: Rect] = [:]
-    for (id, frame) in tileFrames(of: workspace) {
+    for (id, frame) in arrangement.frames {
       if revealing {
         frames[id] = frame.centered(on: frame.center, within: area)
       } else if !frame.isBeside(area) {
@@ -120,8 +131,7 @@ public struct CoreState: Equatable, Sendable {
       }
     }
     if revealing {
-      frames.merge(space.tiling.concealedFrames(layoutContext(for: workspace))) { shown, _ in shown
-      }
+      frames.merge(arrangement.concealedFrames) { shown, _ in shown }
     }
     for id in space.floating where isLaidOut(id) {
       frames[id] = windows[id]?.floatingFrame
@@ -133,12 +143,12 @@ public struct CoreState: Equatable, Sendable {
     return frames
   }
 
-  func parkedFrames(of workspace: String) -> [WindowID: Rect] {
+  func parkedFrames(of workspace: String, arranged arrangement: Arrangement) -> [WindowID: Rect] {
     guard let space = workspaces[workspace], let monitor = monitor(of: workspace) else {
       return [:]
     }
     let area = tilingArea(of: monitor)
-    return tileFrames(of: workspace).filter {
+    return arrangement.frames.filter {
       $0.key != space.fullscreenWindow && $0.value.isBeside(area)
     }.mapValues {
       $0.placed(in: area, on: monitor, among: monitors)
@@ -150,12 +160,19 @@ public struct CoreState: Equatable, Sendable {
   }
 
   func isFocusable(_ id: WindowID) -> Bool {
-    guard let window = windows[id] else { return false }
-    return !window.isMinimized && apps[window.pid]?.isHidden != true
+    windows[id].map(isFocusable) ?? false
+  }
+
+  func isFocusable(_ window: Window) -> Bool {
+    !window.isMinimized && apps[window.pid]?.isHidden != true
   }
 
   func isLaidOut(_ id: WindowID) -> Bool {
-    isFocusable(id) && windows[id]?.isNativeFullscreen == false
+    windows[id].map(isLaidOut) ?? false
+  }
+
+  func isLaidOut(_ window: Window) -> Bool {
+    isFocusable(window) && !window.isNativeFullscreen
   }
 
   func tilingArea(of monitor: Monitor) -> Rect {
@@ -166,7 +183,11 @@ public struct CoreState: Equatable, Sendable {
     workspaces.values
       .filter { monitor == nil || $0.monitor == monitor }
       .map(\.name)
-      .sorted { $0.compare($1, options: .numeric) == .orderedAscending }
+      .sorted(by: Self.precedes)
+  }
+
+  static func precedes(_ name: String, _ other: String) -> Bool {
+    name.compare(other, options: .numeric) == .orderedAscending
   }
 
   mutating func ensureWorkspace(_ name: String, preferring preferred: MonitorID? = nil) {
@@ -243,11 +264,12 @@ public struct CoreState: Equatable, Sendable {
   }
 
   mutating func collectGarbage() {
-    let visible = Set(visibleWorkspaces.values)
-    let persistent = Set(config.persistentWorkspaces)
-    workspaces = workspaces.filter { name, space in
-      !space.isEmpty || visible.contains(name) || persistent.contains(name)
-        || name == focusedWorkspace
+    let garbage = workspaces.compactMap { name, space in
+      space.isEmpty && name != focusedWorkspace && !visibleWorkspaces.values.contains(name)
+        && !config.persistentWorkspaces.contains(name) ? name : nil
+    }
+    for name in garbage {
+      workspaces[name] = nil
     }
   }
 }

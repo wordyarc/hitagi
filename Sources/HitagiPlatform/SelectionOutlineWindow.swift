@@ -5,8 +5,13 @@ import HitagiCore
 final class SelectionOutlineWindow {
   private static let lineWidth = 3.0
 
+  private let onScreen: OnScreenWindows
   private var outline: SelectionOutline?
   private var window: OverlayWindow?
+
+  init(onScreen: OnScreenWindows) {
+    self.onScreen = onScreen
+  }
 
   func show(_ outline: SelectionOutline?) {
     self.outline = outline
@@ -18,12 +23,9 @@ final class SelectionOutlineWindow {
       window?.hide()
       return
     }
-    let window = self.window ?? OverlayWindow(Self.makeWindow())
+    let window = self.window ?? OverlayWindow(Self.makeWindow(), onScreen: onScreen)
     self.window = window
-    var onScreen = OnScreenWindows()
-    window.show(
-      at: outline.frame.inset(by: Insets(all: -Self.lineWidth)), over: outline.windows,
-      onScreen: &onScreen)
+    window.show(at: outline.frame.inset(by: Insets(all: -Self.lineWidth)), over: outline.windows)
   }
 
   private static func makeWindow() -> NSWindow {

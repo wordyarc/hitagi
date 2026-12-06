@@ -13,8 +13,13 @@ final class ParkingCovers {
     }
   }
 
+  private let onScreen: OnScreenWindows
   private var covers: [ParkingCover] = []
   private var windows: [Key: OverlayWindow] = [:]
+
+  init(onScreen: OnScreenWindows) {
+    self.onScreen = onScreen
+  }
 
   func show(_ covers: [ParkingCover]) {
     self.covers = covers
@@ -26,12 +31,11 @@ final class ParkingCovers {
     for (key, window) in windows where !wanted.contains(key) {
       window.hide()
     }
-    var onScreen = OnScreenWindows()
     for cover in covers {
       let key = Key(cover)
-      let window = windows[key] ?? OverlayWindow(Self.makeWindow())
+      let window = windows[key] ?? OverlayWindow(Self.makeWindow(), onScreen: onScreen)
       windows[key] = window
-      window.show(at: cover.frame, over: cover.windows, onScreen: &onScreen)
+      window.show(at: cover.frame, over: cover.windows)
     }
   }
 
