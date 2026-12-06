@@ -6,6 +6,7 @@ struct LayoutContext {
   var recency: [WindowID: Int]
   var knownFrames: [WindowID: Rect] = [:]
   var settings: LayoutSettings
+  var selection: Selection?
 
   func participates(_ node: Node) -> Bool {
     node.containsAny(of: tiled)
@@ -27,30 +28,71 @@ struct LayoutContext {
       .filter { participates(container.children[$0].node) }
       .min { recency(of: container.children[$0].node) < recency(of: container.children[$1].node) }
   }
+
+  func representative(of node: Node) -> WindowID? {
+    node.windows.filter(tiled.contains).min { (recency[$0] ?? .max) < (recency[$1] ?? .max) }
+  }
 }
+
+struct Selection: Hashable {
+  var window: WindowID
+  var depth: Int
+}
+
+struct TabStrip: Hashable {
+  var frame: Rect
+  var orientation: Orientation
+  var windows: [WindowID]
+  var active: Int
+}
+
+struct Arrangement {
+  var frames: [WindowID: Rect] = [:]
+  var rects: [TreePath: Rect] = [:]
+  var tabStrips: [TabStrip] = []
+  var concealedFrames: [WindowID: Rect] = [:]
+}
+
+private let tabHeight = 24.0
 
 extension Container {
   func frames(in rect: Rect, context: LayoutContext) -> [WindowID: Rect] {
-    var frames: [WindowID: Rect] = [:]
-    layOut(in: rect.rounded(), context: context, into: &frames)
-    return frames
+    arrangement(in: rect, context: context).frames
+  }
+
+  func arrangement(in rect: Rect, context: LayoutContext) -> Arrangement {
+    var arrangement = Arrangement()
+    layOut(in: rect.rounded(), at: [], context: context, into: &arrangement)
+    return arrangement
   }
 
   fileprivate func layOut(
-    in rect: Rect, context: LayoutContext, into frames: inout [WindowID: Rect]
+    in rect: Rect, at path: TreePath, context: LayoutContext, into arrangement: inout Arrangement
   ) {
-    let visible = children.filter { context.participates($0.node) }
+    arrangement.rects[path] = rect
+    let visible = children.indices.filter { context.participates(children[$0].node) }
     guard !visible.isEmpty else { return }
+    if showsTabs {
+      layOutTabs(visible, in: rect, at: path, context: context, into: &arrangement)
+    } else {
+      layOutTiles(visible, in: rect, at: path, context: context, into: &arrangement)
+    }
+  }
+
+  private func layOutTiles(
+    _ visible: [Int], in rect: Rect, at path: TreePath, context: LayoutContext,
+    into arrangement: inout Arrangement
+  ) {
     let axis = orientation
     let length = rect.length(along: axis)
     let fitting = (length / Double(max(visible.count - 1, 1))).rounded(.down)
     let gap = min(context.innerGap.rounded(), fitting)
     let start = rect.start(along: axis)
     let available = max(0, length - gap * Double(visible.count - 1))
-    let weights = visible.map { $0.weight > 0 ? $0.weight : 0 }
+    let weights = visible.map { children[$0].weight > 0 ? children[$0].weight : 0 }
     let total = weights.reduce(0, +)
     var accumulated = 0.0
-    for (position, child) in visible.enumerated() {
+    for (position, index) in visible.enumerated() {
       let weight = total > 0 ? weights[position] : 1
       let sum = total > 0 ? total : Double(visible.count)
       let from = (available * accumulated / sum).rounded()
@@ -58,18 +100,47 @@ extension Container {
       let to = (available * accumulated / sum).rounded()
       let span = rect.withSpan(
         start: start + from + gap * Double(position), length: to - from, along: axis)
-      child.node.place(in: span, context: context, into: &frames)
+      children[index].node.place(
+        in: span, at: path + [index], context: context, into: &arrangement)
+    }
+  }
+
+  private func layOutTabs(
+    _ visible: [Int], in rect: Rect, at path: TreePath, context: LayoutContext,
+    into arrangement: inout Arrangement
+  ) {
+    let active = context.activeChild(of: self) ?? visible[0]
+    let rows = orientation == .vertical ? Double(visible.count) : 1
+    let bar = min(tabHeight * rows, rect.height)
+    arrangement.tabStrips.append(
+      TabStrip(
+        frame: rect.withSpan(start: rect.minY, length: bar, along: .vertical),
+        orientation: orientation,
+        windows: visible.compactMap { context.representative(of: children[$0].node) },
+        active: visible.firstIndex(of: active) ?? 0))
+    let offset = min(bar + context.innerGap.rounded(), rect.height)
+    let content = rect.withSpan(
+      start: rect.minY + offset, length: rect.height - offset, along: .vertical)
+    children[active].node.place(
+      in: content, at: path + [active], context: context, into: &arrangement)
+    for index in visible where index != active {
+      for id in children[index].node.windows where context.tiled.contains(id) {
+        arrangement.concealedFrames[id] = content
+      }
     }
   }
 }
 
 extension Node {
   fileprivate func place(
-    in rect: Rect, context: LayoutContext, into frames: inout [WindowID: Rect]
+    in rect: Rect, at path: TreePath, context: LayoutContext, into arrangement: inout Arrangement
   ) {
     switch self {
-    case .window(let id): frames[id] = rect
-    case .container(let container): container.layOut(in: rect, context: context, into: &frames)
+    case .window(let id):
+      arrangement.rects[path] = rect
+      arrangement.frames[id] = rect
+    case .container(let container):
+      container.layOut(in: rect, at: path, context: context, into: &arrangement)
     }
   }
 }

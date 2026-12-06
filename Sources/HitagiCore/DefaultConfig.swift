@@ -21,7 +21,7 @@ extension Config {
       dwindle: LayoutSettings.Dwindle(placesNewWindowFirst: false),
       master: LayoutSettings.Master(
         position: nil, size: 0.5, count: 1, placesNewWindowInMaster: false),
-      tree: LayoutSettings.Tree(orientation: nil),
+      tree: LayoutSettings.Tree(orientation: nil, normalizes: false),
       scroll: LayoutSettings.Scroll(columnWidth: 0.5, presetColumnWidths: [0.5])
     ),
     workspaces: [],

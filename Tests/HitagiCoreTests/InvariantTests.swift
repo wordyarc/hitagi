@@ -17,6 +17,8 @@ struct InvariantTests {
     "focus-monitor next --wrap-around", "move-workspace-to-monitor next --wrap-around",
     "move-to-monitor next", "enable toggle", "layout scroll tree", "consume-or-expel left",
     "consume-or-expel right", "column-width next", "column-width -20%", "center-column",
+    "split vertical", "split toggle", "container-layout tabbed stacked tiles", "focus parent",
+    "focus child",
   ]
 
   @Test(arguments: LayoutKind.allCases, 1...12)
@@ -28,6 +30,7 @@ struct InvariantTests {
         $0.outerGaps = Insets(all: 10)
         $0.layout.defaultKind = layout
         $0.layout.master.count = Int(seed % 3) + 1
+        $0.layout.tree.normalizes = seed.isMultiple(of: 2)
       },
       monitors: [mainMonitor])
     var nextWindow: UInt32 = 1
@@ -85,7 +88,7 @@ struct InvariantTests {
         #expect((state.windows[id]?.kind == .floating) == space.floating.contains(id), comment)
       }
       #expect(Set(space.recentWindows) == Set(space.windows), comment)
-      checkStructure(of: space, comment: comment)
+      checkStructure(of: space, normalizes: state.config.layout.tree.normalizes, comment: comment)
       if state.isVisible(name), space.fullscreenWindow == nil,
         let monitor = state.monitor(of: name)
       {
@@ -156,8 +159,10 @@ struct InvariantTests {
     }
   }
 
-  func checkStructure(of space: Workspace, comment: Comment) {
+  func checkStructure(of space: Workspace, normalizes: Bool, comment: Comment) {
     switch space.tiling {
+    case .tree(let tree) where tree.style == .tree && !normalizes:
+      checkKeptTree(tree.root, comment: comment)
     case .tree(let tree):
       checkStructure(of: tree, comment: comment)
     case .strip(let strip):
@@ -194,6 +199,16 @@ struct InvariantTests {
     }
   }
 
+  func checkKeptTree(_ container: Container, comment: Comment) {
+    for child in container.children {
+      #expect(child.weight > 0, comment)
+      if case .container(let nested) = child.node {
+        #expect(!nested.children.isEmpty, comment)
+        checkKeptTree(nested, comment: comment)
+      }
+    }
+  }
+
   func checkTree(_ container: Container, isRoot: Bool, alternates: Bool, comment: Comment) {
     if !isRoot {
       #expect(container.children.count > 1, comment)
@@ -206,7 +221,7 @@ struct InvariantTests {
     for child in container.children {
       #expect(child.weight > 0, comment)
       if case .container(let nested) = child.node {
-        if alternates {
+        if alternates, !container.showsTabs, !nested.showsTabs {
           #expect(nested.orientation != container.orientation, comment)
         }
         checkTree(nested, isRoot: false, alternates: alternates, comment: comment)

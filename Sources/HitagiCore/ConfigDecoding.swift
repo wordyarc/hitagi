@@ -267,6 +267,8 @@ private struct ConfigDecoder {
             case "orientation":
               decoder.config.layout.tree.orientation = try field.item.choice(
                 path.dotted, [("auto", nil), ("horizontal", .horizontal), ("vertical", .vertical)])
+            case "normalize":
+              decoder.config.layout.tree.normalizes = try field.item.bool(path.dotted)
             default: throw ConfigError("Unknown key '\(path.dotted)'", at: field.position)
             }
           }

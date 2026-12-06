@@ -16,7 +16,7 @@ struct ConfigFileFormatTests {
         dwindle: LayoutSettings.Dwindle(placesNewWindowFirst: true),
         master: LayoutSettings.Master(
           position: .bottom, size: 0.3, count: 3, placesNewWindowInMaster: true),
-        tree: LayoutSettings.Tree(orientation: .vertical),
+        tree: LayoutSettings.Tree(orientation: .vertical, normalizes: false),
         scroll: LayoutSettings.Scroll(columnWidth: 0.9, presetColumnWidths: [0.2])
       )
       $0.modes = [BindingMode(name: Config.mainMode, bindings: [])]
@@ -33,6 +33,7 @@ struct ConfigFileFormatTests {
     #expect(config.layout.master.position == nil)
     #expect(config.layout.master.size == 0.55)
     #expect(config.layout.tree.orientation == nil)
+    #expect(config.layout.tree.normalizes)
     #expect(config.workspaces.isEmpty)
     #expect(config.modes.map(\.name) == [Config.mainMode, "service"])
   }
@@ -77,6 +78,15 @@ struct ConfigFileFormatTests {
     }
   }
 
+  @Test func theAerospacePresetBindsTabsToComma() throws {
+    let config = try Config(toml: "preset = \"aerospace\"")
+    let main = config.bindings(in: Config.mainMode)
+    #expect(
+      main.first { $0.hotkey == Hotkey(.option, .comma) }?.commands
+        == [.containerLayout([.tabbed, .stacked])])
+    #expect(config.layout.tree.normalizes)
+  }
+
   @Test func theI3PresetBindsI3Keys() throws {
     let config = try Config(toml: "preset = \"i3\"")
     let main = config.bindings(in: Config.mainMode)
@@ -88,6 +98,12 @@ struct ConfigFileFormatTests {
     #expect(commands(.option, .f) == [.fullscreen(.toggle, keepsOuterGaps: true)])
     #expect(commands([.option, .shift], .q) == [.close])
     #expect(commands(.option, .r) == [.mode("resize")])
+    #expect(commands(.option, .b) == [.split(.horizontal)])
+    #expect(commands(.option, .v) == [.split(.vertical)])
+    #expect(commands(.option, .s) == [.containerLayout([.stacked])])
+    #expect(commands(.option, .w) == [.containerLayout([.tabbed])])
+    #expect(commands(.option, .a) == [.focusParent])
+    #expect(!config.layout.tree.normalizes)
     let resize = config.bindings(in: "resize")
     #expect(resize.first { $0.hotkey == Hotkey([], .l) }?.commands == [.resize(.width, .by(50))])
     #expect(resize.first { $0.hotkey == Hotkey([], .escape) }?.commands == [.mode(Config.mainMode)])
@@ -136,6 +152,7 @@ struct ConfigFileFormatTests {
 
         [layout.tree]
         orientation = "vertical"
+        normalize = false
 
         [layout.scroll]
         column-width = "100%"
@@ -161,7 +178,7 @@ struct ConfigFileFormatTests {
       dwindle: LayoutSettings.Dwindle(placesNewWindowFirst: true),
       master: LayoutSettings.Master(
         position: .right, size: 0.6, count: 2, placesNewWindowInMaster: true),
-      tree: LayoutSettings.Tree(orientation: .vertical),
+      tree: LayoutSettings.Tree(orientation: .vertical, normalizes: false),
       scroll: LayoutSettings.Scroll(columnWidth: 1, presetColumnWidths: [0.25, 1, 0.625])
     )
     expected.startupCommands = [

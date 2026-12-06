@@ -18,6 +18,8 @@ enum LayoutEdit: Hashable, Sendable {
   case balanceSizes
   case orientation([Orientation])
   case joinWith(Direction)
+  case split(Split)
+  case containerLayout([ContainerLayout])
   case flatten
   case masterSize(Adjustment<Double>)
   case masterCount(Adjustment<Int>)
@@ -31,6 +33,7 @@ enum EditResult: Hashable, Sendable {
   case swap(with: WindowID)
   case atEdge(Direction)
   case needsLayout(LayoutKind)
+  case needsSetting(String)
   case unsupported
   case needsTiledWindow
 }
@@ -68,6 +71,34 @@ extension Tiling {
     switch self {
     case .tree(let tree): tree.frames(context)
     case .strip(let strip): strip.frames(context)
+    }
+  }
+
+  func tabStrips(_ context: LayoutContext) -> [TabStrip] {
+    switch self {
+    case .tree(let tree): tree.tabStrips(context)
+    case .strip: []
+    }
+  }
+
+  func concealedFrames(_ context: LayoutContext) -> [WindowID: Rect] {
+    switch self {
+    case .tree(let tree): tree.concealedFrames(context)
+    case .strip: [:]
+    }
+  }
+
+  func selectionLimit(of window: WindowID) -> Int? {
+    switch self {
+    case .tree(let tree): tree.selectionLimit(of: window)
+    case .strip: nil
+    }
+  }
+
+  func selectedFrame(_ context: LayoutContext) -> SelectionOutline? {
+    switch self {
+    case .tree(let tree): tree.selectedFrame(context)
+    case .strip: nil
     }
   }
 
@@ -177,7 +208,8 @@ extension CoreState {
         (workspaces[workspace]?.recentWindows ?? []).enumerated().map { ($1, $0) },
         uniquingKeysWith: min),
       knownFrames: Dictionary(uniqueKeysWithValues: members.map { ($0.id, $0.frame) }),
-      settings: config.layout
+      settings: config.layout,
+      selection: workspaces[workspace]?.selection
     )
   }
 
@@ -196,6 +228,7 @@ extension CoreState {
     guard let space = workspaces[workspace], space.layout != kind else { return }
     let context = layoutContext(for: workspace)
     workspaces[workspace]?.tiling = Tiling(kind, windows: space.tiling.order, context: context)
+    workspaces[workspace]?.selectionDepth = 0
   }
 
   mutating func arrangeLayouts() {

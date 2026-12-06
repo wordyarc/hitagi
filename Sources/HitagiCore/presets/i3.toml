@@ -1,11 +1,13 @@
 # i3: the tree layout with i3's keys. Directions stay on hjkl and also take the
-# arrows; i3 itself uses jkl;. alt-e, alt-f and alt-r replace the keys of
-# workspaces E, F and R.
-# TODO: split, focus parent, stacking and tabbed. Until then, nest windows
-# with join-with in the service mode.
+# arrows; i3 itself uses jkl;, so split takes sway's alt-b and alt-v. Containers
+# stay until they are empty, as in i3. alt-a, alt-b, alt-e, alt-f, alt-r,
+# alt-s, alt-v and alt-w replace the keys of those workspaces.
 
 [layout]
 default = "tree"
+
+[layout.tree]
+normalize = false
 
 [mode.main.binding]
 alt-left = "focus left"
@@ -16,7 +18,12 @@ alt-shift-left = "move left"
 alt-shift-down = "move down"
 alt-shift-up = "move up"
 alt-shift-right = "move right"
+alt-b = "split horizontal"
+alt-v = "split vertical"
+alt-s = "container-layout stacked"
+alt-w = "container-layout tabbed"
 alt-e = "orientation horizontal vertical"
+alt-a = "focus parent"
 alt-f = "fullscreen"
 alt-shift-q = "close"
 alt-shift-c = "reload-config"

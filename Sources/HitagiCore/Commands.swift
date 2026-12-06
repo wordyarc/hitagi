@@ -83,6 +83,10 @@ extension CoreState {
       focus(from: id, direction)
     case .focusInOrder(let order):
       if let other = windowInOrder(from: id, order, includingFloating: true) { focus(other) }
+    case .focusParent:
+      return select(levels: 1, above: tiled, in: current.workspace, command: "focus parent")
+    case .focusChild:
+      return select(levels: -1, above: tiled, in: current.workspace, command: "focus child")
     case .move(let direction):
       return edit(.move(direction), in: current.workspace, window: tiled)
     case .moveInOrder(let order):
@@ -101,6 +105,10 @@ extension CoreState {
       promote(id)
     case .joinWith(let direction):
       return edit(.joinWith(direction), in: current.workspace, window: tiled)
+    case .split(let split):
+      return edit(.split(split), in: current.workspace, window: tiled)
+    case .containerLayout(let layouts):
+      return edit(.containerLayout(layouts), in: current.workspace, window: tiled)
     case .orientation(let orientations):
       return edit(.orientation(orientations), in: current.workspace, window: tiled)
     case .float(let toggle):
@@ -163,11 +171,30 @@ extension CoreState {
       return .failure(
         "'\(edit.name)' needs the \(kind.rawValue) layout; this workspace uses \(tiling.kind.rawValue)"
       )
+    case .needsSetting(let setting):
+      return .failure("'\(edit.name)' needs \(setting)")
     case .unsupported:
       return .failure("The \(tiling.kind.rawValue) layout has no '\(edit.name)'")
     case .needsTiledWindow:
       return .failure(edit.floatingFailure)
     }
+    return .success
+  }
+
+  private mutating func select(
+    levels: Int, above window: WindowID?, in name: String, command: String
+  ) -> CommandResult {
+    guard let space = workspaces[name] else { return .success }
+    guard space.layout == .tree else {
+      return .failure(
+        "'\(command)' needs the tree layout; this workspace uses \(space.layout.rawValue)")
+    }
+    guard let window, let limit = space.tiling.selectionLimit(of: window) else {
+      return .failure("Floating windows aren't in a container")
+    }
+    focus(window)
+    let depth = workspaces[name]?.selectionDepth ?? 0
+    workspaces[name]?.selectionDepth = min(max(depth + levels, 0), limit)
     return .success
   }
 
@@ -403,6 +430,8 @@ extension LayoutEdit {
     case .balanceSizes: "balance-sizes"
     case .orientation: "orientation"
     case .joinWith: "join-with"
+    case .split: "split"
+    case .containerLayout: "container-layout"
     case .flatten: "flatten-workspace-tree"
     case .masterSize: "master-size"
     case .masterCount: "master-count"
@@ -418,6 +447,8 @@ extension LayoutEdit {
     case .resize: "Floating windows can't be resized by weight"
     case .orientation: "Floating windows have no split"
     case .joinWith: "Floating windows can't be joined"
+    case .split: "Floating windows can't be split"
+    case .containerLayout: "Floating windows aren't in a container"
     case .consumeOrExpel, .columnWidth, .centerColumn: "Floating windows aren't in a column"
     case .balanceSizes, .flatten, .masterSize, .masterCount: "Floating windows aren't tiled"
     }

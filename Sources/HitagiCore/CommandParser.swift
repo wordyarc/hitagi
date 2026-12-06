@@ -51,6 +51,10 @@ extension Command {
         let argument = try parser.positional()
         if let direction = Direction(argument) {
           command = .focus(direction)
+        } else if argument == "parent" {
+          command = .focusParent
+        } else if argument == "child" {
+          command = .focusChild
         } else if let order = Order(argument) {
           command = .focusInOrder(order)
         } else if let kind = WindowKind(argument) {
@@ -81,8 +85,16 @@ extension Command {
       command = .promote
     case "join-with":
       command = .joinWith(try parser.direction())
+    case "split":
+      let argument = try parser.positional()
+      guard let split = Split(argument) else {
+        throw .invalidArgument(command: name, argument: argument)
+      }
+      command = .split(split)
     case "layout":
       command = .layout(try parser.list(LayoutKind.init(rawValue:)))
+    case "container-layout":
+      command = .containerLayout(try parser.list(ContainerLayout.init))
     case "orientation":
       command = .orientation(try parser.list(Orientation.init))
     case "float":
@@ -316,6 +328,28 @@ extension Orientation {
     switch text {
     case "horizontal": self = .horizontal
     case "vertical": self = .vertical
+    default: return nil
+    }
+  }
+}
+
+extension ContainerLayout {
+  init?(_ text: String) {
+    switch text {
+    case "tiles": self = .tiles
+    case "tabbed": self = .tabbed
+    case "stacked": self = .stacked
+    default: return nil
+    }
+  }
+}
+
+extension Split {
+  init?(_ text: String) {
+    switch text {
+    case "horizontal": self = .horizontal
+    case "vertical": self = .vertical
+    case "toggle": self = .toggle
     default: return nil
     }
   }

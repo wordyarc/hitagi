@@ -157,6 +157,7 @@ public struct LayoutSettings: Hashable, Sendable, Codable {
 
   public struct Tree: Hashable, Sendable, Codable {
     public var orientation: Orientation?
+    public var normalizes: Bool
   }
 
   public struct Scroll: Hashable, Sendable, Codable {

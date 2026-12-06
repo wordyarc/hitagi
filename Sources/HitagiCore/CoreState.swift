@@ -27,6 +27,8 @@ public struct CoreState: Equatable, Sendable {
   var announcedWorkspace: String?
   var announcedWindow: WindowID?
   var announcedCovers: [ParkingCover] = []
+  var announcedTabBars: [TabBar] = []
+  var announcedSelection: SelectionOutline?
   var restoration: Restoration?
 
   public init(config: Config = .default) {
@@ -115,6 +117,10 @@ public struct CoreState: Equatable, Sendable {
         frames[id] = frame.centered(on: frame.center, within: area)
       } else if !frame.isBeside(area) {
         frames[id] = frame.placed(in: area, on: monitor, among: monitors)
+      }
+    }
+    if revealing {
+      frames.merge(space.tiling.concealedFrames(layoutContext(for: workspace))) { shown, _ in shown
       }
     }
     for id in space.floating where isLaidOut(id) {

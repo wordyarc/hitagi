@@ -70,6 +70,16 @@ extension CoreState {
       announcedCovers = covers
       effects.append(.coverParkedWindows(covers))
     }
+    let bars = tabBars()
+    if announcedTabBars != bars {
+      announcedTabBars = bars
+      effects.append(.showTabBars(bars))
+    }
+    let selection = selectionOutline()
+    if announcedSelection != selection {
+      announcedSelection = selection
+      effects.append(.outlineSelection(selection))
+    }
     if announcedWorkspace != focusedWorkspace {
       announcedWorkspace = focusedWorkspace
       effects.append(.broadcast(.workspaceFocused(focusedWorkspace)))
@@ -127,6 +137,35 @@ extension CoreState {
           windows: slivers.keys.sorted())
       }
     }
+  }
+
+  func tabBars() -> [TabBar] {
+    guard canManageWindows else { return [] }
+    return sortedWorkspaceNames().filter(isVisible).flatMap { name -> [TabBar] in
+      guard let space = workspaces[name], space.fullscreenWindow.map(isLaidOut) != true else {
+        return []
+      }
+      return space.tiling.tabStrips(layoutContext(for: name)).map { strip in
+        TabBar(
+          frame: strip.frame,
+          orientation: strip.orientation,
+          tabs: strip.windows.enumerated().map { index, id in
+            TabBar.Tab(window: id, title: tabTitle(of: id), isActive: index == strip.active)
+          })
+      }
+    }
+  }
+
+  func selectionOutline() -> SelectionOutline? {
+    guard canManageWindows, let space = workspaces[focusedWorkspace], isVisible(focusedWorkspace),
+      space.fullscreenWindow.map(isLaidOut) != true
+    else { return nil }
+    return space.tiling.selectedFrame(layoutContext(for: focusedWorkspace))
+  }
+
+  private func tabTitle(of id: WindowID) -> String {
+    guard let window = windows[id] else { return "" }
+    return window.title.isEmpty ? apps[window.pid]?.name ?? "" : window.title
   }
 
   func placements(revealingAll: Bool) -> [WindowID: Placement] {

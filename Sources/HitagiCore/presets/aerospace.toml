@@ -1,7 +1,12 @@
 # AeroSpace: the tree layout, which you shape yourself with join-with.
+# alt-comma turns a container into tabs and stacks; alt-slash turns it back
+# into tiles.
 
 [layout]
 default = "tree"
+
+[mode.main.binding]
+alt-comma = "container-layout tabbed stacked"
 
 [mode.service.binding]
 r = ["flatten-workspace-tree", "mode main"]

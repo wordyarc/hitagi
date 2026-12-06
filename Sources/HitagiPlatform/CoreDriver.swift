@@ -43,7 +43,7 @@ public final class CoreDriver {
   private var system: SystemObserver?
   private var hotkeys: HotkeyCenter?
   private var server: IPCServer?
-  private var covers: ParkingCovers?
+  private var overlays: Overlays?
   private var timers: [any DispatchSourceTimer] = []
   private var workers: [ProcessID: AppWorker] = [:]
   private var seenWindows: Set<WindowID> = []
@@ -74,9 +74,9 @@ public final class CoreDriver {
     mailbox.setHandler { [weak self] in self?.drain() }
     if !options.observesOnly {
       recovery = WindowRecovery.startHelper()
-      let covers = ParkingCovers()
-      covers.start()
-      self.covers = covers
+      let overlays = Overlays { [weak self] in self?.focusWindow($0) }
+      overlays.start()
+      self.overlays = overlays
     }
     if let url = options.recordingURL {
       do {
@@ -142,7 +142,7 @@ public final class CoreDriver {
     pendingReconcile?.cancel()
     mailbox.post(.terminationRequested)
     drain()
-    covers?.stop()
+    overlays?.stop()
 
     let group = DispatchGroup()
     for worker in workers.values {
@@ -194,6 +194,10 @@ public final class CoreDriver {
     utility.sync {}
     recovery?.process.terminate()
     handler()
+  }
+
+  private func focusWindow(_ id: WindowID) {
+    mailbox.post(.command(CommandRequest(commands: [.focusWindow(id)])))
   }
 
   private func press(_ hotkey: Hotkey, delay: UInt64) {
@@ -338,7 +342,11 @@ public final class CoreDriver {
       case .place(_, let pid, _, _), .close(_, let pid), .requestSnapshot(let pid):
         routed[pid, default: []].append(effect)
       case .coverParkedWindows(let list):
-        covers?.show(list)
+        overlays?.show(list)
+      case .showTabBars(let bars):
+        overlays?.show(bars)
+      case .outlineSelection(let outline):
+        overlays?.show(outline)
       case .focus(_, let pid, let revision):
         focusRevisions.request(revision)
         if adoptsSystemFocus {

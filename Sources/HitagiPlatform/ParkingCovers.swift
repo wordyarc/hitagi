@@ -14,49 +14,24 @@ final class ParkingCovers {
   }
 
   private var covers: [ParkingCover] = []
-  private var windows: [Key: NSWindow] = [:]
-  private var shown: Set<Key> = []
-  private var observer: (any NSObjectProtocol)?
-
-  func start() {
-    observer = NSWorkspace.shared.notificationCenter.addObserver(
-      forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
-    ) { [weak self] _ in
-      MainActor.assumeIsolated { self?.apply() }
-    }
-  }
-
-  func stop() {
-    if let observer {
-      NSWorkspace.shared.notificationCenter.removeObserver(observer)
-    }
-    observer = nil
-    show([])
-  }
+  private var windows: [Key: OverlayWindow] = [:]
 
   func show(_ covers: [ParkingCover]) {
     self.covers = covers
-    apply()
+    refresh()
   }
 
-  private func apply() {
+  func refresh() {
     let wanted = Set(covers.map(Key.init))
-    for key in shown.subtracting(wanted) {
-      windows[key]?.orderOut(nil)
-      shown.remove(key)
+    for (key, window) in windows where !wanted.contains(key) {
+      window.hide()
     }
-    let onScreen = covers.allSatisfy { shown.contains(Key($0)) } ? [] : WindowList.onScreen()
-    let height = Screens.primaryHeight
+    var onScreen = OnScreenWindows()
     for cover in covers {
       let key = Key(cover)
-      let window = windows[key] ?? Self.makeWindow()
+      let window = windows[key] ?? OverlayWindow(Self.makeWindow())
       windows[key] = window
-      window.setFrame(
-        CocoaCoordinates.cocoaRect(cover.frame, primaryHeight: height), display: false)
-      if !shown.contains(key), cover.windows.contains(where: onScreen.contains) {
-        window.orderFrontRegardless()
-        shown.insert(key)
-      }
+      window.show(at: cover.frame, over: cover.windows, onScreen: &onScreen)
     }
   }
 

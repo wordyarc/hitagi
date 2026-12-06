@@ -139,7 +139,7 @@ extension StripLayout {
       }
     case .orientation:
       return .unsupported
-    case .joinWith, .flatten:
+    case .joinWith, .split, .containerLayout, .flatten:
       return .needsLayout(.tree)
     case .masterSize, .masterCount:
       return .needsLayout(.master)

@@ -5,11 +5,15 @@ public enum Command: Hashable, Sendable, Codable {
   case focusInOrder(Order)
   case focusWindow(WindowID)
   case focusKind([WindowKind])
+  case focusParent
+  case focusChild
   case move(Direction)
   case moveInOrder(Order)
   case swap(Direction)
   case promote
   case joinWith(Direction)
+  case split(Split)
+  case containerLayout([ContainerLayout])
   case layout([LayoutKind])
   case orientation([Orientation])
   case float(Toggle)
@@ -43,6 +47,12 @@ extension Command {
 public enum Order: Hashable, Sendable, Codable {
   case next
   case previous
+}
+
+public enum Split: Hashable, Sendable, Codable {
+  case horizontal
+  case vertical
+  case toggle
 }
 
 public enum ResizeDimension: Hashable, Sendable, Codable {

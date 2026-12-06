@@ -64,6 +64,20 @@ struct CommandParserTests {
     }
   }
 
+  @Test func parsesTreeContainerCommands() throws {
+    #expect(try Command.parse("focus parent") == [.focusParent])
+    #expect(try Command.parse("focus child") == [.focusChild])
+    #expect(try Command.parse("split horizontal") == [.split(.horizontal)])
+    #expect(try Command.parse("split vertical") == [.split(.vertical)])
+    #expect(try Command.parse("split toggle") == [.split(.toggle)])
+    #expect(
+      try Command.parse("container-layout tabbed stacked tiles")
+        == [.containerLayout([.tabbed, .stacked, .tiles])])
+    #expect(throws: CommandParseError.invalidArgument(command: "split", argument: "diagonal")) {
+      try Command.parse("split diagonal")
+    }
+  }
+
   @Test func parsesMasterAdjustments() throws {
     #expect(try Command.parse("master-size +5%") == [.masterSize(.by(0.05))])
     #expect(try Command.parse("master-size 60%") == [.masterSize(.to(0.6))])

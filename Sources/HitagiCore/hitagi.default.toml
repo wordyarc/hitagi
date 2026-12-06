@@ -19,8 +19,13 @@ master-size = "55%"
 master-count = 1
 new-window = "stack"  # "stack" or "master"
 
+# normalize = true keeps the tree flat, as in AeroSpace: a container left with
+# one child dissolves into its parent, and a container inside another runs
+# across it. false keeps containers as you build them until they are empty, as
+# in i3; split needs that.
 [layout.tree]
 orientation = "auto"  # of a new workspace: "auto", "horizontal" or "vertical"
+normalize = true
 
 # A strip of columns that scrolls sideways, as in niri. Widths are shares of the
 # monitor; column-width next and prev step through the presets.

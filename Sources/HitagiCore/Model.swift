@@ -97,6 +97,23 @@ public struct ParkingCover: Hashable, Sendable, Codable {
   }
 }
 
+public struct SelectionOutline: Hashable, Sendable, Codable {
+  public var frame: Rect
+  public var windows: [WindowID]
+}
+
+public struct TabBar: Hashable, Sendable, Codable {
+  public struct Tab: Hashable, Sendable, Codable {
+    public var window: WindowID
+    public var title: String
+    public var isActive: Bool
+  }
+
+  public var frame: Rect
+  public var orientation: Orientation
+  public var tabs: [Tab]
+}
+
 public struct Window: Hashable, Sendable {
   public let id: WindowID
   public let pid: ProcessID
@@ -155,6 +172,7 @@ public struct Workspace: Hashable, Sendable {
   public internal(set) var fullscreenKeepsOuterGaps = true
   public internal(set) var monitor: MonitorID?
   var homeMonitor: MonitorID?
+  var selectionDepth = 0
 
   init(name: String, tiling: Tiling, monitor: MonitorID?) {
     self.name = name
@@ -171,12 +189,23 @@ public struct Workspace: Hashable, Sendable {
     floating.contains(window) || tiling.contains(window)
   }
 
+  var selection: Selection? {
+    guard selectionDepth > 0, let window = recentWindows.first else { return nil }
+    return Selection(window: window, depth: selectionDepth)
+  }
+
   mutating func markRecent(_ window: WindowID) {
+    if recentWindows.first != window {
+      selectionDepth = 0
+    }
     recentWindows.removeAll { $0 == window }
     recentWindows.insert(window, at: 0)
   }
 
   mutating func forget(_ window: WindowID) {
+    if recentWindows.first == window {
+      selectionDepth = 0
+    }
     recentWindows.removeAll { $0 == window }
     floating.removeAll { $0 == window }
     if fullscreenWindow == window {

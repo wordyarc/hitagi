@@ -1,11 +1,19 @@
 public struct Container: Hashable, Sendable, Codable {
   public var orientation: Orientation
+  public var showsTabs: Bool
   public var children: [Child]
 
-  public init(orientation: Orientation, children: [Child] = []) {
+  public init(orientation: Orientation, showsTabs: Bool = false, children: [Child] = []) {
     self.orientation = orientation
+    self.showsTabs = showsTabs
     self.children = children
   }
+}
+
+public enum ContainerLayout: Hashable, Sendable, Codable {
+  case tiles
+  case tabbed
+  case stacked
 }
 
 public struct Child: Hashable, Sendable, Codable {
@@ -49,6 +57,25 @@ typealias TreePath = [Int]
 extension Container {
   public var windows: [WindowID] {
     children.flatMap(\.node.windows)
+  }
+
+  public var layout: ContainerLayout {
+    get {
+      guard showsTabs else { return .tiles }
+      return orientation == .horizontal ? .tabbed : .stacked
+    }
+    set {
+      switch newValue {
+      case .tiles:
+        showsTabs = false
+      case .tabbed:
+        showsTabs = true
+        orientation = .horizontal
+      case .stacked:
+        showsTabs = true
+        orientation = .vertical
+      }
+    }
   }
 
   func contains(_ window: WindowID) -> Bool {
@@ -158,6 +185,14 @@ extension Container {
     }
   }
 
+  mutating func removeEmptyContainers() {
+    children = children.compactMap { child in
+      guard case .container(var container) = child.node else { return child }
+      container.removeEmptyContainers()
+      return container.children.isEmpty ? nil : Child(.container(container), weight: child.weight)
+    }
+  }
+
   mutating func normalize(alternatingOrientation: Bool) {
     normalizeChildren()
     if children.count == 1, case .container(let only) = children[0].node {
@@ -185,7 +220,9 @@ extension Container {
   private mutating func alternateNestedOrientation() {
     for index in children.indices {
       guard case .container(var container) = children[index].node else { continue }
-      container.orientation = orientation.opposite
+      if !showsTabs, !container.showsTabs {
+        container.orientation = orientation.opposite
+      }
       container.alternateNestedOrientation()
       children[index].node = .container(container)
     }
