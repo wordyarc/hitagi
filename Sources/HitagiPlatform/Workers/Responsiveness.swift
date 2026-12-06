@@ -1,6 +1,4 @@
 struct Responsiveness: Hashable, Sendable {
-  static let retryDelays: [Double] = [0.5, 1, 2, 4, 8]
-
   private(set) var failedProbes: Int?
   private var hasHeardFromApp = false
 
@@ -9,11 +7,7 @@ struct Responsiveness: Hashable, Sendable {
   }
 
   var probeDelay: Double? {
-    failedProbes.map(Self.delay(forAttempt:))
-  }
-
-  static func delay(forAttempt attempt: Int) -> Double {
-    retryDelays[min(max(attempt, 0), retryDelays.count - 1)]
+    failedProbes.map(Backoff.delay(forAttempt:))
   }
 
   mutating func noteTimeout() -> Bool {

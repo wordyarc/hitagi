@@ -203,7 +203,7 @@ actor AppWorker {
         Diagnostics.worker.error("Giving up on observing pid \(self.pid.rawValue)")
         return
       }
-      after(Responsiveness.delay(forAttempt: subscriptionAttempts - 1)) { $0.subscribe() }
+      after(Backoff.delay(forAttempt: subscriptionAttempts - 1)) { $0.subscribe() }
     case .unsupported:
       Diagnostics.worker.info("Pid \(self.pid.rawValue) does not support AX notifications")
     }

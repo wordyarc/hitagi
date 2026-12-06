@@ -81,6 +81,7 @@ enum EditResult: Hashable, Sendable {
   case done
   case swap(with: WindowID)
   case atEdge(Direction)
+  case select(depth: Int)
   case needsSetting(String)
   case unsupported
   case needsTiledWindow

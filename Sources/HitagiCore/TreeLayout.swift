@@ -50,10 +50,6 @@ extension TreeLayout {
     root.arrangement(context)
   }
 
-  func selectionLimit(of window: WindowID) -> Int? {
-    root.path(to: window).map { $0.count - 1 }
-  }
-
   func selectedFrame(_ context: LayoutContext, in arrangement: Arrangement) -> SelectionOutline? {
     guard let selection = context.selection,
       let path = target(of: selection.window, context: context),
@@ -151,31 +147,35 @@ extension TreeLayout {
   mutating func apply(_ command: TreeCommand, to window: WindowID?, context: LayoutContext)
     -> EditResult
   {
+    let path = window.flatMap { target(of: $0, context: context) }
     switch command {
+    case .focusParent:
+      return select(levels: 1, above: window, context: context)
+    case .focusChild:
+      return select(levels: -1, above: window, context: context)
     case .flatten:
       root.children = root.windows.map { Child(.window($0)) }
       normalize(context)
-      return .done
     case .split where context.settings.tree.normalizes:
       return .needsSetting("normalize = false in [layout.tree]")
-    default:
-      break
-    }
-    guard let path = window.flatMap({ target(of: $0, context: context) }) else {
-      return .needsTiledWindow
-    }
-    switch command {
+    case .split(let split):
+      guard let path else { return .needsTiledWindow }
+      self.split(path, split)
+    case .joinWith(let direction):
+      guard let path else { return .needsTiledWindow }
+      return join(path, direction, context: context)
     case .containerLayout(let layouts):
+      guard let path else { return .needsTiledWindow }
       root.modifyContainer(at: path.dropLast()) { $0.layout = $0.nextLayout(in: layouts) }
       normalize(context)
-    case .joinWith(let direction):
-      return join(path, direction, context: context)
-    case .split(let split):
-      self.split(path, split)
-    case .focusParent, .focusChild, .flatten:
-      break
     }
     return .done
+  }
+
+  private func select(levels: Int, above window: WindowID?, context: LayoutContext) -> EditResult {
+    guard let window, let path = root.path(to: window) else { return .needsTiledWindow }
+    let depth = context.selection.flatMap { $0.window == window ? $0.depth : nil } ?? 0
+    return .select(depth: min(max(depth + levels, 0), path.count - 1))
   }
 
   mutating func resize(

@@ -140,16 +140,9 @@ extension CoreState {
     guard case .tree(var layout) = space.tiling, layout.kind == .tree else {
       throw .needsLayout(command: command.name, layout: .tree, current: space.layoutKind)
     }
-    switch command {
-    case .focusParent:
-      try select(levels: 1, above: window, in: layout, of: name, command: command)
-    case .focusChild:
-      try select(levels: -1, above: window, in: layout, of: name, command: command)
-    case .joinWith, .split, .containerLayout, .flatten:
-      let result = layout.apply(command, to: window, context: layoutContext(for: name))
-      workspaces[name]?.tiling = .tree(layout)
-      try settle(result, of: command.name, in: name, layout: .tree, window: window)
-    }
+    let result = layout.apply(command, to: window, context: layoutContext(for: name))
+    workspaces[name]?.tiling = .tree(layout)
+    try settle(result, of: command.name, in: name, layout: .tree, window: window)
   }
 
   private mutating func run(_ command: MasterCommand, in name: WorkspaceName)
@@ -188,6 +181,11 @@ extension CoreState {
       if let window, let target = adjacentWorkspace(of: name, direction) {
         transfer(window, to: target, follows: true)
       }
+    case .select(let depth):
+      if let window {
+        focus(window)
+        workspaces[name]?.selectionDepth = depth
+      }
     case .needsSetting(let setting):
       throw .needsSetting(command: command, setting: setting)
     case .unsupported:
@@ -195,18 +193,6 @@ extension CoreState {
     case .needsTiledWindow:
       throw .needsTiledWindow(command: command)
     }
-  }
-
-  private mutating func select(
-    levels: Int, above window: WindowID?, in layout: TreeLayout, of name: WorkspaceName,
-    command: TreeCommand
-  ) throws(CommandError) {
-    guard let window, let limit = layout.selectionLimit(of: window) else {
-      throw .needsTiledWindow(command: command.name)
-    }
-    focus(window)
-    let depth = workspaces[name]?.selectionDepth ?? 0
-    workspaces[name]?.selectionDepth = min(max(depth + levels, 0), limit)
   }
 
   private mutating func targetWorkspace(of window: WindowID?) -> WorkspaceName {

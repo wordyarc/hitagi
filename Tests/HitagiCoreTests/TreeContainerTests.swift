@@ -334,6 +334,23 @@ struct SelectionTests {
       try state.result(of: "focus parent")
         == .failure(.needsLayout(command: "focus parent", layout: .tree, current: .scroll)))
   }
+
+  @Test func focusParentNeedsATiledWindow() throws {
+    var state = try nested()
+    try state.run("float on")
+    #expect(
+      try state.result(of: "focus parent")
+        == .failure(.needsTiledWindow(command: "focus parent")))
+    #expect(state.presentation.selection == nil)
+  }
+
+  @Test func focusParentSelectsAboveTheGivenWindow() throws {
+    var state = try nested()
+    state.send(.focusObserved(pid, window(1), afterRevision: state.revision))
+    state.send(.command(CommandRequest(commands: [.tree(.focusParent)], window: window(2))))
+    #expect(state.focusedWindow == window(2))
+    #expect(state.presentation.selection?.windows == [window(2), window(3)])
+  }
 }
 
 struct ConcealedTabTests {
