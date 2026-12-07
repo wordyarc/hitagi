@@ -5,6 +5,7 @@ public struct Status: Hashable, Sendable {
   public var isAccessibilityGranted: Bool
   public var isSecureInputEnabled: Bool
   public var configErrors: [ConfigError]
+  public var menuBar: MenuBarStyle
 }
 
 public struct Presentation: Hashable, Sendable {

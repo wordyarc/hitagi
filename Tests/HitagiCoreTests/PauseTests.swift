@@ -89,7 +89,8 @@ struct PauseTests {
       state.status
         == Status(
           workspace: "1", mode: .main, isEnabled: true,
-          isAccessibilityGranted: true, isSecureInputEnabled: false, configErrors: []))
+          isAccessibilityGranted: true, isSecureInputEnabled: false, configErrors: [],
+          menuBar: .workspace))
     #expect(state.monitorStatuses == workspaces)
     state.send(.accessibilityChanged(isGranted: false))
     state.send(.secureInputChanged(isEnabled: true))
@@ -102,7 +103,7 @@ struct PauseTests {
         == Status(
           workspace: "1", mode: "service", isEnabled: false,
           isAccessibilityGranted: false, isSecureInputEnabled: true,
-          configErrors: [error]))
+          configErrors: [error], menuBar: .workspace))
     #expect(state.monitorStatuses == workspaces)
   }
 }

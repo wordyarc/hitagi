@@ -45,6 +45,13 @@ struct ConfigReloadTests {
     #expect(state.configErrors == errors)
   }
 
+  @Test func theMenuBarFollowsTheReloadedConfig() {
+    var state = CoreState.make()
+    #expect(state.presentation.status.menuBar == .workspace)
+    state.send(.configLoaded(gaplessConfig.with { $0.menuBar = .icon }))
+    #expect(state.presentation.status.menuBar == .icon)
+  }
+
   @Test func aBatchAnnouncesOnlyTheLastReload() {
     var state = CoreState.make()
     let error = ConfigError(file: "hitagi.toml", message: "broken")

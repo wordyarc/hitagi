@@ -157,7 +157,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let blocksHotkeys = !observesOnly && status?.isSecureInputEnabled == true
     let isPaused = status.map { !$0.isEnabled } ?? false
     if let button = statusItem?.button {
-      button.title = title()
+      let style = status?.menuBar ?? .icon
+      button.title = title(showingWorkspace: style == .workspace)
       button.image =
         needsAttention
         ? NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: "Warning")
@@ -165,8 +166,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
           ? NSImage(systemSymbolName: "lock.shield", accessibilityDescription: "Secure Input")
           : isPaused
             ? NSImage(systemSymbolName: "pause.circle", accessibilityDescription: "Paused")
-            : Self.menuBarIcon
-      button.imagePosition = .imageLeading
+            : style == .icon ? Self.menuBarIcon : nil
+      button.imagePosition = button.title.isEmpty ? .imageOnly : .imageLeading
     }
     accessibilityItem.isHidden = status?.isAccessibilityGranted ?? true
     configErrorItem.title = configErrors.first?.description ?? ""
@@ -178,15 +179,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     pauseItem.title = isPaused ? "Resume Hitagi" : "Pause Hitagi"
   }
 
-  private func title() -> String {
-    var title = status?.workspace.rawValue ?? "Hitagi"
+  private func title(showingWorkspace: Bool) -> String {
+    var parts: [String] = []
+    if showingWorkspace, let status {
+      parts.append(status.workspace.rawValue)
+    }
     if let mode = status?.mode, mode != .main {
-      title += " · \(mode)"
+      parts.append("\(mode)")
     }
     if observesOnly {
-      title += " (observing)"
+      parts.append("observing")
     }
-    return title
+    return parts.joined(separator: " · ")
   }
 
   private func renderWorkspaceItems() {

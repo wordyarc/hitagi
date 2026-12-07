@@ -175,6 +175,9 @@ private struct ConfigDecoder {
     case "startup-commands":
       config.startupCommands = try commands(item, "startup-commands", allowsEmpty: true)
       record(["startup-commands"], item)
+    case "menu-bar":
+      config.menuBar = try item.choice("menu-bar", MenuBarStyle.allCases.map { ($0.rawValue, $0) })
+      record(["menu-bar"], item)
     case "layout":
       try layout(item)
     case "workspace":

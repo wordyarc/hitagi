@@ -11,6 +11,11 @@
 gaps = 0  # points: a number or { inner, outer }; outer is a number or { top, left, bottom, right }
 startup-commands = []  # commands run once at launch, e.g. ["exec open -a Terminal"]
 
+# The menu bar shows the focused workspace's name or hitagi's icon. Either way
+# it adds a binding mode other than main, and a warning, pause or Secure Input
+# icon in place of hitagi's.
+menu-bar = "workspace"  # "workspace" or "icon"
+
 # Commands and mouse resizing override, on one workspace, its layout and, in
 # the master layout, master-size, master-count and master-position. An override
 # ends when the workspace is removed or leaves that layout, or when the

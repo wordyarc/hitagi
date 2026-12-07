@@ -35,6 +35,7 @@ struct ConfigFileFormatTests {
       scroll: LayoutSettings.Scroll(columnWidth: 0.9, presetColumnWidths: [0.2])
     )
     config.startupCommands = [.close]
+    config.menuBar = .icon
     return config
   }()
 
@@ -56,6 +57,7 @@ struct ConfigFileFormatTests {
     #expect(base.layout.scroll.columnWidth == 0.5)
     #expect(base.workspaces.isEmpty)
     #expect(base.windowRules.isEmpty)
+    #expect(base.menuBar == .workspace)
   }
 
   @Test func withoutAPresetLineHitagiRunsItsOwnSettings() {
@@ -264,6 +266,7 @@ struct ConfigFileFormatTests {
       toml: """
         gaps = { inner = 4, outer = { top = 30, bottom = 0 } }
         startup-commands = ["exec open -a Terminal; workspace web"]
+        menu-bar = "icon"
 
         [layout]
         default = "master"
@@ -312,6 +315,7 @@ struct ConfigFileFormatTests {
       .exec("open -a Terminal"),
       .workspace(.name("web")),
     ]
+    expected.menuBar = .icon
     expected.workspaces = [
       WorkspaceSettings(name: "web", monitor: .secondary, isPersistent: true, layout: .tree),
       WorkspaceSettings(name: "1", monitor: .index(2), isPersistent: true),
@@ -518,6 +522,7 @@ struct ConfigFileFormatTests {
       toml: """
         preset = "mine"
         startup-commands = []
+        menu-bar = "icon"
         gaps = { inner = 2, outer = { top = 30 } }
         [layout.dwindle]
         new-window = "after"
@@ -546,6 +551,7 @@ struct ConfigFileFormatTests {
 
         preset = "mine"
         startup-commands = []  # over preset mine
+        menu-bar = "icon"
 
         [gaps]
         inner = 2  # over preset mine
@@ -678,6 +684,7 @@ struct ConfigFileFormatTests {
       "'mode.main.clear-bindings' must be true or false"
     ),
     ("startup-commands = \"exec\"", 1, 20, "'exec' needs an argument in 'startup-commands'"),
+    ("menu-bar = \"both\"", 1, 12, "'menu-bar' must be one of \"workspace\", \"icon\""),
     (
       "[mode.main.binding]\nalt-h = \"focuss left\"", 2, 9,
       "Unknown command 'focuss' in 'mode.main.binding.alt-h'"

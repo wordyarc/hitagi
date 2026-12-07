@@ -118,6 +118,11 @@ public enum LayoutKind: String, Hashable, Sendable, Codable, CaseIterable {
   case scroll
 }
 
+public enum MenuBarStyle: String, Hashable, Sendable, Codable, CaseIterable {
+  case workspace
+  case icon
+}
+
 public enum MasterPosition: String, Hashable, Sendable, Codable {
   case left
   case right
@@ -197,6 +202,7 @@ public struct Config: Hashable, Sendable, Codable {
   public var modes: [BindingMode]
   public var windowRules: [WindowRule]
   public var startupCommands: [Command]
+  public var menuBar: MenuBarStyle
 
   public func bindings(in mode: ModeName) -> [Keybinding] {
     modes.first { $0.name == mode }?.bindings ?? []
@@ -226,6 +232,7 @@ extension Config {
     workspaces: [],
     modes: [],
     windowRules: [],
-    startupCommands: []
+    startupCommands: [],
+    menuBar: .workspace
   )
 }
