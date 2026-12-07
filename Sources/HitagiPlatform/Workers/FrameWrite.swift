@@ -27,12 +27,12 @@ enum FrameWrite: Hashable, Sendable {
     case (false, true):
       return [.size(target.size)]
     case (true, true):
-      return display(known.center) == display(target.center)
-        ? [.position(target.origin), .size(target.size)]
-        : [
-          .size(target.size), .position(target.origin), .size(target.size),
-          .resizeAfterDisplayChange(target.size),
-        ]
+      let source = display(known.center)
+      if source == display(target.center) {
+        return [.position(target.origin), .size(target.size)]
+      }
+      let writes = [FrameWrite.size(target.size), .position(target.origin), .size(target.size)]
+      return source == nil ? writes : writes + [.resizeAfterDisplayChange(target.size)]
     }
   }
 }

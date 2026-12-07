@@ -50,6 +50,13 @@ struct FrameWriteTests {
         ])
   }
 
+  @Test func windowsShownFromOffEveryDisplayAreNotCheckedAfterTheMove() {
+    let target = Rect(x: 1200, y: 20, width: 300, height: 300)
+    #expect(
+      plan(from: Rect(x: 1999, y: 10, width: 500, height: 400), to: target)
+        == [.size(target.size), .position(target.origin), .size(target.size)])
+  }
+
   @Test func targetsOffEveryDisplayKeepTheirRightEdge() {
     let target = Rect(x: -400, y: 20, width: 300, height: 300)
     #expect(
