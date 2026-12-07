@@ -164,13 +164,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       let stateIcon =
         needsAttention
         ? NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: "Warning")
-        : blocksHotkeys
-          ? NSImage(systemSymbolName: "lock.shield", accessibilityDescription: "Secure Input")
-          : isPaused
-            ? NSImage(systemSymbolName: "pause.circle", accessibilityDescription: "Paused") : nil
+        : isPaused
+          ? NSImage(systemSymbolName: "pause.circle", accessibilityDescription: "Paused")
+          : blocksHotkeys
+            ? NSImage(systemSymbolName: "lock.shield", accessibilityDescription: "Secure Input")
+            : nil
       let label = MenuBarLabel(
         icon: stateIcon ?? (style == .icon ? Self.menuBarIcon : nil),
-        items: labelItems(showingWorkspace: style == .workspace))
+        items: isPaused ? [] : labelItems(showingWorkspace: style == .workspace))
       button.image = label.image
       button.toolTip = label.toolTip
     }
