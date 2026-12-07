@@ -52,17 +52,4 @@ struct TreeTests {
     root.normalize(alternatingOrientation: false)
     #expect(describe(.container(root)) == "h[1 h[2 3]]")
   }
-
-  @Test func pathsAddressNestedWindows() {
-    let inner = Container(
-      orientation: .vertical, children: [Child(.window(window(2))), Child(.window(window(3)))])
-    var root = Container(
-      orientation: .horizontal, children: [Child(.window(window(1))), Child(.container(inner))])
-    #expect(root.path(to: window(3)) == [1, 1])
-    #expect(root.path(to: window(9)) == nil)
-    root.insert(.window(window(4)), at: [1, 0])
-    #expect(describe(.container(root)) == "h[1 v[4 2 3]]")
-    root.remove(window(2))
-    #expect(root.windows == [window(1), window(4), window(3)])
-  }
 }

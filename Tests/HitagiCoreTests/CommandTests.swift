@@ -266,6 +266,74 @@ struct MonitorTests {
       placements(in: effects)[window(2)] == .frame(Rect(x: 1000, y: 0, width: 800, height: 600)))
   }
 
+  @Test func workspacesOpenOnTheMonitorTheConfigAssigns() throws {
+    let config = gaplessConfig.with {
+      $0.workspaces = [
+        WorkspaceSettings(name: "web", monitor: .secondary),
+        WorkspaceSettings(name: "mail", monitor: .name("EXTERN")),
+        WorkspaceSettings(name: "chat", monitor: .index(2)),
+        WorkspaceSettings(name: "home", monitor: .main),
+      ]
+    }
+    var state = CoreState.make(config: config, monitors: [mainMonitor, rightMonitor])
+    for name: WorkspaceName in ["web", "mail", "chat"] {
+      try state.run("focus-monitor left")
+      try state.run("workspace \(name)")
+      #expect(state.visibleWorkspaces[rightMonitor.id] == name)
+    }
+    try state.run("workspace home")
+    #expect(state.visibleWorkspaces[mainMonitor.id] == "home")
+
+    var single = CoreState.make(config: config)
+    try single.run("workspace web")
+    #expect(single.visibleWorkspaces == [mainMonitor.id: "web"])
+  }
+
+  @Test func focusMonitorFindsMonitorsByIndexOrName() throws {
+    var state = CoreState.make(monitors: [mainMonitor, rightMonitor])
+    try state.run("focus-monitor 2")
+    #expect(state.focusedWorkspace == "2")
+    try state.run("focus-monitor built-in")
+    #expect(state.focusedWorkspace == "1")
+    try state.run("focus-monitor right")
+    #expect(state.focusedWorkspace == "2")
+  }
+
+  @Test func swappingAtTheEdgeExchangesTilesAcrossMonitors() throws {
+    var state = CoreState.make(monitors: [mainMonitor, rightMonitor], windows: [1])
+    try state.run("focus-monitor right")
+    state.open(2)
+    try state.run("focus --window-id 1")
+    let effects = try state.run("swap right")
+    #expect(state.windows[window(1)]?.workspace == "2")
+    #expect(state.windows[window(2)]?.workspace == "1")
+    #expect(state.focusedWindow == window(1))
+    #expect(
+      placements(in: effects) == [
+        window(1): .frame(Rect(x: 1000, y: 0, width: 800, height: 600)),
+        window(2): .frame(Rect(x: 0, y: 0, width: 1000, height: 600)),
+      ])
+  }
+
+  @Test func displayChangesPlaceEveryWindowAgain() {
+    var state = CoreState.make(windows: [1, 2])
+    let unchanged = state.send(.monitorsChanged([mainMonitor]))
+    #expect(
+      placements(in: unchanged) == [
+        window(1): .frame(Rect(x: 0, y: 0, width: 500, height: 600)),
+        window(2): .frame(Rect(x: 500, y: 0, width: 500, height: 600)),
+      ])
+    let larger = Monitor(
+      id: mainMonitor.id, name: mainMonitor.name, frame: Rect(x: 0, y: 0, width: 1200, height: 800),
+      visibleFrame: Rect(x: 0, y: 25, width: 1200, height: 775), isMain: true)
+    let resized = state.send(.monitorsChanged([larger]))
+    #expect(
+      placements(in: resized) == [
+        window(1): .frame(Rect(x: 0, y: 25, width: 600, height: 775)),
+        window(2): .frame(Rect(x: 600, y: 25, width: 600, height: 775)),
+      ])
+  }
+
   @Test func floatingWindowsScaleWithTheirMonitor() throws {
     var state = CoreState.make(monitors: [mainMonitor, rightMonitor])
     state.send(
@@ -275,6 +343,29 @@ struct MonitorTests {
     try state.run("move-to-monitor right")
     #expect(
       state.windows[window(1)]?.floatingFrame == Rect(x: 1500, y: 400, width: 300, height: 200))
+  }
+}
+
+struct MissingTargetTests {
+  @Test(arguments: [
+    ("focus --window-id 99", CommandError.noWindow(WindowID(rawValue: 99))),
+    ("workspace-back-and-forth", .noPreviousWorkspace),
+    ("workspace 1 --auto-back-and-forth", .noPreviousWorkspace),
+    ("focus-monitor 2", .noMonitor),
+    ("focus-monitor right", .noMonitor),
+    ("move-to-monitor right", .noMonitor),
+    ("mode resize", .unknownMode("resize")),
+  ])
+  func commandsWithoutATargetFailAndChangeNothing(_ text: String, _ error: CommandError) throws {
+    var state = CoreState.make(windows: [1, 2])
+    let before = state
+    let id = RequestID(rawValue: 1)
+    let effects = state.send(.command(CommandRequest(id: id, commands: try Command.parse(text))))
+    #expect(effects == [.reply(id, .failure(error))])
+    #expect(state.workspaces == before.workspaces)
+    #expect(state.windows == before.windows)
+    #expect(state.focusedWorkspace == before.focusedWorkspace)
+    #expect(state.focusedWindow == before.focusedWindow)
   }
 }
 

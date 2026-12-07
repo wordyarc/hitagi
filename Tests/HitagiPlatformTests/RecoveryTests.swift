@@ -81,4 +81,16 @@ struct SessionStoreTests {
   @Test func bootTimeIsKnown() {
     #expect(SessionStore.systemBootTime() > 0)
   }
+
+  @Test @MainActor func quittingSavesTheLastSessionAtOnce() throws {
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let queue = DispatchSerialQueue(label: "hitagi.tests.session")
+    let persistence = SessionPersistence(store: store(bootTime: 1), queue: queue)
+    let layout = try layout()
+    persistence.scheduleSave { nil }
+    persistence.close(saving: layout)
+    queue.sync {}
+    #expect(store(bootTime: 1).load() == layout)
+  }
 }

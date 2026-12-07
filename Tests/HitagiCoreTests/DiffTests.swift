@@ -82,16 +82,27 @@ struct DiffTests {
     )
   }
 
-  @Test func suspendedCoreEmitsNoWindowEffects() throws {
+  @Test(arguments: [
+    ([Event.accessibilityChanged(isGranted: false)], CommandError.accessibilityNotGranted),
+    ([.sessionChanged(isActive: false)], .suspended),
+    ([.command(CommandRequest(commands: [.enable(.off)]))], .paused),
+    (
+      [
+        .accessibilityChanged(isGranted: false),
+        .command(CommandRequest(commands: [.enable(.off)])),
+      ],
+      .paused
+    ),
+  ])
+  func unmanagedWindowsStayPutAndCommandsSayWhy(_ events: [Event], _ reason: CommandError) {
     var state = CoreState.make(windows: [1])
-    state.send(.accessibilityChanged(isGranted: false))
-    let effects = state.send(.windowCreated(info(2)))
-    #expect(placements(in: effects).isEmpty)
-    let result = state.send(
-      .command(CommandRequest(id: RequestID(rawValue: 7), commands: [.focus(.left)])))
-    #expect(
-      result.contains(
-        .reply(RequestID(rawValue: 7), .failure(.accessibilityNotGranted))))
+    for event in events {
+      state.send(event)
+    }
+    #expect(placements(in: state.send(.windowCreated(info(2)))).isEmpty)
+    let id = RequestID(rawValue: 7)
+    let effects = state.send(.command(CommandRequest(id: id, commands: [.focus(.left)])))
+    #expect(effects == [.reply(id, .failure(reason))])
   }
 
   @Test func terminationRevealsHiddenWindows() throws {

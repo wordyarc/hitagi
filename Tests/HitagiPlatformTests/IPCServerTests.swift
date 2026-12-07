@@ -44,8 +44,12 @@ private final class Client {
   }
 
   func send(_ arguments: [String], version: Int = IPC.protocolVersion) throws {
-    let frame = Frame.encode(
-      try JSONEncoder().encode(IPCRequest(arguments: arguments, version: version)))
+    try send(
+      bytes: Frame.encode(
+        try JSONEncoder().encode(IPCRequest(arguments: arguments, version: version))))
+  }
+
+  func send(bytes frame: Data) throws {
     var offset = 0
     while offset < frame.count {
       let written = frame.withUnsafeBytes {
@@ -155,6 +159,43 @@ struct IPCServerTests {
     #expect(try client.receive() == nil)
   }
 
+  @Test func eachClientGetsTheAnswerToItsOwnCommand() async throws {
+    let server = await started()
+    defer { server.stop() }
+    let left = try Client(path: path)
+    try left.send(["focus", "left"])
+    let leftRequest = try await nextCommand()
+    let right = try Client(path: path)
+    try right.send(["focus", "right"])
+    let rightRequest = try await nextCommand()
+    #expect(leftRequest.commands == [.focus(.left)])
+    #expect(rightRequest.commands == [.focus(.right)])
+    server.reply(try #require(rightRequest.id), .success)
+    server.reply(try #require(leftRequest.id), .failure(.noFocusedWindow))
+    #expect(try right.receive() == IPCResponse(exitCode: 0))
+    #expect(try left.receive() == IPCResponse(stderr: "No window is focused\n", exitCode: 1))
+  }
+
+  @Test(arguments: [
+    (Frame.encode(Data("{".utf8)), "Malformed request\n"),
+    (
+      withUnsafeBytes(of: UInt32(Frame.maximumLength + 1).bigEndian) { Data($0) },
+      "Request is too large\n"
+    ),
+  ])
+  func brokenRequestsAreAnsweredAndTheServerKeepsServing(_ bytes: Data, _ message: String)
+    async throws
+  {
+    let server = await started()
+    defer { server.stop() }
+    let client = try Client(path: path)
+    try client.send(bytes: bytes)
+    #expect(try client.receive() == IPCResponse(stderr: message, exitCode: 2))
+    #expect(try client.receive() == nil)
+    #expect(mailbox.take().isEmpty)
+    #expect(try monitors()?.contains("Display") == true)
+  }
+
   @Test func aClientOfAnotherProtocolIsTurnedAway() async throws {
     let server = await started()
     defer { server.stop() }
@@ -194,6 +235,16 @@ struct IPCServerTests {
       received += 1
     }
     #expect(received < broadcasts)
+  }
+
+  @Test func stoppingEndsEverySubscription() async throws {
+    let server = await started()
+    let subscriber = try Client(path: path)
+    try await subscribe(subscriber, to: server)
+    server.stop()
+    await settle(server)
+    while try subscriber.receive() != nil {}
+    #expect(!FileManager.default.fileExists(atPath: path))
   }
 
   @Test func aSecondServerLeavesTheRunningOneAlone() async throws {

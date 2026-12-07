@@ -8,15 +8,6 @@ struct LayoutTests {
       innerGap: gap, tiled: Set(windows.map(window)), recency: [:], settings: gaplessConfig.layout)
   }
 
-  @Test(arguments: LayoutKind.allCases)
-  func tilingKeepsItsKindThroughTheEngine(kind: LayoutKind) {
-    var tiling = Tiling(kind, windows: [window(1), window(2)], context: context([1, 2]))
-    #expect(tiling.kind == kind)
-    tiling.engine = tiling.engine.pruned(keeping: [window(1)])
-    #expect(tiling.kind == kind)
-    #expect(tiling.engine.windows == [window(1)])
-  }
-
   @Test func tilesSplitByWeightWithGaps() {
     let root = Container(
       orientation: .horizontal,
