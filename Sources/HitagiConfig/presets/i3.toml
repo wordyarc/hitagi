@@ -1,5 +1,5 @@
-# i3: the tree layout with the keys of i3's default config, Alt as $mod.
-# Resize steps by 50 points: hitagi has no percentage resize.
+# i3: the tree layout with the bindings of i3's default config, Alt as $mod.
+# `resize` steps by 50 points: hitagi has no percentage resize.
 # Unbound, no hitagi counterpart: terminal, dmenu, scratchpad, restart, exit.
 
 gaps = 0

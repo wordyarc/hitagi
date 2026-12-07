@@ -1,51 +1,59 @@
-# Settings under every preset. Each layout works as in the window manager it
-# comes from; no gaps, rules or keys. A preset sets the gaps, the default layout
-# and the keys, and changes other layout settings where it needs to. Without a
-# preset line the hitagi preset applies. Layers merge: tables key by key,
-# [[rule]] entries add up, other values replace.
+# Defaults. Settings come in three layers, each overriding the one before:
+# these defaults, a preset and the config file. Tables merge recursively,
+# bindings by hotkey; [[rule]] entries append; other values, arrays included,
+# replace.
+#
+# Each layout behaves as in the window manager it comes from; there are no gaps,
+# window rules or bindings. A preset sets the gaps, the default layout and the
+# bindings, and overrides layout settings where its window manager differs.
+# Without `preset` in the config file, the `hitagi` preset applies.
 
-gaps = 0  # points: a number or { inner, outer }, outer a number or { top, left, bottom, right }
-startup-commands = []  # run once at launch, e.g. ["exec open -a Terminal"]
+gaps = 0  # points: a number or { inner, outer }; outer is a number or { top, left, bottom, right }
+startup-commands = []  # commands run once at launch, e.g. ["exec open -a Terminal"]
 
-# The layout, master-size and master-count commands, and orientation in the
-# master layout, override one workspace until the matching setting changes.
+# Commands and mouse resizing override, on one workspace, its layout and, in
+# the master layout, master-size, master-count and master-position. An override
+# lasts while the workspace exists and keeps its layout, and while the
+# overridden setting stays the same.
 [layout]
-default = "dwindle"  # "dwindle", "master", "tree" or "scroll"
+default = "dwindle"  # of workspaces without their own: "dwindle", "master", "tree" or "scroll"
 
-# Hyprland's dwindle.
+# Hyprland's dwindle: a new window splits the focused tile along its longer side.
 [layout.dwindle]
-new-window = "after"  # "after" or "before" the focused window, split along its longer side
+new-window = "after"  # "after" or "before" the focused window
 
-# dwm's tile layout.
+# dwm's tile: a master area and a stack.
 [layout.master]
 master-position = "left"  # "left", "right", "top", "bottom" or "auto": left if wide, top if tall
-master-size = "55%"  # 5% to 95%
-master-count = 1
-new-window = "master"  # "master" or "stack"
+master-size = "55%"  # master area's share of the monitor, 5% to 95%
+master-count = 1  # windows in the master area, at least 1
+new-window = "master"  # "master": first in the master area; "stack": last in the stack
 
-# i3's tree: a container stays until it is empty. normalize = true flattens it
-# as AeroSpace does: a container with one child dissolves into its parent, a
-# nested one takes the opposite orientation. split needs normalize = false.
+# i3's tree: a container stays until it is empty. `normalize = true` normalizes
+# the tree as AeroSpace does: a container with one child dissolves into its
+# parent, and nested tiles alternate orientation. `split` requires
+# `normalize = false`.
 [layout.tree]
-orientation = "auto"  # root: "horizontal", "vertical" or "auto": along the monitor's longer side
+orientation = "auto"  # of the root: "horizontal", "vertical" or "auto": along the monitor's longer side
 normalize = false
 
-# niri's scrolling columns. Widths are shares of the monitor: two "50%" columns
-# fill it.
+# niri's scrollable columns. A width is a share of the monitor: two "50%"
+# columns fill it.
 [layout.scroll]
 column-width = "50%"  # of a new column, 5% to 100%
-preset-column-widths = ["33.333%", "50%", "66.667%"]  # for column-width next and prev
+preset-column-widths = ["33.333%", "50%", "66.667%"]  # cycled by `column-width next` and `prev`
 
-# Per-workspace settings.
+# Settings of one workspace, [workspace.<name>].
 # [workspace.9]
 # monitor = "secondary"  # "main", "secondary", a number from 1 (left to right) or part of the name
 # persistent = true      # exists even when empty
-# layout = "master"
+# layout = "master"      # overrides `default` in [layout]
 
-# Window rules, applied when hitagi first sees a window. Every matcher given
-# must match: bundle-id, app-name and subrole exactly, title by a regular
-# expression found anywhere in it. action: float, tile, ignore, workspace <name>
-# or an array of them. When rules conflict, the later one wins.
+# Window rules apply once, when hitagi first sees a window. A rule matches when
+# every matcher it sets matches: bundle-id, app-name and subrole exactly, title
+# by a regular expression found anywhere in the title. `action` is float, tile,
+# ignore, workspace <name> or an array of them. All matching rules apply in
+# order; of conflicting actions, the last wins.
 # [[rule]]
 # bundle-id = "com.example.app"
 # action = "float"

@@ -1,8 +1,8 @@
-# hitagi: Hyprland's dwindle layout with AeroSpace's keys and 8-point gaps.
-# Alt with a digit or any letter but h, j, k and l switches workspaces; unbind
-# the ones you type with Option. To pause hitagi from the keyboard, bind
-# enable toggle to a free key: while paused, only bindings that run enable stay
-# active.
+# hitagi: Hyprland's dwindle layout with AeroSpace's bindings and 8-point gaps.
+# Alt with a digit or a letter other than h, j, k and l switches workspaces;
+# unbind the letters you type with Option. To pause hitagi from the keyboard,
+# bind `enable toggle` to a free hotkey: while hitagi is paused, only bindings
+# that run `enable` stay active.
 
 gaps = 8
 

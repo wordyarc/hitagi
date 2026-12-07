@@ -1,6 +1,6 @@
-# dwm: the master layout with the keys of dwm's config.def.h, Alt as MODKEY.
-# Workspaces stand in for tags; promote works as zoom. Windows move and resize
-# by a plain mouse drag.
+# dwm: the master layout with the bindings of dwm's config.def.h, Alt as MODKEY.
+# Workspaces stand in for tags; `promote` acts as zoom. Windows move and resize
+# with a plain mouse drag.
 # Unbound, no hitagi counterpart: dmenu, terminal, bar, quit, floating and
 # monocle layouts, several tags per view or per window.
 

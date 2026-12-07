@@ -1,6 +1,6 @@
-# Hyprland: the dwindle layout with the keys of Hyprland's example config, Alt
-# as $mainMod because macOS apps use Cmd, which sits where Super does. Windows
-# move and resize by a plain mouse drag.
+# Hyprland: the dwindle layout with the bindings of Hyprland's example config,
+# Alt as $mainMod, since Cmd, which sits where Super does, belongs to macOS
+# apps. Windows move and resize with a plain mouse drag.
 # Unbound, no hitagi counterpart: terminal, file manager, launcher, exit,
 # pseudotiling, special workspace.
 

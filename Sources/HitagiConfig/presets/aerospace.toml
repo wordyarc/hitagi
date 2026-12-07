@@ -1,8 +1,8 @@
-# AeroSpace: the flattened tree layout with the keys of AeroSpace's default
-# config. alt-comma makes a container tabbed, or stacked if its tiles are
-# vertical, then toggles between the two, like AeroSpace's accordion. alt-slash
-# on tabs or stacks restores the tiles' last orientation; AeroSpace keeps the
-# accordion's.
+# AeroSpace: the normalized tree layout with the bindings of AeroSpace's default
+# config. `alt-comma` makes a container tabbed, or stacked if its tiles are
+# vertical, then toggles between the two, in place of AeroSpace's accordion.
+# `alt-slash` on tabs or a stack restores the tiles' last orientation; AeroSpace
+# keeps the accordion's.
 # Unbound, no hitagi counterpart: close-all-windows-but-current.
 
 gaps = 0
