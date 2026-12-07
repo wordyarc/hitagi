@@ -255,8 +255,10 @@ actor AppWorker {
         observations.createdDuringDrag = true
         scheduleFlush(after: delay)
       } else {
-        for window in pending.created {
-          if let id = window.windowID, let info = discover(window, id: id) {
+        let created = pending.created.compactMap { window in window.windowID.map { (window, $0) } }
+        let levels = WindowList.levels(of: created.map(\.1).filter { windows[$0] == nil })
+        for (window, id) in created {
+          if let info = discover(window, id: id, level: levels[id] ?? 0) {
             output.append(.windowCreated(info))
           }
         }
@@ -436,10 +438,11 @@ actor AppWorker {
     return info
   }
 
-  private func discover(_ window: AXUIElement, id: WindowID) -> WindowInfo? {
+  private func discover(_ window: AXUIElement, id: WindowID, level: Int? = nil) -> WindowInfo? {
     guard windows[id] == nil else { return nil }
     do {
-      let info = try readInfo(of: window, id: id, level: WindowList.levels(of: [id])[id] ?? 0)
+      let level = level ?? WindowList.levels(of: [id])[id] ?? 0
+      let info = try readInfo(of: window, id: id, level: level)
       track(window, info: info)
       return info
     } catch {
