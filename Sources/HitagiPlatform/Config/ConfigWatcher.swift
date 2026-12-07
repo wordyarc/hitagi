@@ -40,7 +40,7 @@ actor ConfigWatcher {
     queue.async { [self] in assumeIsolated { $0.unwatch() } }
   }
 
-  nonisolated func filesChanged() {
+  private nonisolated func filesChanged() {
     queue.async { [self] in assumeIsolated { $0.refresh(force: false) } }
   }
 

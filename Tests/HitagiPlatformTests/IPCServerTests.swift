@@ -81,6 +81,10 @@ private final class Client {
   }
 }
 
+private func settle(_ server: isolated IPCServer) {
+  server.preconditionIsolated()
+}
+
 @Suite(.timeLimit(.minutes(1)))
 struct IPCServerTests {
   private let path =
@@ -88,24 +92,33 @@ struct IPCServerTests {
     .appendingPathComponent("hitagi-\(UUID().uuidString.prefix(8)).sock")
   private let mailbox = MainMailbox()
 
-  private func server() -> IPCServer {
-    IPCServer(
-      path: path, snapshot: StateSnapshot(CoreState(config: .blank)), latency: LatencyMonitor(),
-      mailbox: mailbox,
+  private func server(on monitor: String = "Display") -> IPCServer {
+    var state = CoreState(config: .blank)
+    let frame = Rect(x: 0, y: 0, width: 1000, height: 600)
+    _ = reduce(
+      &state,
+      .monitorsChanged([
+        Monitor(
+          id: MonitorID(rawValue: monitor), name: monitor, frame: frame, visibleFrame: frame,
+          isMain: true)
+      ]))
+    return IPCServer(
+      path: path, snapshot: StateSnapshot(state), latency: LatencyMonitor(), mailbox: mailbox,
       configFile: ConfigFile(
         url: FileManager.default.temporaryDirectory.appending(path: "hitagi-missing.toml")))
   }
 
-  private func started() async -> IPCServer {
-    let server = server()
+  private func started(on monitor: String = "Display") async -> IPCServer {
+    let server = server(on: monitor)
     server.start()
-    #expect(await server.isListening)
+    await settle(server)
     return server
   }
 
-  private func stop(_ server: IPCServer) async {
-    server.stop()
-    _ = await server.isListening
+  private func monitors() throws -> String? {
+    let client = try Client(path: path)
+    try client.send(["query", "monitors"])
+    return try client.receive()?.stdout
   }
 
   private func nextCommand() async throws -> CommandRequest {
@@ -122,7 +135,7 @@ struct IPCServerTests {
     try client.send(["events"])
     for _ in 0..<100 {
       server.broadcast(.modeChanged("ready"))
-      _ = await server.isListening
+      await settle(server)
       if (try? client.receive(waitingAtMost: 100)) != nil {
         return
       }
@@ -175,7 +188,7 @@ struct IPCServerTests {
     for _ in 0..<broadcasts {
       server.broadcast(.workspaceFocused("2"))
     }
-    _ = await server.isListening
+    await settle(server)
     var received = 0
     while try slow.receive() != nil {
       received += 1
@@ -184,15 +197,13 @@ struct IPCServerTests {
   }
 
   @Test func aSecondServerLeavesTheRunningOneAlone() async throws {
-    let first = await started()
+    let first = await started(on: "First")
     defer { first.stop() }
-    let second = server()
-    second.start()
-    #expect(await !second.isListening)
-    let client = try Client(path: path)
-    try client.send(["query", "mode"])
-    #expect(try client.receive()?.exitCode == 0)
-    await stop(first)
+    let second = await started(on: "Second")
+    defer { second.stop() }
+    #expect(try monitors()?.contains("First") == true)
+    first.stop()
+    await settle(first)
     #expect(!FileManager.default.fileExists(atPath: path))
   }
 
@@ -204,8 +215,6 @@ struct IPCServerTests {
     #expect(FileManager.default.fileExists(atPath: path))
     let server = await started()
     defer { server.stop() }
-    let client = try Client(path: path)
-    try client.send(["query", "mode"])
-    #expect(try client.receive()?.exitCode == 0)
+    #expect(try monitors()?.contains("Display") == true)
   }
 }

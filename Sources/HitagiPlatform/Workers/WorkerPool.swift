@@ -96,22 +96,31 @@ final class WorkerPool {
   }
 
   func deliver(_ effects: [ProcessID: [AppEffect]], trace: LatencyTrace?) {
-    let routed = RoutedEffects(effects, workers: workers, adoptsSystemFocus: adoptsSystemFocus)
-    for revision in routed.requestedFocus {
-      focusRevisions.request(revision)
-    }
-    for revision in routed.settledFocus {
-      focusRevisions.markApplied(revision)
-    }
-    if let trace, !routed.batches.isEmpty {
-      latency.begin(trace, workers: routed.batches.count)
-    }
-    for (worker, effects) in routed.batches {
-      if isReadOnly {
-        for effect in effects {
+    var batches: [(AppWorker, [AppEffect])] = []
+    for (pid, effects) in effects.sorted(by: { $0.key < $1.key }) {
+      let worker = workers[pid]
+      var submitted: [AppEffect] = []
+      for effect in effects {
+        if case .focus(_, let revision) = effect {
+          focusRevisions.request(revision)
+          if adoptsSystemFocus || worker == nil {
+            focusRevisions.markApplied(revision)
+            continue
+          }
+        }
+        if isReadOnly {
           Diagnostics.driver.debug("Would apply \(String(describing: effect), privacy: .public)")
         }
+        submitted.append(effect)
       }
+      if let worker, !submitted.isEmpty {
+        batches.append((worker, submitted))
+      }
+    }
+    if let trace, !batches.isEmpty {
+      latency.begin(trace, workers: batches.count)
+    }
+    for (worker, effects) in batches {
       worker.submit(effects, trace: trace)
     }
   }

@@ -41,10 +41,6 @@ actor IPCServer {
     queue.asUnownedSerialExecutor()
   }
 
-  var isListening: Bool {
-    listener != nil
-  }
-
   init(
     path: String, snapshot: StateSnapshot, latency: LatencyMonitor, mailbox: MainMailbox,
     configFile: ConfigFile
