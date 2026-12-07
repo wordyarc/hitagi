@@ -37,6 +37,21 @@ struct RestorationTests {
     #expect(after.workspaces["1"]?.floating == [window(2)])
   }
 
+  @Test func aRestoredWorkspaceGoesBackToItsReconnectedMonitor() throws {
+    var before = CoreState.make(monitors: [mainMonitor, rightMonitor], windows: [1])
+    try before.run("focus-monitor right")
+    try before.run("workspace 5")
+    before.open(2)
+    try before.run("focus-monitor left")
+    before.send(.monitorsChanged([mainMonitor]))
+    #expect(before.workspaces["5"]?.monitor == mainMonitor.id)
+    var after = CoreState.make(monitors: [mainMonitor, rightMonitor])
+    after.send(.sessionRestored(try #require(before.savedSession)))
+    after.send(snapshot([1, 2]))
+    #expect(after.windows[window(2)]?.workspace == "5")
+    #expect(after.workspaces["5"]?.monitor == rightMonitor.id)
+  }
+
   @Test func windowsKnownBeforeTheRestoreMoveToTheirPlaces() throws {
     let before = try arrangedState()
     var after = CoreState.make()

@@ -286,20 +286,23 @@ struct MonitorTests {
     #expect(state.frame(of: 1) == Rect(x: 1000, y: 0, width: 800, height: 600))
   }
 
-  @Test func workspacesReturnHomeWhenMonitorReconnects() throws {
+  @Test func theFocusedWorkspaceOutlivesItsMonitorAndReturnsWithIt() throws {
     var state = CoreState.make(monitors: [mainMonitor, rightMonitor])
     state.send(.windowCreated(info(1)))
     try state.run("focus-monitor right")
     state.send(.windowCreated(info(2)))
-    state.send(.monitorsChanged([mainMonitor]))
-    #expect(state.workspaces["2"]?.monitor == mainMonitor.id)
-    #expect(state.visibleWorkspaces == [mainMonitor.id: "1"])
-    #expect(state.focusedWorkspace == "1")
-    let effects = state.send(.monitorsChanged([mainMonitor, rightMonitor]))
-    #expect(state.workspaces["2"]?.monitor == rightMonitor.id)
-    #expect(state.visibleWorkspaces[rightMonitor.id] == "2")
+    let unplugged = state.send(.monitorsChanged([mainMonitor]))
+    #expect(state.visibleWorkspaces == [mainMonitor.id: "2"])
+    #expect(state.focusedWorkspace == "2")
     #expect(
-      placements(in: effects)[window(2)] == .frame(Rect(x: 1000, y: 0, width: 800, height: 600)))
+      placements(in: unplugged)[window(2)] == .frame(Rect(x: 0, y: 0, width: 1000, height: 600)))
+    let replugged = state.send(.monitorsChanged([mainMonitor, rightMonitor]))
+    #expect(state.visibleWorkspaces == [mainMonitor.id: "1", rightMonitor.id: "2"])
+    #expect(state.focusedWorkspace == "2")
+    #expect(
+      placements(in: replugged)[window(2)] == .frame(Rect(x: 1000, y: 0, width: 800, height: 600)))
+    #expect(
+      placements(in: replugged)[window(1)] == .frame(Rect(x: 0, y: 0, width: 1000, height: 600)))
   }
 
   @Test func aReconnectedMonitorShowsTheWorkspaceItShowedBefore() throws {
@@ -308,10 +311,96 @@ struct MonitorTests {
     state.open(2)
     try state.run("workspace 3")
     state.open(3)
+    try state.run("focus-monitor left")
     state.send(.monitorsChanged([mainMonitor]))
     #expect(state.visibleWorkspaces == [mainMonitor.id: "1"])
     state.send(.monitorsChanged([mainMonitor, rightMonitor]))
     #expect(state.visibleWorkspaces == [mainMonitor.id: "1", rightMonitor.id: "3"])
+  }
+
+  @Test func aWorkspaceShownElsewhereReturnsWithItsMonitor() throws {
+    var state = CoreState.make(monitors: [mainMonitor, rightMonitor], windows: [1])
+    try state.run("focus-monitor right")
+    state.open(2)
+    try state.run("focus-monitor left")
+    state.send(.monitorsChanged([mainMonitor]))
+    try state.run("workspace 2")
+    #expect(state.visibleWorkspaces == [mainMonitor.id: "2"])
+    state.send(.monitorsChanged([mainMonitor, rightMonitor]))
+    #expect(state.visibleWorkspaces == [mainMonitor.id: "1", rightMonitor.id: "2"])
+    #expect(state.focusedWorkspace == "2")
+  }
+
+  @Test func hiddenWorkspacesGoBackToTheirReconnectedMonitor() throws {
+    var state = CoreState.make(monitors: [mainMonitor, rightMonitor], windows: [1])
+    try state.run("focus-monitor right")
+    state.open(2)
+    try state.run("workspace 3")
+    state.open(3)
+    try state.run("workspace 2")
+    try state.run("focus-monitor left")
+    state.send(.monitorsChanged([mainMonitor]))
+    try state.run("workspace 3")
+    state.send(.monitorsChanged([mainMonitor, rightMonitor]))
+    #expect(state.visibleWorkspaces == [mainMonitor.id: "3", rightMonitor.id: "2"])
+    try state.run("workspace 1")
+    #expect(state.workspaces["3"]?.monitor == rightMonitor.id)
+    try state.run("workspace 3")
+    #expect(state.visibleWorkspaces == [mainMonitor.id: "1", rightMonitor.id: "3"])
+  }
+
+  @Test func configAssignmentsApplyWhenTheirMonitorConnects() throws {
+    let config = gaplessConfig.with {
+      $0.workspaces = [
+        WorkspaceSettings(name: "web", monitor: .secondary),
+        WorkspaceSettings(name: "chat", monitor: .secondary, isPersistent: true),
+      ]
+    }
+    var state = CoreState.make(config: config, windows: [1])
+    try state.run("workspace web")
+    state.open(2)
+    state.send(.monitorsChanged([mainMonitor, rightMonitor]))
+    #expect(state.workspaces["chat"]?.monitor == rightMonitor.id)
+    #expect(state.visibleWorkspaces == [mainMonitor.id: "web", rightMonitor.id: "chat"])
+    try state.run("workspace 1")
+    #expect(state.workspaces["web"]?.monitor == rightMonitor.id)
+    try state.run("workspace web")
+    #expect(state.visibleWorkspaces == [mainMonitor.id: "1", rightMonitor.id: "web"])
+  }
+
+  static let assignedWeb = gaplessConfig.with {
+    $0.workspaces = [WorkspaceSettings(name: "web", monitor: .secondary)]
+  }
+
+  @Test(arguments: [
+    [Event.configLoaded(assignedWeb)],
+    [.monitorsChanged([mainMonitor]), .monitorsChanged([mainMonitor, rightMonitor])],
+  ])
+  func movingAnAssignedWorkspaceHoldsUntilMonitorsOrConfigChange(_ change: [Event]) throws {
+    var state = CoreState.make(
+      config: Self.assignedWeb, monitors: [mainMonitor, rightMonitor], windows: [1])
+    try state.run("workspace web")
+    state.open(2)
+    try state.run("move-workspace-to-monitor left")
+    try state.run("workspace 1")
+    #expect(state.workspaces["web"]?.monitor == mainMonitor.id)
+    for event in change {
+      state.send(event)
+    }
+    #expect(state.workspaces["web"]?.monitor == rightMonitor.id)
+  }
+
+  @Test(arguments: [LayoutKind.tree, .scroll], ["move right", "move-to-monitor right"])
+  func aWindowCrossingToAMonitorEntersAtItsNearSide(layout: LayoutKind, command: String) throws {
+    let config = gaplessConfig.with { $0.layout.defaultKind = layout }
+    var state = CoreState.make(config: config, monitors: [mainMonitor, rightMonitor], windows: [1])
+    try state.run("focus-monitor right")
+    state.open(2)
+    state.open(3)
+    try state.run("focus --window-id 1")
+    try state.run(command)
+    #expect(state.workspaces["2"]?.engine.windows == [window(1), window(2), window(3)])
+    #expect(state.frames(of: "2")[window(1)]?.minX == rightMonitor.visibleFrame.minX)
   }
 
   @Test func workspacesOpenOnTheMonitorTheConfigAssigns() throws {

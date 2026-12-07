@@ -186,6 +186,23 @@ extension Rect {
     return isClear(right) || !isClear(left) ? right : left
   }
 
+  func squaredDistance(to point: Point) -> Double {
+    let dx = max(minX - point.x, 0, point.x - maxX)
+    let dy = max(minY - point.y, 0, point.y - maxY)
+    return dx * dx + dy * dy
+  }
+
+  func entry(movingTowards direction: Direction, from point: Point) -> Point {
+    let x = min(max(point.x, minX), maxX)
+    let y = min(max(point.y, minY), maxY)
+    return switch direction {
+    case .left: Point(x: maxX, y: y)
+    case .right: Point(x: minX, y: y)
+    case .up: Point(x: x, y: maxY)
+    case .down: Point(x: x, y: minY)
+    }
+  }
+
   func isBeside(_ area: Rect) -> Bool {
     (minX < area.minX && maxX <= area.minX) || (maxX > area.maxX && minX >= area.maxX)
   }

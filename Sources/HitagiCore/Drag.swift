@@ -56,16 +56,20 @@ extension CoreState {
 
   private mutating func drop(_ id: WindowID, at location: Point, into name: WorkspaceName) {
     let target = tile(at: location, in: name, excluding: id)
-    let side = target.flatMap { target -> InsertionSide? in
-      guard let frame = frames(of: name)[target],
-        let axis = workspaces[name]?.engine.dropAxis(
-          beside: target, frame: frame, context: layoutContext(for: name))
-      else { return nil }
-      return location.coordinate(along: axis) < frame.middle(along: axis) ? .before : .after
-    }
+    let side = target.flatMap { insertionSide(at: location, beside: $0, in: name) }
     detach(id)
     insert(id, into: name, beside: target, side: side)
     focus(id)
+  }
+
+  func insertionSide(at location: Point, beside target: WindowID, in name: WorkspaceName)
+    -> InsertionSide?
+  {
+    guard let frame = frames(of: name)[target],
+      let axis = workspaces[name]?.engine.dropAxis(
+        beside: target, frame: frame, context: layoutContext(for: name))
+    else { return nil }
+    return location.coordinate(along: axis) < frame.middle(along: axis) ? .before : .after
   }
 
   private func tile(at location: Point, in workspace: WorkspaceName, excluding id: WindowID)

@@ -126,7 +126,7 @@ extension CoreState {
   func workspace(containing point: Point) -> WorkspaceName {
     let monitor =
       monitors.first { $0.frame.contains(point) }
-      ?? monitors.min { distance(from: point, to: $0.frame) < distance(from: point, to: $1.frame) }
+      ?? monitors.min { $0.frame.squaredDistance(to: point) < $1.frame.squaredDistance(to: point) }
     return monitor.flatMap { visibleWorkspaces[$0.id] } ?? focusedWorkspace
   }
 
@@ -248,10 +248,9 @@ extension CoreState {
     for name in config.persistentWorkspaces {
       ensureWorkspace(name)
     }
-    for settings in config.workspaces where !isVisible(settings.name) {
-      if workspaces[settings.name] != nil, let monitor = settings.monitor?.resolve(in: monitors) {
-        relocate(settings.name, to: monitor.id, rehoming: true)
-      }
+    followAssignments()
+    for settings in config.workspaces {
+      returnHome(settings.name)
     }
     if !hasLoadedConfig {
       hasLoadedConfig = true
@@ -271,10 +270,4 @@ extension CoreState {
     let context = layoutContext(for: name)
     workspaces[name]?.engine.follow(previous, context: context)
   }
-}
-
-private func distance(from point: Point, to rect: Rect) -> Double {
-  let dx = max(rect.minX - point.x, 0, point.x - rect.maxX)
-  let dy = max(rect.minY - point.y, 0, point.y - rect.maxY)
-  return dx * dx + dy * dy
 }

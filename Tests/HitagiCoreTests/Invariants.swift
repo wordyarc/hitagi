@@ -48,6 +48,8 @@ struct SessionFuzzer {
       $0.layout.defaultKind = layout
       $0.layout.master.count = Int(seed % 3) + 1
       $0.layout.tree.normalizes = seed.isMultiple(of: 2)
+      $0.workspaces =
+        seed.isMultiple(of: 3) ? [WorkspaceSettings(name: "3", monitor: .secondary)] : []
     }
   }
 
@@ -237,6 +239,12 @@ func checkInvariants(_ state: CoreState, effects: [Effect], context: String) {
     #expect(name.flatMap { state.workspaces[$0]?.monitor } == monitor.id, comment)
   }
   #expect(state.isVisible(state.focusedWorkspace), comment)
+  for (name, space) in state.workspaces where !state.isVisible(name) {
+    let home = state.assignedMonitor(of: name) ?? space.homeMonitor
+    if let home, state.monitor(withID: home) != nil {
+      #expect(space.monitor == home, "a hidden workspace is away from its monitor: \(comment)")
+    }
+  }
   for case .app(_, .place(let id, _, _)) in effects {
     #expect(state.windows[id] != nil, comment)
   }

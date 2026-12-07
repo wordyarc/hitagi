@@ -75,7 +75,7 @@ extension CoreState {
     {
       prepareRestoredWorkspace(name)
       relocate(name, to: monitor, rehoming: false)
-      visibleWorkspaces[monitor] = name
+      display(name, on: monitor)
     }
     if isVisible(session.focusedWorkspace) {
       focusWorkspace(session.focusedWorkspace)
@@ -118,6 +118,7 @@ extension CoreState {
     if let home = template?.homeMonitor, monitor(withID: home) != nil {
       workspaces[name]?.homeMonitor = home
     }
+    returnHome(name)
   }
 
   private mutating func applyRestoredTree(of name: WorkspaceName) {

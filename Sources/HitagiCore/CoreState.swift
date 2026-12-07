@@ -19,7 +19,7 @@ public struct CoreState: Equatable, Sendable {
   var pendingConfigReplies: [RequestID] = []
   var isMouseDown = false
   var ledger = PlacementLedger()
-  var detachedVisibleWorkspaces: [MonitorID: WorkspaceName] = [:]
+  var detachments: [MonitorID: Detachment] = [:]
   var restoration: Restoration?
 
   public init(config: Config) {
@@ -153,9 +153,9 @@ public struct CoreState: Equatable, Sendable {
 
   mutating func ensureWorkspace(_ name: WorkspaceName, preferring preferred: MonitorID? = nil) {
     guard workspaces[name] == nil else { return }
-    let assigned = config.settings(of: name)?.monitor?.resolve(in: monitors)
     let monitor =
-      assigned ?? preferred.flatMap { self.monitor(withID: $0) } ?? focusedMonitor ?? monitors.first
+      assignedMonitor(of: name).flatMap { self.monitor(withID: $0) }
+      ?? preferred.flatMap { self.monitor(withID: $0) } ?? focusedMonitor ?? monitors.first
     let tiling = Tiling(
       configuredLayout(of: name), windows: [], context: layoutContext(for: name, on: monitor))
     workspaces[name] = Workspace(name: name, tiling: tiling, monitor: monitor?.id)
@@ -170,7 +170,7 @@ public struct CoreState: Equatable, Sendable {
     if space.monitor != monitor.id {
       relocate(name, to: monitor.id, rehoming: true)
     }
-    visibleWorkspaces[monitor.id] = name
+    display(name, on: monitor.id)
   }
 
   mutating func focusWorkspace(_ name: WorkspaceName) {

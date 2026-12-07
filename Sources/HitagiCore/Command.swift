@@ -113,6 +113,10 @@ public enum MonitorTarget: Hashable, Sendable, Codable {
   case direction(Direction)
   case relative(Order, wrapsAround: Bool = false)
   case pattern(MonitorPattern)
+
+  var direction: Direction? {
+    if case .direction(let direction) = self { direction } else { nil }
+  }
 }
 
 public enum MonitorPattern: Hashable, Sendable, Codable {

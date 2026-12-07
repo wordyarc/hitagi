@@ -81,10 +81,10 @@ extension CoreState {
       if let name = try resolve(workspace) { transfer(id, to: name, follows: follows) }
     case .moveToMonitor(let monitor, let follows):
       let id = try target(window).id
-      guard let monitor = resolve(monitor), let name = visibleWorkspaces[monitor.id] else {
+      guard let destination = resolve(monitor), let name = visibleWorkspaces[destination.id] else {
         throw .noMonitor
       }
-      transfer(id, to: name, follows: follows)
+      transfer(id, to: name, follows: follows, entering: monitor.direction)
     case .close:
       let current = try target(window)
       effects.append(.app(current.pid, .close(current.id)))
@@ -149,7 +149,7 @@ extension CoreState {
       if let window { exchange(window, other) }
     case .atEdge(let direction):
       if let window, let target = adjacentWorkspace(of: name, direction) {
-        transfer(window, to: target, follows: true)
+        transfer(window, to: target, follows: true, entering: direction)
       }
     case .select(let depth):
       if let window {
@@ -242,11 +242,12 @@ extension CoreState {
     guard destination.id != source.id else { return }
     let name = focusedWorkspace
     relocate(name, to: destination.id, rehoming: true)
-    visibleWorkspaces[destination.id] = name
+    workspaces[name]?.ignoresAssignment = true
+    display(name, on: destination.id)
     let replacement = replacementWorkspace(for: source.id)
     ensureWorkspace(replacement, preferring: source.id)
     relocate(replacement, to: source.id, rehoming: workspaces[replacement]?.homeMonitor == nil)
-    visibleWorkspaces[source.id] = replacement
+    display(replacement, on: source.id)
   }
 
   private mutating func focusRecentWindow(cyclingThrough kinds: [WindowKind], from id: WindowID?)
@@ -340,26 +341,47 @@ extension CoreState {
     workspaces[window.workspace]?.markRecent(id)
   }
 
-  private mutating func transfer(_ id: WindowID, to name: WorkspaceName, follows: Bool) {
+  private mutating func transfer(
+    _ id: WindowID, to name: WorkspaceName, follows: Bool, entering direction: Direction? = nil
+  ) {
     guard let window = windows[id], window.workspace != name else { return }
-    reassign(id, to: name)
+    reassign(id, to: name, entering: direction)
     workspaces[name]?.markRecent(id)
     if follows {
       focus(id)
     }
   }
 
-  mutating func reassign(_ id: WindowID, to name: WorkspaceName) {
+  mutating func reassign(
+    _ id: WindowID, to name: WorkspaceName, entering direction: Direction? = nil
+  ) {
     guard let window = windows[id], window.workspace != name else { return }
     ensureWorkspace(name)
     let source = monitor(of: window.workspace)
     let target = monitor(of: name)
+    let slot = direction.flatMap { entry(of: window, into: name, movingTowards: $0) }
     detach(id)
     if window.kind == .floating, let source, let target {
       windows[id]?.floatingFrame = window.floatingFrame.mapped(
         from: source.visibleFrame, to: target.visibleFrame)
     }
-    insert(id, into: name)
+    insert(id, into: name, beside: slot?.neighbor, side: slot?.side)
+  }
+
+  private func entry(
+    of window: Window, into name: WorkspaceName, movingTowards direction: Direction
+  ) -> (neighbor: WindowID, side: InsertionSide?)? {
+    guard window.kind == .tiling, let space = workspaces[name], let monitor = monitor(of: name)
+    else { return nil }
+    let origin = frames(of: window.workspace)[window.id] ?? window.frame
+    let point = tilingArea(of: monitor).entry(movingTowards: direction, from: origin.center)
+    let tiles = frames(of: name).filter { space.engine.contains($0.key) }.sorted { $0.key < $1.key }
+    guard
+      let neighbor = tiles.min(by: {
+        $0.value.squaredDistance(to: point) < $1.value.squaredDistance(to: point)
+      })?.key
+    else { return nil }
+    return (neighbor, insertionSide(at: point, beside: neighbor, in: name))
   }
 }
 

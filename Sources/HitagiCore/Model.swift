@@ -127,6 +127,7 @@ public struct Workspace: Hashable, Sendable {
   public internal(set) var fullscreenKeepsOuterGaps = true
   public internal(set) var monitor: MonitorID?
   var homeMonitor: MonitorID?
+  var ignoresAssignment = false
   var selectionDepth = 0
 
   init(name: WorkspaceName, tiling: Tiling, monitor: MonitorID?) {
