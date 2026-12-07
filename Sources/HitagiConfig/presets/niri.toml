@@ -1,8 +1,11 @@
 # niri: the scroll layout with the bindings of niri's default config, Alt as Mod.
-# Unbound, no hitagi counterpart: terminal, launcher, overview, quit, first and
-# last column, separate consume and expel, expanding a column to free space,
-# centering visible columns, window heights, tabbed columns, moving a column to
-# a new workspace, moving whole workspaces.
+# Bindings with Super, such as moving a workspace to another monitor, stay
+# unbound: Cmd, which sits where Super does, belongs to macOS apps.
+# Unbound, no hitagi counterpart: terminal, launcher, overview, hotkey overlay,
+# quit, first and last column, separate consume and expel, expanding a column
+# to free space, centering visible columns, window heights, tabbed columns,
+# moving a column to a new workspace, reordering workspaces, mouse wheel
+# bindings.
 
 gaps = 16
 

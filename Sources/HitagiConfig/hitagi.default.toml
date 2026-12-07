@@ -13,8 +13,8 @@ startup-commands = []  # commands run once at launch, e.g. ["exec open -a Termin
 
 # Commands and mouse resizing override, on one workspace, its layout and, in
 # the master layout, master-size, master-count and master-position. An override
-# lasts while the workspace exists and keeps its layout, and while the
-# overridden setting stays the same.
+# ends when the workspace is removed or leaves that layout, or when the
+# overridden setting changes in the config.
 [layout]
 default = "dwindle"  # of workspaces without their own: "dwindle", "master", "tree" or "scroll"
 
@@ -31,7 +31,7 @@ new-window = "master"  # "master": first in the master area; "stack": last in th
 
 # i3's tree: a container stays until it is empty. `normalize = true` normalizes
 # the tree as AeroSpace does: a container with one child dissolves into its
-# parent, and nested tiles alternate orientation. `split` requires
+# parent, and nested containers alternate orientation. `split` requires
 # `normalize = false`.
 [layout.tree]
 orientation = "auto"  # of the root: "horizontal", "vertical" or "auto": along the monitor's longer side

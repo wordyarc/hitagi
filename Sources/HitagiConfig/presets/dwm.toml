@@ -2,7 +2,8 @@
 # Workspaces stand in for tags; `promote` acts as zoom. Windows move and resize
 # with a plain mouse drag.
 # Unbound, no hitagi counterpart: dmenu, terminal, bar, quit, floating and
-# monocle layouts, several tags per view or per window.
+# monocle layouts, several tags per view or per window, toggling floating with
+# a middle click.
 
 gaps = 0
 

@@ -2,7 +2,8 @@
 #
 # Set only what you change: everything else comes from the preset and the
 # defaults. Saving the file applies it. Errors appear in the menu bar: an
-# invalid setting is skipped, a TOML syntax error keeps the current config.
+# invalid setting is skipped, a TOML syntax error in this file keeps the
+# current config.
 #
 # `hitagi-cli config show` prints what this file changes on top of its preset.
 # `hitagi-cli config defaults` prints the defaults. Don't copy them here: the
