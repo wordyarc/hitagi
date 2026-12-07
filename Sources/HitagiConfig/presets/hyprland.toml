@@ -1,10 +1,8 @@
-# Hyprland: the dwindle layout with the keys of Hyprland's example config, with
-# Alt as the main modifier: macOS apps use Cmd, which stands where Super is.
-# The arrows focus, alt-c closes, alt-v floats and alt-j turns the split of the
-# focused window. A window sent to another workspace takes the focus along.
-# Windows move and resize with the mouse. The terminal, the file manager, the
-# launcher, exit, pseudotiling and the special workspace have no hitagi
-# counterpart, so their keys stay with the apps.
+# Hyprland: the dwindle layout with the keys of Hyprland's example config, Alt
+# as $mainMod because macOS apps use Cmd, which sits where Super does. Windows
+# move and resize by a plain mouse drag.
+# Unbound, no hitagi counterpart: terminal, file manager, launcher, exit,
+# pseudotiling, special workspace.
 
 gaps = { inner = 10, outer = 20 }
 

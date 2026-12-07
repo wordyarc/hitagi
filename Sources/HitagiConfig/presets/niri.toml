@@ -1,11 +1,8 @@
-# niri: the scroll layout with the keys of niri's default config, with Alt as
-# Mod. h, l and the side arrows focus columns, j, k and the vertical arrows the
-# windows of a column; with ctrl they move, with shift they focus another
-# monitor, and with ctrl and shift they send the window there. alt-u and alt-i,
-# or page down and page up, step through the workspaces. A window sent to
-# another workspace or monitor takes the focus along. The terminal, the
-# launcher, the overview, window heights, tabbed columns and moving whole
-# workspaces have no hitagi counterpart, so their keys stay with the apps.
+# niri: the scroll layout with the keys of niri's default config, Alt as Mod.
+# Unbound, no hitagi counterpart: terminal, launcher, overview, quit, first and
+# last column, separate consume and expel, expanding a column to free space,
+# centering visible columns, window heights, tabbed columns, moving a column to
+# a new workspace, moving whole workspaces.
 
 gaps = 16
 

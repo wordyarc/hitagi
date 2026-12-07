@@ -1,54 +1,51 @@
-# The settings under every preset. Each layout here works as in the window
-# manager it comes from, and nothing else is on: no gaps, no rules. A preset
-# sits between these settings and your file and picks the gaps, the layout of
-# new workspaces and the keys; in the layout tables it changes only what its
-# window manager does differently. Without a preset line hitagi uses its own,
-# `hitagi-cli config preset hitagi` prints it. Your own file only needs what you
-# change: tables merge key by key, other values replace these.
+# Settings under every preset. Each layout works as in the window manager it
+# comes from; no gaps, rules or keys. A preset sets the gaps, the default layout
+# and the keys, and changes other layout settings where it needs to. Without a
+# preset line the hitagi preset applies. Layers merge: tables key by key,
+# [[rule]] entries add up, other values replace.
 
-gaps = 0  # or { inner, outer }, with outer a number or { top, left, bottom, right }
-startup-commands = []  # for example ["exec open -a Terminal"]
+gaps = 0  # points: a number or { inner, outer }, outer a number or { top, left, bottom, right }
+startup-commands = []  # run once at launch, e.g. ["exec open -a Terminal"]
 
 # The layout, master-size and master-count commands, and orientation in the
-# master layout, change one workspace until you edit the matching setting here.
+# master layout, override one workspace until the matching setting changes.
 [layout]
 default = "dwindle"  # "dwindle", "master", "tree" or "scroll"
 
 # Hyprland's dwindle.
 [layout.dwindle]
-new-window = "after"  # after or before the focused window, along its longer side
+new-window = "after"  # "after" or "before" the focused window, split along its longer side
 
-# dwm's tile layout: a new window takes the master area.
+# dwm's tile layout.
 [layout.master]
 master-position = "left"  # "left", "right", "top", "bottom" or "auto": left if wide, top if tall
-master-size = "55%"
+master-size = "55%"  # 5% to 95%
 master-count = 1
 new-window = "master"  # "master" or "stack"
 
-# i3's tree: containers stay as you build them until they are empty; split
-# needs that. normalize = true keeps the tree flat, as in AeroSpace: a container
-# left with one child dissolves into its parent, and a container inside another
-# runs across it.
+# i3's tree: a container stays until it is empty. normalize = true flattens it
+# as AeroSpace does: a container with one child dissolves into its parent, a
+# nested one takes the opposite orientation. split needs normalize = false.
 [layout.tree]
-orientation = "auto"  # of a new workspace: "auto", "horizontal" or "vertical"
+orientation = "auto"  # root: "horizontal", "vertical" or "auto": along the monitor's longer side
 normalize = false
 
-# niri's strip of columns that scrolls sideways. Widths are shares of the
-# monitor; column-width next and prev step through the presets.
+# niri's scrolling columns. Widths are shares of the monitor: two "50%" columns
+# fill it.
 [layout.scroll]
-column-width = "50%"  # of a new column
-preset-column-widths = ["33.333%", "50%", "66.667%"]
+column-width = "50%"  # of a new column, 5% to 100%
+preset-column-widths = ["33.333%", "50%", "66.667%"]  # for column-width next and prev
 
-# Settings of one workspace. A monitor is "main", "secondary", a number from 1
-# or a part of its name. A persistent workspace exists even when it is empty.
+# Per-workspace settings.
 # [workspace.9]
-# monitor = "secondary"
-# persistent = true
+# monitor = "secondary"  # "main", "secondary", a number from 1 (left to right) or part of the name
+# persistent = true      # exists even when empty
 # layout = "master"
 
-# Rules apply to new windows. Matchers: bundle-id, app-name, title (a regular
-# expression) and subrole. Actions: float, tile, ignore and workspace <name>.
-# Rules add up across the defaults, the preset and your file.
+# Window rules, applied when hitagi first sees a window. Every matcher given
+# must match: bundle-id, app-name and subrole exactly, title by a regular
+# expression found anywhere in it. action: float, tile, ignore, workspace <name>
+# or an array of them. When rules conflict, the later one wins.
 # [[rule]]
 # bundle-id = "com.example.app"
 # action = "float"

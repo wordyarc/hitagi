@@ -1,37 +1,36 @@
 # hitagi configuration
 #
-# hitagi has a default for every setting, so this file only needs the settings
-# you change. It applies as soon as you save it; errors show up in the menu bar,
-# and a setting with an error is skipped while the rest still apply.
+# Set only what you change; the rest comes from your preset and the defaults.
+# Saving applies the file. Errors appear in the menu bar: an invalid setting is
+# skipped, a TOML syntax error keeps the current config.
 #
-# `hitagi-cli config defaults` prints every setting with the value under every
-# preset. Don't paste that output here: a copy overrides your preset and pins
-# every value, so later changes never reach you. `hitagi-cli config show` prints
-# what this file changes on top of its preset.
+# `hitagi-cli config show` prints what this file changes on top of its preset,
+# `hitagi-cli config defaults` the settings under every preset. Don't paste the
+# latter here: the copy would override your preset and freeze every value.
 #
-# Pick a style with one line. A preset is a layout with the keys and settings
-# of the window manager it is named after; this file can still override any of
-# it. Without a preset line hitagi uses its own: Hyprland's dwindle layout with
-# AeroSpace's keys. `hitagi-cli config preset <name>` prints one, and your own
-# go in presets/<name>.toml next to this file.
+# A preset brings the layout, gaps and keys of the window manager it is named
+# after; this file overrides any of it. Without a preset line hitagi uses its
+# own: Hyprland's dwindle layout with AeroSpace's keys. Your presets go in
+# presets/<name>.toml next to this file and replace built-in ones of the same
+# name. `hitagi-cli config preset <name>` prints any preset.
 #
-# preset = "aerospace"  # the tree layout with AeroSpace's keys
-# preset = "dwm"        # the master layout with dwm's keys
-# preset = "hyprland"   # the dwindle layout with Hyprland's keys
-# preset = "i3"         # the tree layout with i3's keys, split and tabs
-# preset = "niri"       # the scroll layout with niri's keys
+# preset = "aerospace"  # flattened tree layout, AeroSpace keys
+# preset = "dwm"        # master layout, dwm keys
+# preset = "hyprland"   # dwindle layout, Hyprland keys
+# preset = "i3"         # tree layout with split, i3 keys
+# preset = "niri"       # scroll layout, niri keys
 #
-# The layout alone: "dwindle", "master", "tree" or "scroll". It changes new
-# workspaces and keeps the keys of your preset.
+# The layout of every workspace without its own, keeping the preset's keys:
+# "dwindle", "master", "tree" or "scroll".
 #
 # [layout]
 # default = "master"
 #
-# Bindings add to the keys of your preset. Modifiers: ctrl, alt (or opt), shift
-# and cmd; keys are physical US positions. A value is a command, several
-# commands separated by ';' or an array of commands. "unbind" gives a key back,
-# for example a letter you type with Option, and clear-bindings = true in
-# [mode.<name>] drops every binding the preset gives that mode.
+# Bindings merge into the preset's by hotkey. Modifiers: ctrl, alt (or opt),
+# shift and cmd; keys are physical US positions. A value is a command, commands
+# separated by ';' or an array of commands. "unbind" frees a key, for example a
+# letter you type with Option; clear-bindings = true in [mode.<name>] drops the
+# mode's inherited bindings.
 #
 # [mode.main.binding]
 # alt-e = "unbind"
