@@ -11,8 +11,15 @@ struct MenuBarLabel {
   var items: [Item]
 
   private static let height = 18.0
+  private static let iconWidth = height
+  private static let symbolSize = 16.0
   private static let iconSpacing = 1.0
   private static let separator = " · "
+
+  static func symbol(_ name: String, description: String) -> NSImage? {
+    NSImage(systemSymbolName: name, accessibilityDescription: description)?
+      .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: symbolSize, weight: .regular))
+  }
 
   var image: NSImage {
     let font = NSFont.menuBarFont(ofSize: 0)
@@ -29,9 +36,11 @@ struct MenuBarLabel {
       x += text.size().width
     }
     if let icon {
-      let origin = NSPoint(x: x, y: ((Self.height - icon.size.height) / 2).rounded(.up))
+      let origin = NSPoint(
+        x: ((Self.iconWidth - icon.size.width) / 2).rounded(),
+        y: ((Self.height - icon.size.height) / 2).rounded(.up))
       steps.append { icon.draw(at: origin, from: .zero, operation: .sourceOver, fraction: 1) }
-      x += icon.size.width + (items.isEmpty ? 0 : Self.iconSpacing)
+      x += Self.iconWidth + (items.isEmpty ? 0 : Self.iconSpacing)
     }
     for (index, item) in items.enumerated() {
       if index > 0 {
@@ -47,8 +56,13 @@ struct MenuBarLabel {
         x = origin + strip.width
       }
     }
-    let size = NSSize(width: x.rounded(.up), height: Self.height)
-    let image = NSImage(size: size, flipped: false) { _ in
+    let width = max(x.rounded(.up), Self.iconWidth)
+    let inset = ((width - x) / 2).rounded()
+    let image = NSImage(size: NSSize(width: width, height: Self.height), flipped: false) { _ in
+      guard let context = NSGraphicsContext.current?.cgContext else { return false }
+      context.saveGState()
+      defer { context.restoreGState() }
+      context.translateBy(x: inset, y: 0)
       for step in steps {
         step()
       }
