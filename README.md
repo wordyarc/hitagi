@@ -11,11 +11,10 @@
 
 hitagi is a tiling window manager for macOS. It manages windows through the Accessibility API and works
 with System Integrity Protection enabled. Workspaces are emulated by moving the windows of hidden
-workspaces to a corner of the screen; macOS Spaces are not used. The only private API is
-`_AXUIElementGetWindow`.
+workspaces to a corner of the screen; macOS Spaces are not used.
 
-hitagi runs in the menu bar and is controlled with hotkeys and `hitagi-cli`. It is in early development:
-there are no releases yet, and commands and config keys may change.
+hitagi runs in the menu bar and is controlled with hotkeys and `hitagi-cli`. It is in early development,
+and commands and config keys may change.
 
 ## Features
 
@@ -33,7 +32,23 @@ there are no releases yet, and commands and config keys may change.
 
 ## Installation
 
-hitagi needs macOS 15 or later. Building it requires Xcode 26.3 or later (Swift 6.2).
+hitagi needs macOS 15 or later.
+
+### Manual
+
+Download `Hitagi.app` from the [latest release](https://github.com/wordyarc/hitagi/releases/latest), move
+it to `/Applications` and open it. On first launch, allow hitagi in System Settings → Privacy & Security →
+Accessibility.
+
+To use `hitagi-cli` from a shell, link it into a directory on your `PATH`:
+
+```sh
+ln -s /Applications/Hitagi.app/Contents/MacOS/hitagi-cli ~/.local/bin/
+```
+
+### From source
+
+Building requires Xcode 26.3 or later (Swift 6.2).
 
 ```sh
 git clone https://github.com/wordyarc/hitagi.git
@@ -42,16 +57,10 @@ HITAGI_CODESIGN_IDENTITY="<certificate name>" scripts/build-app.sh --release --i
 open ~/Applications/Hitagi.app
 ```
 
-macOS ties the Accessibility permission to the app's signature. Sign every build with the same
-code-signing certificate from your keychain, such as an Apple Development or a self-signed one, or the
-permission has to be granted again after each rebuild.
-
-On first launch, allow hitagi in System Settings → Privacy & Security → Accessibility. To use
-`hitagi-cli` from a shell, link it into a directory on your `PATH`:
-
-```sh
-ln -s ~/Applications/Hitagi.app/Contents/MacOS/hitagi-cli ~/.local/bin/
-```
+`--install` copies the app to `~/Applications`. macOS ties the Accessibility permission to the app's
+signature, so sign every build with the same code-signing certificate from your keychain, such as an
+Apple Development or a self-signed one. Otherwise the permission has to be granted again after each
+rebuild. The Accessibility and `hitagi-cli` steps are the same as above, with `~/Applications/Hitagi.app`.
 
 ## Configuration
 
