@@ -177,7 +177,7 @@ extension CoreState {
 
   private mutating func promote(_ id: WindowID) {
     guard let name = windows[id]?.workspace, let space = workspaces[name] else { return }
-    let order = space.engine.windows.filter(isLaidOut)
+    let order = space.engine.windows.filter { isLaidOut($0) }
     guard order.contains(id), let promoted = order.first == id ? order.dropFirst().first : id
     else { return }
     let context = layoutContext(for: name)

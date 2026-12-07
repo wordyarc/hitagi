@@ -87,7 +87,7 @@ extension ScrollLayout {
     _ window: WindowID, beside neighbor: WindowID?, side: InsertionSide?, context: LayoutContext
   ) {
     let index =
-      (neighbor ?? context.mostRecent(of: windows)).flatMap(column(of:)).map {
+      (neighbor ?? context.mostRecent(of: windows)).flatMap { column(of: $0) }.map {
         side == .before ? $0 : $0 + 1
       } ?? columns.count
     columns.insert(Column([window], width: context.settings.scroll.columnWidth), at: index)
@@ -263,9 +263,9 @@ extension ScrollLayout {
   ) {
     let view = context.area?.width
     let start = view.map { viewStart(at: starts(along: $0, context: context)) }
-    let index = anchor.flatMap(column(of:))
+    let index = anchor.flatMap { column(of: $0) }
     change(&self)
-    if anchor.flatMap(column(of:)) == nil {
+    if anchor.flatMap({ column(of: $0) }) == nil {
       anchor = columns.isEmpty ? nil : columns[min(index ?? 0, columns.count - 1)].windows.first
     }
     guard let anchor, let column = column(of: anchor) else {

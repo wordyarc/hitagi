@@ -60,7 +60,7 @@ extension MasterLayout {
     _ window: WindowID, beside neighbor: WindowID?, side: InsertionSide?, context: LayoutContext
   ) {
     let index =
-      neighbor.flatMap(index(of:)).map { side == .before ? $0 : $0 + 1 }
+      neighbor.flatMap { self.index(of: $0) }.map { side == .before ? $0 : $0 + 1 }
       ?? (context.settings.master.placesNewWindowInMaster ? 0 : tiles.count)
     regroup(context) { $0.tiles.insert(Tile(window: window), at: index) }
   }

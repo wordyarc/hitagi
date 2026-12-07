@@ -153,7 +153,7 @@ public struct CoreState: Equatable, Sendable {
     guard workspaces[name] == nil else { return }
     let assigned = config.settings(of: name)?.monitor?.resolve(in: monitors)
     let monitor =
-      assigned ?? preferred.flatMap(monitor(withID:)) ?? focusedMonitor ?? monitors.first
+      assigned ?? preferred.flatMap { self.monitor(withID: $0) } ?? focusedMonitor ?? monitors.first
     let tiling = Tiling(
       configuredLayout(of: name), windows: [], context: layoutContext(for: name, on: monitor))
     workspaces[name] = Workspace(name: name, tiling: tiling, monitor: monitor?.id)
@@ -162,7 +162,8 @@ public struct CoreState: Equatable, Sendable {
   mutating func show(_ name: WorkspaceName) {
     ensureWorkspace(name)
     guard let space = workspaces[name] else { return }
-    let monitor = space.monitor.flatMap(monitor(withID:)) ?? focusedMonitor ?? monitors.first
+    let monitor =
+      space.monitor.flatMap { self.monitor(withID: $0) } ?? focusedMonitor ?? monitors.first
     guard let monitor else { return }
     if space.monitor != monitor.id {
       relocate(name, to: monitor.id, rehoming: true)
@@ -197,7 +198,7 @@ public struct CoreState: Equatable, Sendable {
     guard let space = workspaces[name] else { return }
     let known = (previousMonitors ?? []) + monitors
     let source = space.monitor.flatMap { id in known.first { $0.id == id } }
-    let target = monitorID.flatMap(monitor(withID:))
+    let target = monitorID.flatMap { monitor(withID: $0) }
     if let source, let target, source.visibleFrame != target.visibleFrame {
       for id in space.floating {
         if let frame = windows[id]?.floatingFrame {
