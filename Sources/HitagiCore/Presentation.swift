@@ -6,12 +6,12 @@ public struct Status: Hashable, Sendable {
   public var isSecureInputEnabled: Bool
   public var configErrors: [ConfigError]
   public var menuBar: MenuBarStyle
-  public var groups: [WorkspaceGroup] = []
+  public var groups: [WorkspaceGroup]
   public var scroll: ScrollStatus?
 }
 
 public struct WorkspaceGroup: Hashable, Sendable {
-  public var monitor: String?
+  public var monitorName: String?
   public var workspaces: [WorkspaceIndicator]
 }
 
@@ -24,6 +24,8 @@ public struct WorkspaceIndicator: Hashable, Sendable {
   }
 
   public var name: WorkspaceName
+  public var isVisible: Bool
+  public var isFocused: Bool
   public var emphasis: Emphasis
   public var scroll: ScrollStatus?
 }
@@ -142,54 +144,49 @@ extension CoreState {
     }
   }
 
-  var workspaceGroups: [WorkspaceGroup] {
+  func menuBarLabel(
+    arranged: [WorkspaceName: Arrangement]
+  ) -> (groups: [WorkspaceGroup], scroll: ScrollStatus?) {
     let spansMonitors = monitors.count > 1
+    let groups: [WorkspaceGroup]
     switch config.menuBar {
     case .icon:
-      return []
-    case .visible where spansMonitors:
-      return monitors.compactMap { monitor in
-        visibleWorkspaces[monitor.id].map { name in
-          WorkspaceGroup(
-            monitor: monitor.name,
-            workspaces: [
-              WorkspaceIndicator(name: name, emphasis: name == focusedWorkspace ? .plain : .dimmed)
-            ])
-        }
-      }
+      return ([], nil)
     case .monitors where spansMonitors:
-      return monitors.map { monitor in
+      let inlined = monitors.map { monitor in
         WorkspaceGroup(
-          monitor: monitor.name,
+          monitorName: monitor.name,
           workspaces: listedWorkspaceNames(on: monitor.id).map { name in
-            WorkspaceIndicator(
-              name: name, emphasis: emphasis(of: name, focused: .filled, visible: .plain),
-              scroll: scrollStatus(of: name))
+            indicator(
+              name, focused: .filled, visible: .plain,
+              scroll: scrollStatus(of: name, arranged: arranged))
           })
       }
+      return (inlined, nil)
+    case .visible where spansMonitors:
+      groups = monitors.compactMap { monitor in
+        visibleWorkspaces[monitor.id].map { name in
+          WorkspaceGroup(
+            monitorName: monitor.name,
+            workspaces: [indicator(name, focused: .plain, visible: .dimmed)])
+        }
+      }
     case .workspaces:
-      return [
+      groups = [
         WorkspaceGroup(
-          monitor: nil,
+          monitorName: nil,
           workspaces: listedWorkspaceNames().map { name in
-            WorkspaceIndicator(
-              name: name, emphasis: emphasis(of: name, focused: .filled, visible: .outlined))
+            indicator(name, focused: .filled, visible: .outlined)
           })
       ]
     case .focused, .visible, .monitors:
-      return [
+      groups = [
         WorkspaceGroup(
-          monitor: nil, workspaces: [WorkspaceIndicator(name: focusedWorkspace, emphasis: .plain)])
+          monitorName: nil,
+          workspaces: [indicator(focusedWorkspace, focused: .plain, visible: .plain)])
       ]
     }
-  }
-
-  var trailingScrollStatus: ScrollStatus? {
-    switch config.menuBar {
-    case .focused, .visible, .workspaces: scrollStatus(of: focusedWorkspace)
-    case .monitors where monitors.count <= 1: scrollStatus(of: focusedWorkspace)
-    case .monitors, .icon: nil
-    }
+    return (groups, scrollStatus(of: focusedWorkspace, arranged: arranged))
   }
 
   private func listedWorkspaceNames(on monitor: MonitorID? = nil) -> [WorkspaceName] {
@@ -198,20 +195,26 @@ extension CoreState {
     }
   }
 
-  private func emphasis(
-    of name: WorkspaceName, focused: WorkspaceIndicator.Emphasis,
-    visible: WorkspaceIndicator.Emphasis
-  ) -> WorkspaceIndicator.Emphasis {
-    name == focusedWorkspace ? focused : isVisible(name) ? visible : .dimmed
+  private func indicator(
+    _ name: WorkspaceName, focused: WorkspaceIndicator.Emphasis,
+    visible: WorkspaceIndicator.Emphasis, scroll: ScrollStatus? = nil
+  ) -> WorkspaceIndicator {
+    let isFocused = name == focusedWorkspace
+    let isOnScreen = isVisible(name)
+    return WorkspaceIndicator(
+      name: name, isVisible: isOnScreen, isFocused: isFocused,
+      emphasis: isFocused ? focused : isOnScreen ? visible : .dimmed, scroll: scroll)
   }
 
-  private func scrollStatus(of name: WorkspaceName) -> ScrollStatus? {
+  private func scrollStatus(
+    of name: WorkspaceName, arranged: [WorkspaceName: Arrangement]
+  ) -> ScrollStatus? {
     guard readiness.canManageWindows, isVisible(name),
       case .scroll(let layout) = workspaces[name]?.tiling,
       let monitor = monitor(of: name)
     else { return nil }
     let area = tilingArea(of: monitor)
-    let frames = arrangement(of: name).frames
+    let frames = (arranged[name] ?? arrangement(of: name)).frames
     let columns = layout.columns.compactMap { column in
       column.windows.lazy.compactMap { frames[$0] }.first.map {
         (windows: column.windows, frame: $0)

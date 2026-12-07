@@ -226,6 +226,7 @@ func checkInvariants(_ state: CoreState, effects: [Effect], context: String) {
   #expect(Set(seen.keys) == Set(state.windows.keys), comment)
   checkHiddenWindows(in: state, comment: comment)
   checkCovers(in: state, comment: comment)
+  checkMenuBar(in: state, comment: comment)
   if let focused = state.focusedWindow {
     #expect(state.windows[focused]?.workspace == state.focusedWorkspace, comment)
     if state.windows[focused]?.kind == .tiling, state.isLaidOut(focused),
@@ -292,6 +293,24 @@ private func checkHiddenWindows(in state: CoreState, comment: Comment) {
     #expect(
       !state.monitors.contains { $0.id != monitor.id && $0.frame.intersects(hidden) },
       "a hidden window shows on another monitor: \(comment)")
+  }
+}
+
+private func checkMenuBar(in state: CoreState, comment: Comment) {
+  guard state.config.menuBar == .monitors, state.monitors.count > 1 else { return }
+  let status = state.presentation.status
+  let listed = status.groups.flatMap(\.workspaces)
+  let names = listed.map(\.name)
+  let occupied = state.workspaces.filter { !$0.value.isEmpty }.keys
+  #expect(status.groups.map(\.monitorName) == state.monitors.map(\.name), comment)
+  #expect(status.groups.allSatisfy { !$0.workspaces.isEmpty }, comment)
+  #expect(Set(names).count == names.count, comment)
+  #expect(Set(names) == Set(occupied).union(state.visibleWorkspaces.values), comment)
+  #expect(listed.filter { $0.emphasis == .filled }.map(\.name) == [state.focusedWorkspace], comment)
+  #expect(status.scroll == nil, comment)
+  for workspace in listed where workspace.scroll != nil {
+    #expect(workspace.isVisible, comment)
+    #expect(workspace.scroll?.focusedColumn == nil || workspace.isFocused, comment)
   }
 }
 

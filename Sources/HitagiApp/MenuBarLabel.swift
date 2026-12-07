@@ -5,26 +5,15 @@ struct MenuBarLabel {
   enum Item {
     case text(String)
     case columns(ScrollStatus)
-    case workspaces([WorkspaceGroup], focused: WorkspaceName)
+    case workspaces([WorkspaceGroup])
   }
 
   var icon: NSImage?
   var items: [Item]
 
   static let dimmed = 0.45
-  private static let height = 18.0
-  private static let iconWidth = height
   private static let symbolSize = 16.0
-  private static let iconSpacing = 1.0
   private static let separator = " · "
-  private static let spacing = 5.0
-  private static let plateHeight = 16.0
-  private static let platePadding = 4.0
-  private static let cornerRadius = 4.0
-  private static let stroke = 1.5
-  private static let ruleHeight = 14.0
-  private static let ruleInset = 2.0
-  private static let ruleAlpha = 0.55
 
   static func symbol(_ name: String, description: String) -> NSImage? {
     NSImage(systemSymbolName: name, accessibilityDescription: description)?
@@ -32,114 +21,24 @@ struct MenuBarLabel {
   }
 
   var image: NSImage {
-    let font = NSFont.menuBarFont(ofSize: 0)
-    let baseline = (Self.height - font.capHeight) / 2 + font.descender
-    var x = 0.0
-    var steps: [() -> Void] = []
-    func styled(_ string: String, alpha: Double = 1) -> NSAttributedString {
-      NSAttributedString(
-        string: string,
-        attributes: [.font: font, .foregroundColor: NSColor.black.withAlphaComponent(alpha)])
-    }
-    func text(_ string: String, alpha: Double = 1) {
-      let text = styled(string, alpha: alpha)
-      let origin = NSPoint(x: x, y: baseline)
-      steps.append { text.draw(at: origin) }
-      x += text.size().width
-    }
-    func plate(_ string: String, isFilled: Bool) {
-      let text = styled(string)
-      let rect = NSRect(
-        x: x.rounded(), y: (Self.height - Self.plateHeight) / 2,
-        width: (text.size().width + 2 * Self.platePadding).rounded(.up), height: Self.plateHeight)
-      let origin = NSPoint(x: rect.minX + Self.platePadding, y: baseline)
-      steps.append {
-        guard let context = NSGraphicsContext.current?.cgContext else { return }
-        context.saveGState()
-        defer { context.restoreGState() }
-        NSColor.black.set()
-        if isFilled {
-          NSBezierPath(roundedRect: rect, xRadius: Self.cornerRadius, yRadius: Self.cornerRadius)
-            .fill()
-          context.setBlendMode(.destinationOut)
-        } else {
-          let outline = NSBezierPath(
-            roundedRect: rect.insetBy(dx: Self.stroke / 2, dy: Self.stroke / 2),
-            xRadius: Self.cornerRadius, yRadius: Self.cornerRadius)
-          outline.lineWidth = Self.stroke
-          outline.stroke()
-        }
-        text.draw(at: origin)
-      }
-      x = rect.maxX
-    }
-    func columns(_ scroll: ScrollStatus, collapsesOverflow: Bool) {
-      let strip = ColumnStrip(scroll, collapsesOverflow: collapsesOverflow)
-      let origin = x.rounded()
-      steps.append { strip.draw(at: origin, height: Self.height) }
-      x = origin + strip.width
-    }
-    func rule() {
-      let rect = NSRect(
-        x: (x + Self.spacing + Self.ruleInset).rounded(), y: (Self.height - Self.ruleHeight) / 2,
-        width: 1, height: Self.ruleHeight)
-      steps.append {
-        NSColor.black.withAlphaComponent(Self.ruleAlpha).setFill()
-        rect.fill(using: .sourceOver)
-      }
-      x = rect.maxX + Self.ruleInset + Self.spacing
-    }
+    var canvas = LabelCanvas()
     if let icon {
-      let origin = NSPoint(
-        x: ((Self.iconWidth - icon.size.width) / 2).rounded(),
-        y: ((Self.height - icon.size.height) / 2).rounded(.up))
-      steps.append { icon.draw(at: origin, from: .zero, operation: .sourceOver, fraction: 1) }
-      x += Self.iconWidth + (items.isEmpty ? 0 : Self.iconSpacing)
+      canvas.icon(icon, isFollowed: !items.isEmpty)
     }
     for (index, item) in items.enumerated() {
       if index > 0 {
-        text(Self.separator)
+        canvas.text(Self.separator)
       }
       switch item {
       case .text(let string):
-        text(string)
+        canvas.text(string)
       case .columns(let scroll):
-        columns(scroll, collapsesOverflow: false)
-      case .workspaces(let groups, _):
-        for (number, group) in groups.enumerated() {
-          if number > 0 {
-            rule()
-          }
-          for (position, workspace) in group.workspaces.enumerated() {
-            if position > 0 {
-              x += Self.spacing
-            }
-            switch workspace.emphasis {
-            case .plain: text(workspace.name.rawValue)
-            case .dimmed: text(workspace.name.rawValue, alpha: Self.dimmed)
-            case .filled: plate(workspace.name.rawValue, isFilled: true)
-            case .outlined: plate(workspace.name.rawValue, isFilled: false)
-            }
-            if let scroll = workspace.scroll {
-              x += Self.spacing
-              columns(scroll, collapsesOverflow: true)
-            }
-          }
-        }
+        canvas.columns(scroll, collapsesOverflow: false)
+      case .workspaces(let groups):
+        canvas.workspaces(groups)
       }
     }
-    let width = max(x.rounded(.up), Self.iconWidth)
-    let inset = ((width - x) / 2).rounded()
-    let image = NSImage(size: NSSize(width: width, height: Self.height), flipped: false) { _ in
-      guard let context = NSGraphicsContext.current?.cgContext else { return false }
-      context.saveGState()
-      defer { context.restoreGState() }
-      context.translateBy(x: inset, y: 0)
-      for step in steps {
-        step()
-      }
-      return true
-    }
+    let image = canvas.image
     image.isTemplate = true
     image.accessibilityDescription = description(groupSeparator: "; ")
     return image
@@ -147,7 +46,7 @@ struct MenuBarLabel {
 
   var toolTip: String? {
     let groups = items.flatMap { item -> [WorkspaceGroup] in
-      if case .workspaces(let groups, _) = item { groups } else { [] }
+      if case .workspaces(let groups) = item { groups } else { [] }
     }
     let showsColumns =
       items.contains { if case .columns = $0 { true } else { false } }
@@ -164,27 +63,160 @@ struct MenuBarLabel {
           string
         case .columns(let scroll):
           ColumnStrip(scroll).description
-        case .workspaces(let groups, let focused):
-          Self.describe(groups, focused: focused, separator: groupSeparator)
+        case .workspaces(let groups):
+          Self.describe(groups, separator: groupSeparator)
         }
       }
     return parts.compactMap(\.self).joined(separator: ", ")
   }
 
-  private static func describe(
-    _ groups: [WorkspaceGroup], focused: WorkspaceName, separator: String
-  ) -> String {
+  private static func describe(_ groups: [WorkspaceGroup], separator: String) -> String {
     let marksFocus = groups.flatMap(\.workspaces).count > 1
     return groups.map { group in
-      let workspaces = group.workspaces.map { workspace in
-        let name = workspace.name.rawValue
-        return [
-          marksFocus && workspace.name == focused ? "\(name) (focused)" : name,
-          workspace.scroll.map { ColumnStrip($0).description },
-        ].compactMap(\.self).joined(separator: ", ")
-      }
-      return (group.monitor.map { "\($0): " } ?? "") + workspaces.joined(separator: ", ")
+      let workspaces = group.workspaces.map { describe($0, marksFocus: marksFocus) }
+      return (group.monitorName.map { "\($0): " } ?? "") + workspaces.joined(separator: ", ")
     }.joined(separator: separator)
+  }
+
+  private static func describe(_ workspace: WorkspaceIndicator, marksFocus: Bool) -> String {
+    let name = workspace.name.rawValue
+    let state: String? =
+      if workspace.isFocused {
+        marksFocus ? "focused" : nil
+      } else {
+        workspace.isVisible ? nil : "hidden"
+      }
+    return [
+      state.map { "\(name) (\($0))" } ?? name,
+      workspace.scroll.map { ColumnStrip($0).description },
+    ].compactMap(\.self).joined(separator: ", ")
+  }
+}
+
+private struct LabelCanvas {
+  private static let height = 18.0
+  private static let iconWidth = height
+  private static let iconSpacing = 1.0
+  private static let spacing = 5.0
+  private static let plateHeight = 16.0
+  private static let platePadding = 4.0
+  private static let cornerRadius = 4.0
+  private static let stroke = 1.5
+  private static let ruleHeight = 14.0
+  private static let ruleInset = 2.0
+  private static let ruleAlpha = 0.55
+
+  private let font = NSFont.menuBarFont(ofSize: 0)
+  private var x = 0.0
+  private var steps: [() -> Void] = []
+
+  private var baseline: Double {
+    (Self.height - font.capHeight) / 2 + font.descender
+  }
+
+  var image: NSImage {
+    let width = max(x.rounded(.up), Self.iconWidth)
+    let inset = ((width - x) / 2).rounded()
+    let steps = steps
+    return NSImage(size: NSSize(width: width, height: Self.height), flipped: false) { _ in
+      guard let context = NSGraphicsContext.current?.cgContext else { return false }
+      context.saveGState()
+      defer { context.restoreGState() }
+      context.translateBy(x: inset, y: 0)
+      for step in steps {
+        step()
+      }
+      return true
+    }
+  }
+
+  mutating func icon(_ icon: NSImage, isFollowed: Bool) {
+    let origin = NSPoint(
+      x: (x + (Self.iconWidth - icon.size.width) / 2).rounded(),
+      y: ((Self.height - icon.size.height) / 2).rounded(.up))
+    steps.append { icon.draw(at: origin, from: .zero, operation: .sourceOver, fraction: 1) }
+    x += Self.iconWidth + (isFollowed ? Self.iconSpacing : 0)
+  }
+
+  mutating func text(_ string: String, alpha: Double = 1) {
+    let text = styled(string, alpha: alpha)
+    let origin = NSPoint(x: x, y: baseline)
+    steps.append { text.draw(at: origin) }
+    x += text.size().width
+  }
+
+  mutating func columns(_ scroll: ScrollStatus, collapsesOverflow: Bool) {
+    let strip = ColumnStrip(scroll, collapsesOverflow: collapsesOverflow)
+    let origin = x.rounded()
+    steps.append { strip.draw(at: origin, height: Self.height) }
+    x = origin + strip.width
+  }
+
+  mutating func workspaces(_ groups: [WorkspaceGroup]) {
+    for (number, group) in groups.enumerated() {
+      if number > 0 {
+        rule()
+      }
+      for (position, workspace) in group.workspaces.enumerated() {
+        if position > 0 {
+          x += Self.spacing
+        }
+        switch workspace.emphasis {
+        case .plain: text(workspace.name.rawValue)
+        case .dimmed: text(workspace.name.rawValue, alpha: MenuBarLabel.dimmed)
+        case .filled: plate(workspace.name.rawValue, isFilled: true)
+        case .outlined: plate(workspace.name.rawValue, isFilled: false)
+        }
+        if let scroll = workspace.scroll {
+          x += Self.spacing
+          columns(scroll, collapsesOverflow: true)
+        }
+      }
+    }
+  }
+
+  private func styled(_ string: String, alpha: Double = 1) -> NSAttributedString {
+    NSAttributedString(
+      string: string,
+      attributes: [.font: font, .foregroundColor: NSColor.black.withAlphaComponent(alpha)])
+  }
+
+  private mutating func plate(_ string: String, isFilled: Bool) {
+    let text = styled(string)
+    let rect = NSRect(
+      x: x.rounded(), y: (Self.height - Self.plateHeight) / 2,
+      width: (text.size().width + 2 * Self.platePadding).rounded(.up), height: Self.plateHeight)
+    let origin = NSPoint(x: rect.minX + Self.platePadding, y: baseline)
+    steps.append {
+      guard let context = NSGraphicsContext.current?.cgContext else { return }
+      context.saveGState()
+      defer { context.restoreGState() }
+      NSColor.black.set()
+      if isFilled {
+        NSBezierPath(roundedRect: rect, xRadius: Self.cornerRadius, yRadius: Self.cornerRadius)
+          .fill()
+        context.setBlendMode(.destinationOut)
+      } else {
+        let outline = NSBezierPath(
+          roundedRect: rect.insetBy(dx: Self.stroke / 2, dy: Self.stroke / 2),
+          xRadius: Self.cornerRadius, yRadius: Self.cornerRadius)
+        outline.lineWidth = Self.stroke
+        outline.stroke()
+      }
+      text.draw(at: origin)
+    }
+    x = rect.maxX
+  }
+
+  private mutating func rule() {
+    let rect = NSRect(
+      x: (x + Self.spacing + Self.ruleInset).rounded(), y: (Self.height - Self.ruleHeight) / 2,
+      width: 1, height: Self.ruleHeight)
+    steps.append {
+      NSColor.black.withAlphaComponent(Self.ruleAlpha).setFill()
+      rect.fill(using: .sourceOver)
+    }
+    x = rect.maxX + Self.ruleInset + Self.spacing
   }
 }
 

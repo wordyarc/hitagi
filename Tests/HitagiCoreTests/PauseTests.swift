@@ -78,7 +78,11 @@ struct PauseTests {
   @Test func statusSummarisesWhatTheMenuBarShows() throws {
     var state = CoreState.make(windows: [1])
     let groups = [
-      WorkspaceGroup(monitor: nil, workspaces: [WorkspaceIndicator(name: "1", emphasis: .plain)])
+      WorkspaceGroup(
+        monitorName: nil,
+        workspaces: [
+          WorkspaceIndicator(name: "1", isVisible: true, isFocused: true, emphasis: .plain)
+        ])
     ]
     let workspaces = [
       MonitorStatus(

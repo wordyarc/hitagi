@@ -187,7 +187,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var items: [MenuBarLabel.Item] = []
     if style != .icon, let status, !status.groups.isEmpty {
       let groups = observesOnly ? status.groups.map(Self.withoutColumns) : status.groups
-      items.append(.workspaces(groups, focused: status.workspace))
+      items.append(.workspaces(groups))
       if let scroll = status.scroll, !observesOnly {
         items.append(.columns(scroll))
       }

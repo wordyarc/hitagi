@@ -28,7 +28,7 @@ extension CoreState {
       }
     }
     presentation = Presentation(
-      status: status, focusedWindow: target,
+      status: status(arranged: arranged), focusedWindow: target,
       covers: parkingCovers(arranged),
       tabBars: tabBars(arranged), selection: selectionOutline(arranged))
     return effects

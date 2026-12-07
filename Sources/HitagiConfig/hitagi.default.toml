@@ -21,11 +21,12 @@ startup-commands = []  # commands run once at launch, e.g. ["exec open -a Termin
 #   "workspaces"  every workspace with windows by name: the focused one filled,
 #                 others on screen outlined, hidden ones dimmed;
 #   "icon"        hitagi's icon.
-# In the scroll layout a workspace's columns follow it, or the focused
-# workspace's follow the names: the outline holds those in view, the solid one
-# has focus, and in "monitors" more than three on a side show as a count. Any
-# style adds a binding mode other than main, and a warning or Secure Input icon
-# in place of hitagi's. While hitagi is paused, it shows only the pause icon.
+# In the scroll layout "monitors" puts each visible workspace's columns after
+# its name and shows more than three off screen on a side as a count; the other
+# styles put the focused workspace's columns after all the names. The outline
+# holds the columns in view, the solid one has focus. Any style adds a binding
+# mode other than main, and a warning or Secure Input icon in place of hitagi's.
+# While hitagi is paused, it shows only the pause icon.
 menu-bar = "monitors"  # "focused", "visible", "monitors", "workspaces" or "icon"
 
 # Commands and mouse resizing override, on one workspace, its layout and, in

@@ -28,14 +28,20 @@ public struct CoreState: Equatable, Sendable {
     presentation = Presentation(
       status: Status(
         workspace: focusedWorkspace, mode: mode, isEnabled: true, isAccessibilityGranted: true,
-        isSecureInputEnabled: false, configErrors: [], menuBar: config.menuBar))
+        isSecureInputEnabled: false, configErrors: [], menuBar: config.menuBar, groups: []))
     for name in config.persistentWorkspaces + [focusedWorkspace] {
       ensureWorkspace(name)
     }
+    presentation.status = status
   }
 
   public var status: Status {
-    Status(
+    status(arranged: [:])
+  }
+
+  func status(arranged: [WorkspaceName: Arrangement]) -> Status {
+    let label = menuBarLabel(arranged: arranged)
+    return Status(
       workspace: focusedWorkspace,
       mode: mode,
       isEnabled: readiness.isEnabled,
@@ -43,8 +49,8 @@ public struct CoreState: Equatable, Sendable {
       isSecureInputEnabled: isSecureInputEnabled,
       configErrors: configErrors,
       menuBar: config.menuBar,
-      groups: workspaceGroups,
-      scroll: trailingScrollStatus
+      groups: label.groups,
+      scroll: label.scroll
     )
   }
 
