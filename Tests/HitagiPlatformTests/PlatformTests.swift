@@ -129,10 +129,10 @@ struct ShellTests {
   @Test func launchdSearchPathGainsTheBundleAndPackageManagers() {
     let environment = Shell.environment(
       inheriting: ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": "/Users/me"],
-      executableDirectory: "/Applications/hitagi.app/Contents/MacOS")
+      executableDirectory: "/Applications/Hitagi.app/Contents/MacOS")
     #expect(
       environment["PATH"]
-        == "/Applications/hitagi.app/Contents/MacOS:/opt/homebrew/bin:/opt/homebrew/sbin:"
+        == "/Applications/Hitagi.app/Contents/MacOS:/opt/homebrew/bin:/opt/homebrew/sbin:"
         + "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin")
     #expect(environment["HOME"] == "/Users/me")
   }

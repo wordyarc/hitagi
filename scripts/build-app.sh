@@ -16,11 +16,11 @@ done
 
 identity=${HITAGI_CODESIGN_IDENTITY:-ashenarx-development}
 if [[ $configuration == release ]]; then
-  name=hitagi
+  name=Hitagi
   bundle_id=ashen.hitagi
   signing=(--options runtime)
 else
-  name=hitagi-debug
+  name="Hitagi Debug"
   bundle_id=ashen.hitagi.debug
   signing=()
 fi

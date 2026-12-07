@@ -10,7 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private static let menuBarIcon = {
     let image = NSImage(data: Data(PackageResources.MenuBarIcon_pdf))!
     image.isTemplate = true
-    image.accessibilityDescription = "hitagi"
+    image.accessibilityDescription = "Hitagi"
     return image
   }()
 
@@ -26,7 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private let secureInputItem = NSMenuItem(
     title: "Secure Input Blocks Hotkeys", action: nil, keyEquivalent: "")
   private let pauseItem = NSMenuItem(
-    title: "Pause hitagi", action: #selector(togglePause), keyEquivalent: "")
+    title: "Pause Hitagi", action: #selector(togglePause), keyEquivalent: "")
   private let openConfigItem = NSMenuItem()
   private let launchAtLoginItem = NSMenuItem(
     title: "Launch at Login", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
@@ -74,7 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     menu.addItem(.separator())
     let quit = menu.addItem(
-      withTitle: "Quit hitagi",
+      withTitle: "Quit Hitagi",
       action: #selector(NSApplication.terminate(_:)),
       keyEquivalent: "q"
     )
@@ -175,11 +175,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       ? "and \(configErrors.count - 1) more; hitagi-cli config show lists them all" : nil
     configErrorItem.isHidden = configErrors.isEmpty
     secureInputItem.isHidden = !blocksHotkeys
-    pauseItem.title = isPaused ? "Resume hitagi" : "Pause hitagi"
+    pauseItem.title = isPaused ? "Resume Hitagi" : "Pause Hitagi"
   }
 
   private func title() -> String {
-    var title = status?.workspace.rawValue ?? "hitagi"
+    var title = status?.workspace.rawValue ?? "Hitagi"
     if let mode = status?.mode, mode != .main {
       title += " · \(mode)"
     }
