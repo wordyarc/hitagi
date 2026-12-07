@@ -77,6 +77,9 @@ struct PauseTests {
 
   @Test func statusSummarisesWhatTheMenuBarShows() throws {
     var state = CoreState.make(windows: [1])
+    let groups = [
+      WorkspaceGroup(monitor: nil, workspaces: [WorkspaceIndicator(name: "1", emphasis: .plain)])
+    ]
     let workspaces = [
       MonitorStatus(
         name: "Built-in",
@@ -89,7 +92,7 @@ struct PauseTests {
         == Status(
           workspace: "1", mode: .main, isEnabled: true,
           isAccessibilityGranted: true, isSecureInputEnabled: false, configErrors: [],
-          menuBar: .workspace))
+          menuBar: .monitors, groups: groups))
     #expect(state.monitorStatuses == workspaces)
     state.send(.accessibilityChanged(isGranted: false))
     state.send(.secureInputChanged(isEnabled: true))
@@ -102,7 +105,7 @@ struct PauseTests {
         == Status(
           workspace: "1", mode: "service", isEnabled: false,
           isAccessibilityGranted: false, isSecureInputEnabled: true,
-          configErrors: [error], menuBar: .workspace))
+          configErrors: [error], menuBar: .monitors, groups: groups))
     #expect(state.monitorStatuses == workspaces)
   }
 }

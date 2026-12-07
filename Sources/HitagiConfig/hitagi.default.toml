@@ -11,12 +11,22 @@
 gaps = 0  # points: a number or { inner, outer }; outer is a number or { top, left, bottom, right }
 startup-commands = []  # commands run once at launch, e.g. ["exec open -a Terminal"]
 
-# The menu bar shows the focused workspace's name or hitagi's icon. In the
-# scroll layout the name is followed by the workspace's columns: the outline
-# holds those in view, the solid one has focus. Either way it adds a binding
-# mode other than main, and a warning or Secure Input icon in place of
-# hitagi's. While hitagi is paused, it shows only the pause icon.
-menu-bar = "workspace"  # "workspace" or "icon"
+# The menu bar shows workspaces or hitagi's icon:
+#   "focused"     the focused workspace;
+#   "visible"     the workspace on each monitor, those without focus dimmed;
+#   "monitors"    each monitor's workspaces with windows, one group per monitor
+#                 in focus-monitor order: the focused workspace filled, the
+#                 others on screen plain, hidden ones dimmed; with one monitor,
+#                 as "focused";
+#   "workspaces"  every workspace with windows by name: the focused one filled,
+#                 others on screen outlined, hidden ones dimmed;
+#   "icon"        hitagi's icon.
+# In the scroll layout a workspace's columns follow it, or the focused
+# workspace's follow the names: the outline holds those in view, the solid one
+# has focus, and in "monitors" more than three on a side show as a count. Any
+# style adds a binding mode other than main, and a warning or Secure Input icon
+# in place of hitagi's. While hitagi is paused, it shows only the pause icon.
+menu-bar = "monitors"  # "focused", "visible", "monitors", "workspaces" or "icon"
 
 # Commands and mouse resizing override, on one workspace, its layout and, in
 # the master layout, master-size, master-count and master-position. An override

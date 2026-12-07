@@ -119,7 +119,10 @@ public enum LayoutKind: String, Hashable, Sendable, Codable, CaseIterable {
 }
 
 public enum MenuBarStyle: String, Hashable, Sendable, Codable, CaseIterable {
-  case workspace
+  case focused
+  case visible
+  case monitors
+  case workspaces
   case icon
 }
 
@@ -233,6 +236,6 @@ extension Config {
     modes: [],
     windowRules: [],
     startupCommands: [],
-    menuBar: .workspace
+    menuBar: .monitors
   )
 }

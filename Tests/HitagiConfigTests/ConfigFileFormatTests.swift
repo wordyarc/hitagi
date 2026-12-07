@@ -57,7 +57,12 @@ struct ConfigFileFormatTests {
     #expect(base.layout.scroll.columnWidth == 0.5)
     #expect(base.workspaces.isEmpty)
     #expect(base.windowRules.isEmpty)
-    #expect(base.menuBar == .workspace)
+    #expect(base.menuBar == .monitors)
+  }
+
+  @Test(arguments: MenuBarStyle.allCases)
+  func everyMenuBarStyleHasItsOwnName(_ style: MenuBarStyle) throws {
+    #expect(try Config(toml: "menu-bar = \"\(style.rawValue)\"").menuBar == style)
   }
 
   @Test(arguments: Config.builtInPresets.keys.sorted())
@@ -670,7 +675,10 @@ struct ConfigFileFormatTests {
       "'mode.main.clear-bindings' must be true or false"
     ),
     ("startup-commands = \"exec\"", 1, 20, "'exec' needs an argument in 'startup-commands'"),
-    ("menu-bar = \"both\"", 1, 12, "'menu-bar' must be one of \"workspace\", \"icon\""),
+    (
+      "menu-bar = \"both\"", 1, 12,
+      "'menu-bar' must be one of \"focused\", \"visible\", \"monitors\", \"workspaces\", \"icon\""
+    ),
     (
       "[mode.main.binding]\nalt-h = \"focuss left\"", 2, 9,
       "Unknown command 'focuss' in 'mode.main.binding.alt-h'"

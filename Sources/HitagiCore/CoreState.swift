@@ -43,7 +43,8 @@ public struct CoreState: Equatable, Sendable {
       isSecureInputEnabled: isSecureInputEnabled,
       configErrors: configErrors,
       menuBar: config.menuBar,
-      scroll: scrollStatus
+      groups: workspaceGroups,
+      scroll: trailingScrollStatus
     )
   }
 

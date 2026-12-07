@@ -169,7 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
           : blocksHotkeys ? MenuBarLabel.symbol("lock.shield", description: "Secure Input") : nil
       let label = MenuBarLabel(
         icon: stateIcon ?? (style == .icon ? Self.menuBarIcon : nil),
-        items: isPaused ? [] : labelItems(showingWorkspace: style == .workspace))
+        items: isPaused ? [] : labelItems(style: style))
       button.image = label.image
       button.toolTip = label.toolTip
     }
@@ -183,10 +183,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     pauseItem.title = isPaused ? "Resume Hitagi" : "Pause Hitagi"
   }
 
-  private func labelItems(showingWorkspace: Bool) -> [MenuBarLabel.Item] {
+  private func labelItems(style: MenuBarStyle) -> [MenuBarLabel.Item] {
     var items: [MenuBarLabel.Item] = []
-    if showingWorkspace, let status {
-      items.append(.text(status.workspace.rawValue))
+    if style != .icon, let status, !status.groups.isEmpty {
+      let groups = observesOnly ? status.groups.map(Self.withoutColumns) : status.groups
+      items.append(.workspaces(groups, focused: status.workspace))
       if let scroll = status.scroll, !observesOnly {
         items.append(.columns(scroll))
       }
@@ -198,6 +199,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       items.append(.text("observing"))
     }
     return items
+  }
+
+  private static func withoutColumns(_ group: WorkspaceGroup) -> WorkspaceGroup {
+    var group = group
+    for index in group.workspaces.indices {
+      group.workspaces[index].scroll = nil
+    }
+    return group
   }
 
   private func renderWorkspaceItems() {
