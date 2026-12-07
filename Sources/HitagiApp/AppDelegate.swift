@@ -8,7 +8,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private static let accessibilitySettings = URL(
     string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
   private static let menuBarIcon = {
-    let image = NSImage(data: Data(PackageResources.MenuBarIcon_pdf))!
+    let image =
+      NSImage(data: Data(PackageResources.MenuBarIcon_svg))
+      ?? NSImage(systemSymbolName: "square.rightthird.inset.filled", accessibilityDescription: nil)!
     image.isTemplate = true
     image.accessibilityDescription = "Hitagi"
     return image
