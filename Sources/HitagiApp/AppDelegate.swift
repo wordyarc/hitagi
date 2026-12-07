@@ -7,6 +7,12 @@ import ServiceManagement
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private static let accessibilitySettings = URL(
     string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
+  private static let menuBarIcon = {
+    let image = NSImage(data: Data(PackageResources.MenuBarIcon_pdf))!
+    image.isTemplate = true
+    image.accessibilityDescription = "hitagi"
+    return image
+  }()
 
   private let driver: CoreDriver
   private let observesOnly: Bool
@@ -158,7 +164,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         : blocksHotkeys
           ? NSImage(systemSymbolName: "lock.shield", accessibilityDescription: "Secure Input")
           : isPaused
-            ? NSImage(systemSymbolName: "pause.circle", accessibilityDescription: "Paused") : nil
+            ? NSImage(systemSymbolName: "pause.circle", accessibilityDescription: "Paused")
+            : Self.menuBarIcon
       button.imagePosition = .imageLeading
     }
     accessibilityItem.isHidden = status?.isAccessibilityGranted ?? true

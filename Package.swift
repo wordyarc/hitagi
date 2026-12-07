@@ -22,7 +22,8 @@ let package = Package(
     .target(name: "HitagiIPC"),
     .target(name: "HitagiPlatform", dependencies: ["HitagiCore", "HitagiConfig", "HitagiIPC"]),
     .executableTarget(
-      name: "HitagiApp", dependencies: ["HitagiCore", "HitagiConfig", "HitagiPlatform"]),
+      name: "HitagiApp", dependencies: ["HitagiCore", "HitagiConfig", "HitagiPlatform"],
+      exclude: ["hitagi.icns"], resources: [.embedInCode("MenuBarIcon.pdf")]),
     .executableTarget(name: "HitagiCLI", dependencies: ["HitagiIPC"]),
     .testTarget(name: "HitagiCoreTests", dependencies: ["HitagiCore", "HitagiConfig"]),
     .testTarget(name: "HitagiConfigTests", dependencies: ["HitagiConfig", "HitagiCore"]),

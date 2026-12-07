@@ -31,14 +31,17 @@ binaries=$(swift build --configuration "$configuration" --show-bin-path)
 app="$binaries/$name.app"
 
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$binaries/hitagi" "$binaries/hitagi-cli" "$app/Contents/MacOS/"
+cp Sources/HitagiApp/hitagi.icns "$app/Contents/Resources/"
 cat >"$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
   <key>CFBundleExecutable</key>
+  <string>hitagi</string>
+  <key>CFBundleIconFile</key>
   <string>hitagi</string>
   <key>CFBundleIdentifier</key>
   <string>$bundle_id</string>
