@@ -42,6 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    item.button?.imagePosition = .imageOnly
     if observesOnly {
       menu.addItem(
         withTitle: "Observing only: windows are not moved", action: nil, keyEquivalent: "")
@@ -160,16 +161,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let isPaused = status.map { !$0.isEnabled } ?? false
     if let button = statusItem?.button {
       let style = status?.menuBar ?? .icon
-      button.title = title(showingWorkspace: style == .workspace)
-      button.image =
+      let stateIcon =
         needsAttention
         ? NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: "Warning")
         : blocksHotkeys
           ? NSImage(systemSymbolName: "lock.shield", accessibilityDescription: "Secure Input")
           : isPaused
-            ? NSImage(systemSymbolName: "pause.circle", accessibilityDescription: "Paused")
-            : style == .icon ? Self.menuBarIcon : nil
-      button.imagePosition = button.title.isEmpty ? .imageOnly : .imageLeading
+            ? NSImage(systemSymbolName: "pause.circle", accessibilityDescription: "Paused") : nil
+      let label = MenuBarLabel(
+        icon: stateIcon ?? (style == .icon ? Self.menuBarIcon : nil),
+        items: labelItems(showingWorkspace: style == .workspace))
+      button.image = label.image
+      button.toolTip = label.toolTip
     }
     accessibilityItem.isHidden = status?.isAccessibilityGranted ?? true
     configErrorItem.title = configErrors.first?.description ?? ""
@@ -181,18 +184,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     pauseItem.title = isPaused ? "Resume Hitagi" : "Pause Hitagi"
   }
 
-  private func title(showingWorkspace: Bool) -> String {
-    var parts: [String] = []
+  private func labelItems(showingWorkspace: Bool) -> [MenuBarLabel.Item] {
+    var items: [MenuBarLabel.Item] = []
     if showingWorkspace, let status {
-      parts.append(status.workspace.rawValue)
+      items.append(.text(status.workspace.rawValue))
+      if let scroll = status.scroll, !observesOnly {
+        items.append(.columns(scroll))
+      }
     }
     if let mode = status?.mode, mode != .main {
-      parts.append("\(mode)")
+      items.append(.text("\(mode)"))
     }
     if observesOnly {
-      parts.append("observing")
+      items.append(.text("observing"))
     }
-    return parts.joined(separator: " · ")
+    return items
   }
 
   private func renderWorkspaceItems() {

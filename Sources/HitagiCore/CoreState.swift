@@ -42,7 +42,8 @@ public struct CoreState: Equatable, Sendable {
       isAccessibilityGranted: readiness.isAccessibilityGranted,
       isSecureInputEnabled: isSecureInputEnabled,
       configErrors: configErrors,
-      menuBar: config.menuBar
+      menuBar: config.menuBar,
+      scroll: scrollStatus
     )
   }
 

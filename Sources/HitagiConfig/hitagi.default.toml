@@ -11,9 +11,11 @@
 gaps = 0  # points: a number or { inner, outer }; outer is a number or { top, left, bottom, right }
 startup-commands = []  # commands run once at launch, e.g. ["exec open -a Terminal"]
 
-# The menu bar shows the focused workspace's name or hitagi's icon. Either way
-# it adds a binding mode other than main, and a warning, pause or Secure Input
-# icon in place of hitagi's.
+# The menu bar shows the focused workspace's name or hitagi's icon. In the
+# scroll layout the name is followed by the workspace's columns: the outline
+# holds those in view, the solid one has focus. Either way it adds a binding
+# mode other than main, and a warning, pause or Secure Input icon in place of
+# hitagi's.
 menu-bar = "workspace"  # "workspace" or "icon"
 
 # Commands and mouse resizing override, on one workspace, its layout and, in

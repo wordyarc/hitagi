@@ -200,4 +200,45 @@ struct ScrollLayoutTests {
     #expect(after.workspaces["1"]?.tiling == before.workspaces["1"]?.tiling)
     #expect(after.frames(of: "1") == before.frames(of: "1"))
   }
+
+  @Test func theStatusCountsColumnsAndMarksThoseInViewAndTheFocusedOne() throws {
+    var state = CoreState.make(config: scrollConfig, windows: [1, 2, 3])
+    #expect(
+      state.presentation.status.scroll
+        == ScrollStatus(columnCount: 3, visibleColumns: 1..<3, focusedColumn: 2))
+    try state.run("focus left")
+    try state.run("focus left")
+    #expect(
+      state.presentation.status.scroll
+        == ScrollStatus(columnCount: 3, visibleColumns: 0..<2, focusedColumn: 0))
+    try state.run("focus right")
+    try state.run("focus right")
+    try state.run("consume-or-expel left")
+    #expect(
+      state.presentation.status.scroll
+        == ScrollStatus(columnCount: 2, visibleColumns: 1..<2, focusedColumn: 1))
+  }
+
+  @Test func aPartlyVisibleColumnIsInView() {
+    let state = CoreState.make(
+      config: scrollConfig.with { $0.layout.scroll.columnWidth = 0.6 }, windows: [1, 2])
+    #expect(
+      state.presentation.status.scroll
+        == ScrollStatus(columnCount: 2, visibleColumns: 0..<2, focusedColumn: 1))
+  }
+
+  @Test func aFocusedFloatingWindowLeavesNoColumnFocused() throws {
+    var state = CoreState.make(config: scrollConfig, windows: [1, 2, 3])
+    try state.run("float on")
+    #expect(state.presentation.status.scroll?.columnCount == 2)
+    #expect(state.presentation.status.scroll?.focusedColumn == nil)
+  }
+
+  @Test func onlyAManagedScrollWorkspaceReportsColumns() throws {
+    #expect(CoreState.make(windows: [1, 2]).presentation.status.scroll == nil)
+    #expect(CoreState.make(config: scrollConfig).presentation.status.scroll == nil)
+    var state = CoreState.make(config: scrollConfig, windows: [1, 2])
+    try state.run("enable off")
+    #expect(state.presentation.status.scroll == nil)
+  }
 }

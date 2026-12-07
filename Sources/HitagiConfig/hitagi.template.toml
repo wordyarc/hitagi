@@ -22,8 +22,8 @@
 # preset = "i3"         # tree layout, i3 bindings
 # preset = "niri"       # scroll layout, niri bindings
 #
-# The menu bar shows the focused workspace's name; "icon" shows hitagi's icon
-# instead.
+# The menu bar shows the focused workspace's name and, in the scroll layout, its
+# columns; "icon" shows hitagi's icon instead.
 #
 # menu-bar = "icon"
 #

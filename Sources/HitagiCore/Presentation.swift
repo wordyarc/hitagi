@@ -6,6 +6,13 @@ public struct Status: Hashable, Sendable {
   public var isSecureInputEnabled: Bool
   public var configErrors: [ConfigError]
   public var menuBar: MenuBarStyle
+  public var scroll: ScrollStatus?
+}
+
+public struct ScrollStatus: Hashable, Sendable {
+  public var columnCount: Int
+  public var visibleColumns: Range<Int>
+  public var focusedColumn: Int?
 }
 
 public struct Presentation: Hashable, Sendable {
@@ -114,6 +121,28 @@ extension CoreState {
       let name = app.name.isEmpty ? app.bundleID ?? "" : app.name
       return !name.isEmpty && seen.insert(name).inserted ? name : nil
     }
+  }
+
+  var scrollStatus: ScrollStatus? {
+    guard readiness.canManageWindows, isVisible(focusedWorkspace),
+      case .scroll(let layout) = workspaces[focusedWorkspace]?.tiling,
+      let monitor = monitor(of: focusedWorkspace)
+    else { return nil }
+    let area = tilingArea(of: monitor)
+    let frames = arrangement(of: focusedWorkspace).frames
+    let columns = layout.columns.compactMap { column in
+      column.windows.lazy.compactMap { frames[$0] }.first.map {
+        (windows: column.windows, frame: $0)
+      }
+    }
+    guard !columns.isEmpty else { return nil }
+    let before = columns.count { $0.frame.maxX <= area.minX }
+    let inView = columns.count { !$0.frame.isBeside(area) }
+    return ScrollStatus(
+      columnCount: columns.count,
+      visibleColumns: before..<before + inView,
+      focusedColumn: focusedWindow.flatMap { id in columns.firstIndex { $0.windows.contains(id) } }
+    )
   }
 
   func parkingCovers(_ arranged: [WorkspaceName: Arrangement]) -> [ParkingCover] {
