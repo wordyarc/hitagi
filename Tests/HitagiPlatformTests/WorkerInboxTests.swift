@@ -111,3 +111,63 @@ struct FocusRevisionsTests {
     #expect(revisions.lastApplied == Revision(rawValue: 5))
   }
 }
+
+struct RoutedEffectsTests {
+  private let first = ProcessID(rawValue: 1)
+  private let second = ProcessID(rawValue: 2)
+  private let revision = Revision(rawValue: 7)
+
+  private func place(_ raw: UInt32) -> AppEffect {
+    .place(WindowID(rawValue: raw), .frame(Rect(x: 0, y: 0, width: 10, height: 10)), revision)
+  }
+
+  private var focus: AppEffect {
+    .focus(WindowID(rawValue: 1), revision)
+  }
+
+  @Test func focusGoesToTheWorkerOnceHitagiOwnsTheFocus() {
+    let routed = RoutedEffects(
+      [first: [place(1), focus]], workers: [first: "first"], adoptsSystemFocus: false)
+    #expect(routed.batches.map(\.worker) == ["first"])
+    #expect(routed.batches.map(\.effects) == [[place(1), focus]])
+    #expect(routed.requestedFocus == [revision])
+    #expect(routed.settledFocus.isEmpty)
+  }
+
+  @Test func focusIsSettledAtOnceWhileTheSystemFocusIsAdopted() {
+    let routed = RoutedEffects(
+      [first: [place(1), focus]], workers: [first: "first"], adoptsSystemFocus: true)
+    #expect(routed.batches.map(\.effects) == [[place(1)]])
+    #expect(routed.settledFocus == [revision])
+  }
+
+  @Test func focusOfAnAppWithoutAWorkerIsSettledAndItsEffectsDropped() {
+    let routed = RoutedEffects(
+      [first: [place(1), focus], second: [place(2)]], workers: [second: "second"],
+      adoptsSystemFocus: false)
+    #expect(routed.batches.map(\.worker) == ["second"])
+    #expect(routed.batches.map(\.effects) == [[place(2)]])
+    #expect(routed.settledFocus == [revision])
+  }
+
+  @Test(arguments: [false, true], [false, true])
+  func everyRequestedFocusIsEitherSubmittedOrSettled(adoptsSystemFocus: Bool, hasWorker: Bool) {
+    let routed = RoutedEffects(
+      [first: [focus, place(1)], second: [place(2)]],
+      workers: hasWorker ? [first: "first", second: "second"] : [second: "second"],
+      adoptsSystemFocus: adoptsSystemFocus)
+    let submitted = routed.batches.flatMap(\.effects).compactMap { effect -> Revision? in
+      if case .focus(_, let revision) = effect { revision } else { nil }
+    }
+    #expect(routed.requestedFocus.sorted() == (submitted + routed.settledFocus).sorted())
+    #expect(Set(submitted).isDisjoint(with: routed.settledFocus))
+  }
+
+  @Test func appsAreServedInProcessOrderAndKeepTheirEffectOrder() {
+    let routed = RoutedEffects(
+      [second: [place(3), place(2)], first: [place(1)]],
+      workers: [first: "first", second: "second"], adoptsSystemFocus: false)
+    #expect(routed.batches.map(\.worker) == ["first", "second"])
+    #expect(routed.batches.map(\.effects) == [[place(1)], [place(3), place(2)]])
+  }
+}

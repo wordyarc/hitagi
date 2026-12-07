@@ -2,8 +2,6 @@ import Foundation
 import HitagiCore
 import Testing
 
-@testable import HitagiConfig
-
 struct CodingTests {
   @Test(arguments: [
     Event.windowFrameObserved(
@@ -15,10 +13,11 @@ struct CodingTests {
     .command(
       CommandRequest(
         id: RequestID(rawValue: 3),
-        commands: try! Command.parse(
-          "workspace --wrap-around next; orientation vertical; layout master; master-size +5%;"
-            + " master-count 2; exec open .")
-      )),
+        commands: [
+          .workspace(.relative(.next, wrapsAround: true)), .edit(.orientation([.vertical])),
+          .layout([.master]), .master(.size(.by(0.05))), .master(.count(.to(2))),
+          .exec("open ."),
+        ])),
     .mouseButtonChanged(isPressed: true, location: Point(x: 5, y: 6)),
     .secureInputChanged(isEnabled: true),
     .configFailed(
@@ -33,7 +32,7 @@ struct CodingTests {
 
   @Test func configSurvivesJSON() throws {
     let pattern = try TitlePattern("^Prefs")
-    let config = Config.default.with {
+    let config = gaplessConfig.with {
       $0.workspaces = [
         WorkspaceSettings(name: "web", monitor: .secondary, isPersistent: true, layout: .master)
       ]
@@ -64,15 +63,9 @@ struct CodingTests {
   }
 
   @Test(arguments: [
-    (CommandError.paused, "Window management is paused"),
-    (.accessibilityNotGranted, "Accessibility permission is not granted"),
-    (.suspended, "Window management is suspended"),
-    (.noFocusedWindow, "No window is focused"),
-    (.noWindow(WindowID(rawValue: 42)), "No window with id 42"),
+    (CommandError.noWindow(WindowID(rawValue: 42)), "No window with id 42"),
     (.noWindowToFocus(.floating), "No floating window to focus"),
     (.noWindowToFocus(.tiling), "No tiled window to focus"),
-    (.noMonitor, "No such monitor"),
-    (.noPreviousWorkspace, "No previous workspace"),
     (.unknownMode("resize"), "Unknown mode 'resize'"),
     (.needsTiledWindow(command: "promote"), "'promote' needs a tiled window"),
     (

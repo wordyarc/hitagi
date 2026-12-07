@@ -1,7 +1,6 @@
 import Foundation
 import Testing
 
-@testable import HitagiConfig
 @testable import HitagiCore
 
 struct RestorationTests {

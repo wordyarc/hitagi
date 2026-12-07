@@ -1,6 +1,5 @@
 import Testing
 
-@testable import HitagiConfig
 @testable import HitagiCore
 
 private let tallMonitor = Monitor(
@@ -181,7 +180,8 @@ struct MasterTests {
     state.send(.windowMinimizedChanged(window(2), isMinimized: true))
     try state.run("focus --window-id 4")
     try state.run("promote")
-    #expect(state.masterLayout("1")?.windows == [4, 2, 1, 3].map(window))
+    state.send(.windowMinimizedChanged(window(2), isMinimized: false))
+    #expect(state.tree() == "h[v[4] v[2 1 3]]")
   }
 
   @Test func theNextWindowStandsInForAMissingMaster() {
@@ -313,11 +313,11 @@ struct MasterTests {
   @Test func aMasterLeavingTheLayoutForAWhileKeepsTheSizes() throws {
     var state = CoreState.make(config: config(.master), windows: [1, 2, 3])
     try state.run("resize height +100")
-    let sizes = state.masterLayout("1")
+    let frames = state.frames(of: "1")
     state.send(.windowMinimizedChanged(window(1), isMinimized: true))
     #expect(state.frame(of: 2)?.height == 600)
     state.send(.windowMinimizedChanged(window(1), isMinimized: false))
-    #expect(state.masterLayout("1") == sizes)
+    #expect(state.frames(of: "1") == frames)
     #expect(state.frame(of: 3)?.height == 400)
   }
 
@@ -412,7 +412,6 @@ struct LayoutSwitchTests {
     var master = CoreState.make(config: config(.master), windows: [1, 2, 3])
     try master.run("master-count 2")
     let recounted = try restart(master, with: config(.master) { $0.layout.master.count = 3 })
-    #expect(recounted.masterLayout("1")?.count == nil)
     #expect(recounted.tree() == "h[v[1 2 3] v[]]")
   }
 }

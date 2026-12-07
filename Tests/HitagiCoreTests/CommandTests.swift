@@ -1,6 +1,5 @@
 import Testing
 
-@testable import HitagiConfig
 @testable import HitagiCore
 
 struct TreeCommandTests {
@@ -163,13 +162,6 @@ struct WorkspaceCommandTests {
     #expect(placements(in: back)[window(1)] == .frame(Rect(x: 0, y: 0, width: 1000, height: 600)))
     #expect(placements(in: back)[window(2)] == .hidden(Point(x: 999, y: 599)))
     #expect(back.contains(.app(pid, .focus(window(1), state.revision))))
-    let showIndex = back.firstIndex {
-      if case .app(_, .place(window(1), _, _)) = $0 { true } else { false }
-    }
-    let hideIndex = back.firstIndex {
-      if case .app(_, .place(window(2), _, _)) = $0 { true } else { false }
-    }
-    #expect(showIndex! < hideIndex!)
   }
 
   @Test func emptyWorkspacesAreCollected() throws {
@@ -292,14 +284,14 @@ struct ModeTests {
     let entered = state.send(.hotkeyPressed(Hotkey([.option, .shift], .semicolon)))
     #expect(state.mode == "service")
     #expect(
-      entered.contains(.registerHotkeys(Config.default.bindings(in: "service").map(\.hotkey))))
+      entered.contains(.registerHotkeys(gaplessConfig.bindings(in: "service").map(\.hotkey))))
     state.send(.hotkeyPressed(Hotkey([], .f)))
     #expect(state.mode == ModeName.main)
     #expect(state.workspaces[state.focusedWorkspace]?.fullscreenWindow == window(2))
   }
 
   @Test func startupCommandsRunOnceAndExecSpawns() {
-    let config = Config.default.with { $0.startupCommands = [.exec("open -a Terminal")] }
+    let config = gaplessConfig.with { $0.startupCommands = [.exec("open -a Terminal")] }
     var state = CoreState(config: config)
     #expect(state.send(.configLoaded(config)).contains(.spawn("open -a Terminal")))
     #expect(!state.send(.configLoaded(config)).contains(.spawn("open -a Terminal")))

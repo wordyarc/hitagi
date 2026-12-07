@@ -142,6 +142,24 @@ struct TOMLTests {
     #expect(table.entries[0].item.position == TOMLPosition(line: 3, column: 9))
   }
 
+  @Test func nestingUpToTheLimitParses() throws {
+    let depth = TOML.maximumNesting
+    let arrays =
+      "a = " + String(repeating: "[", count: depth) + String(repeating: "]", count: depth)
+    #expect(try parse(arrays) == "{a: " + arrays.dropFirst(4) + "}")
+    let tables =
+      "a = " + String(repeating: "{b = ", count: depth - 1) + "{}"
+      + String(repeating: "}", count: depth - 1)
+    #expect(throws: Never.self) { try TOML.parse(tables) }
+  }
+
+  @Test(arguments: ["[", "{b = "])
+  func deepNestingIsAnErrorAndNotAStackOverflow(_ opening: String) {
+    #expect(throws: ConfigDecodingError.self) {
+      try TOML.parse("a = " + String(repeating: opening, count: 10_000))
+    }
+  }
+
   @Test(arguments: [
     ("a = 1\na = 2", 2, 1, "'a' is defined more than once"),
     ("[a]\n[a]", 2, 1, "Table 'a' is defined more than once"),
@@ -171,6 +189,14 @@ struct TOMLTests {
     ("a 1", 1, 3, "Expected '=' after 'a'"),
     ("[a\nb = 1", 1, 3, "Expected ']' after the table name"),
     ("a = 1\r b", 1, 6, "A carriage return must be followed by a line feed"),
+    (
+      "a = " + String(repeating: "[", count: 65), 1, 69,
+      "Arrays and inline tables nest deeper than 64 levels"
+    ),
+    (
+      "a = " + String(repeating: "{b = ", count: 65), 1, 325,
+      "Arrays and inline tables nest deeper than 64 levels"
+    ),
   ])
   func errorsPointAtTheProblem(_ text: String, _ line: Int, _ column: Int, _ message: String) {
     #expect(throws: ConfigDecodingError(line: line, column: column, message: message)) {

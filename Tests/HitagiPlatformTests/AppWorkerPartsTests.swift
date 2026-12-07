@@ -94,6 +94,56 @@ struct ObservationBufferTests {
   }
 }
 
+struct TrackedWindowTests {
+  private let corner = Point(x: 999, y: 599)
+  private let size = Size(width: 400, height: 300)
+
+  private func window(at origin: Point, hiddenAt: Point? = nil) -> TrackedWindow<Void> {
+    TrackedWindow(
+      element: (), frame: Rect(origin: origin, size: size), isMinimized: false,
+      isFullscreen: false, hiddenAt: hiddenAt)
+  }
+
+  @Test func aWindowAlreadyInTheCornerIsNotMovedAgain() {
+    #expect(window(at: Point(x: 999.5, y: 598.5)).isHidden(at: corner))
+    #expect(!window(at: Point(x: 10, y: 10)).isHidden(at: corner))
+  }
+
+  @Test func aHiddenWindowTheSystemPushedBackUpStaysHidden() {
+    let clamped = window(at: Point(x: 999, y: 380), hiddenAt: corner)
+    #expect(clamped.isHidden(at: corner))
+    #expect(!clamped.isHidden(at: Point(x: -399, y: 599)))
+    #expect(!window(at: Point(x: 999, y: 380)).isHidden(at: corner))
+    #expect(!window(at: Point(x: 500, y: 380), hiddenAt: corner).isHidden(at: corner))
+  }
+
+  @Test func onlyTheSystemClampingAHiddenWindowGoesUnreported() {
+    let hidden = window(at: corner, hiddenAt: corner)
+    #expect(hidden.isClampedWhileHidden(Rect(origin: Point(x: 999, y: 380), size: size)))
+    #expect(!hidden.isClampedWhileHidden(Rect(origin: Point(x: 700, y: 380), size: size)))
+    #expect(
+      !hidden.isClampedWhileHidden(
+        Rect(origin: Point(x: 999, y: 380), size: Size(width: 500, height: 300))))
+    #expect(
+      !window(at: corner).isClampedWhileHidden(Rect(origin: Point(x: 999, y: 380), size: size)))
+  }
+}
+
+struct AXFailureTests {
+  @Test(arguments: [
+    (AXError.cannotComplete, true, false),
+    (.invalidUIElement, false, true),
+    (.failure, false, false),
+    (.illegalArgument, false, false),
+    (.attributeUnsupported, false, false),
+    (.notificationUnsupported, false, false),
+  ])
+  func failuresAreTimeoutsGoneElementsOrNeither(_ code: AXError, isTimeout: Bool, isGone: Bool) {
+    #expect(AXFailure(code: code).isTimeout == isTimeout)
+    #expect(AXFailure(code: code).isGone == isGone)
+  }
+}
+
 struct FrameReadThrottleTests {
   private let first = WindowID(rawValue: 1)
   private let second = WindowID(rawValue: 2)

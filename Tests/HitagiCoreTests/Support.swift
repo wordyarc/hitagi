@@ -1,4 +1,3 @@
-@testable import HitagiConfig
 @testable import HitagiCore
 
 let mainMonitor = Monitor(
@@ -18,10 +17,35 @@ let rightMonitor = Monitor(
 )
 
 let pid = ProcessID(rawValue: 100)
-let gaplessConfig = Config.default.with {
-  $0.innerGap = 0
-  $0.outerGaps = .zero
-  $0.layout.defaultKind = .tree
+
+let otherPID = ProcessID(rawValue: 200)
+
+let serviceMode = ModeName(rawValue: "service")
+
+let gaplessConfig = Config.blank.with {
+  $0.layout = LayoutSettings(
+    defaultKind: .tree,
+    dwindle: LayoutSettings.Dwindle(placesNewWindowFirst: false),
+    master: LayoutSettings.Master(
+      position: nil, size: 0.55, count: 1, placesNewWindowInMaster: false),
+    tree: LayoutSettings.Tree(orientation: nil, normalizes: true),
+    scroll: LayoutSettings.Scroll(
+      columnWidth: 0.5, presetColumnWidths: [33.333 / 100, 0.5, 66.667 / 100])
+  )
+  $0.modes = [
+    BindingMode(
+      name: ModeName.main,
+      bindings: [
+        Keybinding(Hotkey([.option, .shift], .semicolon), [.mode(serviceMode)]),
+        Keybinding(Hotkey(.option, .space), [.focusKind([.floating, .tiling])]),
+      ]),
+    BindingMode(
+      name: serviceMode,
+      bindings: [
+        Keybinding(
+          Hotkey([], .f), [.fullscreen(.toggle, keepsOuterGaps: true), .mode(ModeName.main)])
+      ]),
+  ]
 }
 
 extension Config {
@@ -56,15 +80,43 @@ extension CoreState {
     state.send(.monitorsChanged(monitors))
     state.send(.appLaunched(App(pid: pid, bundleID: "com.example.app", name: "Example")))
     for raw in windows {
-      state.send(.windowCreated(info(raw)))
-      state.send(.focusObserved(pid, window(raw), afterRevision: state.revision))
+      state.open(raw)
     }
+    return state
+  }
+
+  static func withOtherAppOnWorkspace2() throws -> CoreState {
+    var state = make(windows: [1])
+    state.send(.appLaunched(App(pid: otherPID, bundleID: "com.example.other", name: "Other")))
+    try state.run("workspace 2")
+    state.send(
+      .windowCreated(
+        WindowInfo(
+          id: window(2), pid: otherPID, title: "Other 2",
+          frame: Rect(x: 10, y: 10, width: 300, height: 200))))
+    state.send(.focusObserved(otherPID, window(2), afterRevision: state.revision))
+    try state.run("workspace 1")
     return state
   }
 
   @discardableResult
   mutating func send(_ event: Event) -> [Effect] {
     reduce(&self, event)
+  }
+
+  @discardableResult
+  mutating func open(_ raw: UInt32) -> [Effect] {
+    send(.windowCreated(info(raw)))
+      + send(.focusObserved(pid, window(raw), afterRevision: revision))
+  }
+
+  @discardableResult
+  mutating func drag(_ raw: UInt32, to frame: Rect, droppingAt location: Point? = nil)
+    -> [Effect]
+  {
+    send(.mouseButtonChanged(isPressed: true, location: frame.center))
+    send(.windowFrameObserved(window(raw), frame, afterRevision: revision))
+    return send(.mouseButtonChanged(isPressed: false, location: location ?? frame.center))
   }
 
   @discardableResult
@@ -89,19 +141,6 @@ extension CoreState {
   func tree(_ workspace: WorkspaceName? = nil) -> String {
     let name = workspace ?? focusedWorkspace
     return workspaces[name].map { describe($0.tiling, context: layoutContext(for: name)) } ?? "-"
-  }
-
-  func treeRoot(_ workspace: WorkspaceName) -> Container? {
-    switch workspaces[workspace]?.tiling {
-    case .dwindle(let layout)?: layout.root
-    case .tree(let layout)?: layout.root
-    default: nil
-    }
-  }
-
-  func masterLayout(_ workspace: WorkspaceName) -> MasterLayout? {
-    guard case .master(let master)? = workspaces[workspace]?.tiling else { return nil }
-    return master
   }
 }
 

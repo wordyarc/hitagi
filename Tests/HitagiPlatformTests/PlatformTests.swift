@@ -106,6 +106,7 @@ actor ExecutorProbe {
   }
 }
 
+@Suite(.timeLimit(.minutes(1)))
 struct RunLoopExecutorTests {
   @Test func actorJobsRunOnTheDedicatedThread() async {
     let probe = ExecutorProbe()

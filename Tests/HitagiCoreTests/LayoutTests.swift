@@ -1,12 +1,11 @@
 import Testing
 
-@testable import HitagiConfig
 @testable import HitagiCore
 
 struct LayoutTests {
   func context(_ windows: [UInt32], gap: Double = 0) -> LayoutContext {
     LayoutContext(
-      innerGap: gap, tiled: Set(windows.map(window)), recency: [:], settings: Config.default.layout)
+      innerGap: gap, tiled: Set(windows.map(window)), recency: [:], settings: gaplessConfig.layout)
   }
 
   @Test(arguments: LayoutKind.allCases)
@@ -56,5 +55,40 @@ struct LayoutTests {
     #expect(
       size.hiddenOrigin(on: rightMonitor, among: [mainMonitor, rightMonitor])
         == Point(x: 1799, y: 599))
+  }
+
+  @Test func windowsHideOffAnExternalDisplayAboveTheLaptop() {
+    let laptop = Monitor(
+      id: MonitorID(rawValue: "laptop"), name: "Built-in",
+      frame: Rect(x: 0, y: 0, width: 1512, height: 982),
+      visibleFrame: Rect(x: 0, y: 32, width: 1512, height: 950), isMain: true)
+    let above = Monitor(
+      id: MonitorID(rawValue: "above"), name: "External",
+      frame: Rect(x: -192, y: -1080, width: 1920, height: 1080),
+      visibleFrame: Rect(x: -192, y: -1080, width: 1920, height: 1055), isMain: false)
+    let size = Rect(x: 0, y: 0, width: 1200, height: 800)
+    for monitor in [laptop, above] {
+      let hidden = Rect(
+        origin: size.hiddenOrigin(on: monitor, among: [laptop, above]), size: size.size)
+      #expect(hidden.intersects(monitor.frame))
+      #expect(![laptop, above].contains { $0.id != monitor.id && $0.frame.intersects(hidden) })
+    }
+  }
+
+  @Test func withoutAFreeCornerWindowsHideAtTheBottomRight() {
+    let size = Rect(x: 0, y: 0, width: 300, height: 200)
+    let below = Monitor(
+      id: MonitorID(rawValue: "below"), name: "Below",
+      frame: Rect(x: 0, y: 600, width: 1000, height: 600),
+      visibleFrame: Rect(x: 0, y: 600, width: 1000, height: 600), isMain: false)
+    let left = Monitor(
+      id: MonitorID(rawValue: "left"), name: "Left",
+      frame: Rect(x: -1000, y: 0, width: 1000, height: 600),
+      visibleFrame: Rect(x: -1000, y: 0, width: 1000, height: 600), isMain: false)
+    #expect(
+      size.hiddenOrigin(on: mainMonitor, among: [mainMonitor, below]) == Point(x: 999, y: 599))
+    #expect(
+      size.hiddenOrigin(on: mainMonitor, among: [left, mainMonitor, rightMonitor])
+        == Point(x: 999, y: 599))
   }
 }

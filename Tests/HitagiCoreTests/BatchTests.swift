@@ -1,49 +1,43 @@
 import Testing
 
-@testable import HitagiConfig
 @testable import HitagiCore
 
-struct BatchOrderTests {
-  let first = ProcessID(rawValue: 1)
-  let second = ProcessID(rawValue: 2)
-
-  func focus(_ pid: ProcessID) -> Event {
-    .focusObserved(pid, WindowID(rawValue: 9), afterRevision: .initial)
-  }
-
-  @Test func focusObservedBeforeADepartureWaitsForIt() {
-    let events: [Event] = [
-      focus(second), .windowDestroyed(window(5)), .appHiddenChanged(first, isHidden: true),
-      .appTerminated(first), focus(first),
-    ]
-    #expect(
-      describe(Event.deferringFocusObservations(events)) == [
-        "destroyed", "hidden", "terminated", "focus 2", "focus 1",
-      ])
-  }
-
-  @Test func batchesWithoutDeparturesKeepTheirOrder() {
-    let events: [Event] = [
-      focus(second), .appHiddenChanged(first, isHidden: false), focus(first),
-    ]
-    #expect(
-      describe(Event.deferringFocusObservations(events)) == ["focus 2", "shown", "focus 1"])
-  }
-
-  func describe(_ events: [Event]) -> [String] {
-    events.map { event in
-      switch event {
-      case .windowDestroyed: "destroyed"
-      case .focusObserved(let pid, _, _): "focus \(pid.rawValue)"
-      case .appHiddenChanged(_, let isHidden): isHidden ? "hidden" : "shown"
-      case .appTerminated: "terminated"
-      default: "event"
-      }
-    }
-  }
-}
-
 struct BatchReduceTests {
+  @Test func anActivationBatchedBeforeTheHideThatCausedItIsIgnored() throws {
+    var state = try CoreState.withOtherAppOnWorkspace2()
+    let activation = state.revision
+    let effects = reduce(
+      &state,
+      [
+        .focusObserved(otherPID, window(2), afterRevision: activation),
+        .appHiddenChanged(pid, isHidden: true),
+      ])
+    #expect(effects.contains { if case .releaseFocus = $0 { true } else { false } })
+    #expect(state.focusedWorkspace == "1")
+  }
+
+  @Test func anActivationBatchedBeforeTheQuitThatCausedItIsIgnored() throws {
+    var state = try CoreState.withOtherAppOnWorkspace2()
+    let activation = state.revision
+    _ = reduce(
+      &state,
+      [.focusObserved(otherPID, window(2), afterRevision: activation), .appTerminated(pid)])
+    #expect(state.focusedWorkspace == "1")
+  }
+
+  @Test func anActivationBatchedAfterTheHideStillSwitches() throws {
+    var state = try CoreState.withOtherAppOnWorkspace2()
+    var hidden = state
+    hidden.send(.appHiddenChanged(pid, isHidden: true))
+    _ = reduce(
+      &state,
+      [
+        .appHiddenChanged(pid, isHidden: true),
+        .focusObserved(otherPID, window(2), afterRevision: hidden.revision),
+      ])
+    #expect(state.focusedWorkspace == "2")
+  }
+
   @Test func staleFloatingObservationAfterACommandInTheSameBatchIsIgnored() throws {
     var state = CoreState.make(windows: [1, 2])
     let tile = try #require(state.frame(of: 2))
@@ -80,82 +74,75 @@ struct BatchReduceTests {
       .command(CommandRequest(commands: try Command.parse("workspace 2"))),
       .windowCreated(info(5)), .windowMinimizedChanged(window(1), isMinimized: true),
     ]
+    var screen: [WindowID: Placement] = [:]
     for event in events {
-      state.send(event)
+      screen.merge(placements(in: state.send(event))) { $1 }
     }
-    let placed = placements(in: reduce(&batched, events))
+    let effects = reduce(&batched, events)
+    let placed = placements(in: effects)
+    #expect(effects.count { if case .app(_, .place) = $0 { true } else { false } } == placed.count)
     #expect(placed[window(1)] == nil)
     #expect(placed.count == 4)
     for (id, placement) in placed {
-      #expect(state.ledger.placement(of: id) == placement)
+      #expect(screen[id] == placement)
     }
     #expect(batched.workspaces == state.workspaces)
     #expect(batched.focusedWindow == state.focusedWindow)
   }
 
   @Test(arguments: LayoutKind.allCases, 1...6)
-  func randomBatchesKeepInvariants(layout: LayoutKind, seed: UInt64) throws {
-    var generator = SeededGenerator(state: seed &* 7919)
-    var state = CoreState.make(
-      config: Config.default.with {
-        $0.innerGap = 6
-        $0.outerGaps = Insets(all: 10)
-        $0.layout.defaultKind = layout
-      },
-      monitors: [mainMonitor, rightMonitor])
-    var nextWindow: UInt32 = 1
+  func aBatchWithoutDeparturesEndsWhereSteppingThroughItEnds(layout: LayoutKind, seed: UInt64)
+    throws
+  {
+    var fuzzer = SessionFuzzer(seed: seed &* 7919, mix: .withoutDepartures)
+    var batched = CoreState.make(
+      config: SessionFuzzer.config(layout, seed: seed), monitors: [mainMonitor, rightMonitor])
     for round in 0..<80 {
-      var scratch = state
-      var batch: [Event] = []
-      for _ in 0..<Int.random(in: 1...6, using: &generator) {
-        let step = try randomStep(in: scratch, nextWindow: &nextWindow, using: &generator)
-        for event in step {
-          scratch.send(event)
-        }
-        batch += step
+      let batch = try fuzzer.batch(after: batched)
+      var sequential = batched
+      for event in batch {
+        sequential.send(event)
       }
+      fuzzer.note(reduce(&batched, batch))
+      let comment = Comment(rawValue: "seed \(seed), round \(round), batch \(batch)")
+      #expect(
+        batched.windows.mapValues(\.workspace) == sequential.windows.mapValues(\.workspace),
+        comment)
+      #expect(batched.windows.mapValues(\.kind) == sequential.windows.mapValues(\.kind), comment)
+      #expect(batched.visibleWorkspaces == sequential.visibleWorkspaces, comment)
+      #expect(batched.focusedWorkspace == sequential.focusedWorkspace, comment)
+      #expect(batched.focusedWindow == sequential.focusedWindow, comment)
+      #expect(framesOnScreen(batched) == framesOnScreen(sequential), comment)
+    }
+  }
+
+  @Test(arguments: LayoutKind.allCases, 1...6)
+  func randomBatchesKeepInvariants(layout: LayoutKind, seed: UInt64) throws {
+    var fuzzer = SessionFuzzer(seed: seed &* 7919)
+    var state = CoreState.make(
+      config: SessionFuzzer.config(layout, seed: seed), monitors: [mainMonitor, rightMonitor])
+    for round in 0..<80 {
+      let context = "seed \(seed), round \(round)"
+      #expect(
+        state.ledger.focus.accepts(observedAfter: fuzzer.appliedFocus),
+        "the last focus the platform applied is stale: \(context)")
+      let batch = try fuzzer.batch(after: state)
       let effects = reduce(&state, batch)
-      let context = "seed \(seed), round \(round), batch \(batch)"
-      InvariantTests().check(state, effects: effects, context: context)
+      fuzzer.note(effects)
+      checkInvariants(state, effects: effects, context: "\(context), batch \(batch)")
       let echo = state.send(.windowTitleChanged(WindowID(rawValue: .max), ""))
       #expect(echo.isEmpty, "diff isn't stable: \(context)")
     }
   }
 
-  private func randomStep(
-    in state: CoreState, nextWindow: inout UInt32, using generator: inout SeededGenerator
-  ) throws -> [Event] {
-    let known = state.windows.keys.sorted()
-    switch Int.random(in: 0..<12, using: &generator) {
-    case 0..<3:
-      defer { nextWindow += 1 }
-      return [.windowCreated(info(nextWindow))]
-    case 3 where !known.isEmpty:
-      return [.windowDestroyed(known.randomElement(using: &generator)!)]
-    case 4 where !known.isEmpty:
-      return [
-        .focusObserved(pid, known.randomElement(using: &generator)!, afterRevision: state.revision)
-      ]
-    case 5 where !known.isEmpty:
-      let id = known.randomElement(using: &generator)!
-      let frame = state.windows[id]!.frame
-      let dragged = Rect(
-        x: frame.x + 40, y: frame.y + 30, width: frame.width, height: frame.height)
-      return [
-        .mouseButtonChanged(isPressed: true, location: frame.center),
-        .windowFrameObserved(id, dragged, afterRevision: state.revision.next()),
-        .mouseButtonChanged(isPressed: false, location: dragged.center),
-      ]
-    case 6:
-      return [.appHiddenChanged(pid, isHidden: state.apps[pid]?.isHidden == false)]
-    case 7:
-      return [
-        .monitorsChanged(
-          [mainMonitor, rightMonitor].prefix(.random(in: 1...2, using: &generator)).map { $0 })
-      ]
-    default:
-      let text = InvariantTests.commands.randomElement(using: &generator)!
-      return [.command(CommandRequest(commands: try Command.parse(text)))]
+  private func framesOnScreen(_ state: CoreState) -> [WindowID: Rect] {
+    guard state.readiness.canManageWindows, !state.monitors.isEmpty else { return [:] }
+    var frames: [WindowID: Rect] = [:]
+    for id in state.windows.keys where state.isLaidOut(id) {
+      if case .frame(let frame)? = state.ledger.placement(of: id) {
+        frames[id] = frame
+      }
     }
+    return frames
   }
 }

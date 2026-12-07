@@ -44,7 +44,7 @@ struct WindowRecoveryTests {
   }
 }
 
-struct LayoutStoreTests {
+struct SessionStoreTests {
   let directory = FileManager.default.temporaryDirectory.appending(
     path: "hitagi-tests-\(UUID().uuidString)", directoryHint: .isDirectory)
 

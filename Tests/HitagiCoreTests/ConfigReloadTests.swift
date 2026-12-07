@@ -1,6 +1,5 @@
 import Testing
 
-@testable import HitagiConfig
 @testable import HitagiCore
 
 struct ConfigReloadTests {
@@ -68,11 +67,11 @@ struct ConfigReloadTests {
     #expect(!effects.contains(.reloadConfig))
   }
 
-  @Test func brokenConfigAtStartupFallsBackToDefaults() {
-    var state = CoreState(config: .default)
+  @Test func brokenConfigAtStartupRunsTheInitialConfig() {
+    var state = CoreState(config: gaplessConfig)
     let effects = state.send(.configFailed(ConfigError(file: "hitagi.toml", message: "broken")))
     #expect(
       effects.contains(
-        .registerHotkeys(Config.default.bindings(in: ModeName.main).map(\.hotkey))))
+        .registerHotkeys(gaplessConfig.bindings(in: ModeName.main).map(\.hotkey))))
   }
 }

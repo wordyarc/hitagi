@@ -1,0 +1,60 @@
+import Dispatch
+import HitagiCore
+import Testing
+
+@testable import HitagiPlatform
+
+@MainActor
+private final class Inbox {
+  var events: [Event] = []
+  var waiter: CheckedContinuation<Void, Never>?
+  var expected = 0
+
+  func receive(_ messages: [DriverMessage]) {
+    MainActor.assertIsolated()
+    for case .event(let event) in messages {
+      events.append(event)
+    }
+    if events.count >= expected {
+      waiter?.resume()
+      waiter = nil
+    }
+  }
+}
+
+@Suite(.timeLimit(.minutes(1)))
+struct MainMailboxTests {
+  @Test @MainActor func postsFromManyThreadsAllReachTheMainActorInOrder() async {
+    let producers = 8
+    let posts = 5_000
+    let mailbox = MainMailbox()
+    let inbox = Inbox()
+    inbox.expected = producers * posts
+    mailbox.setHandler { inbox.receive(mailbox.take()) }
+    await withCheckedContinuation { waiter in
+      inbox.waiter = waiter
+      DispatchQueue.global().async {
+        DispatchQueue.concurrentPerform(iterations: producers) { producer in
+          for index in 0..<posts {
+            let event = Event.windowTitleChanged(WindowID(rawValue: UInt32(producer)), "\(index)")
+            if index.isMultiple(of: 3) {
+              mailbox.post(contentsOf: [event])
+            } else {
+              mailbox.post(event)
+            }
+          }
+        }
+      }
+    }
+    #expect(inbox.events.count == producers * posts)
+    for producer in 0..<producers {
+      let indices = inbox.events.compactMap { event -> Int? in
+        guard case .windowTitleChanged(let id, let title) = event, id.rawValue == producer
+        else { return nil }
+        return Int(title)
+      }
+      #expect(indices == Array(0..<posts))
+    }
+    #expect(mailbox.take().isEmpty)
+  }
+}

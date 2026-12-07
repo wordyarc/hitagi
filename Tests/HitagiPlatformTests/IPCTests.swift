@@ -126,10 +126,23 @@ struct QueryRendererTests {
     return state
   }
 
-  @Test func workspacesAreListedInNaturalOrder() {
+  @Test func workspacesDescribeTheirLayoutAndWindows() {
     #expect(
       QueryRenderer.render(.workspaces, state: state(), json: false)
         == "1 * on Studio Display (tree, 1 windows)\n")
+  }
+
+  @Test func workspacesAreListedInNaturalOrder() {
+    var config = Config.blank
+    config.workspaces = ["web", "10", "2"].map {
+      WorkspaceSettings(name: WorkspaceName(rawValue: $0), isPersistent: true)
+    }
+    var state = CoreState(config: config)
+    _ = reduce(&state, .configLoaded(config))
+    _ = reduce(&state, .monitorsChanged([monitor]))
+    let names = QueryRenderer.render(.workspaces, state: state, json: false)
+      .split(separator: "\n").map { $0.split(separator: " ")[0] }
+    #expect(names == ["2", "10", "web"])
   }
 
   @Test func windowsMentionAppAndWorkspace() {

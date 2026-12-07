@@ -1,21 +1,15 @@
 import Testing
 
-@testable import HitagiConfig
 @testable import HitagiCore
 
 let keptContainersConfig = gaplessConfig.with { $0.layout.tree.normalizes = false }
-
-private func open(_ raw: UInt32, in state: inout CoreState) {
-  state.send(.windowCreated(info(raw)))
-  state.send(.focusObserved(pid, window(raw), afterRevision: state.revision))
-}
 
 struct SplitTests {
   @Test func splitWrapsTheWindowSoTheNextOneOpensAlongIt() throws {
     var state = CoreState.make(config: keptContainersConfig, windows: [1, 2])
     try state.run("split vertical")
     #expect(state.tree() == "h[1 v[2]]")
-    open(3, in: &state)
+    state.open(3)
     #expect(state.tree() == "h[1 v[2 3]]")
     #expect(state.frame(of: 3) == Rect(x: 500, y: 300, width: 500, height: 300))
   }
@@ -24,7 +18,7 @@ struct SplitTests {
     var state = CoreState.make(config: keptContainersConfig, windows: [1])
     try state.run("split vertical")
     #expect(state.tree() == "v[1]")
-    open(2, in: &state)
+    state.open(2)
     #expect(state.tree() == "v[1 2]")
   }
 
@@ -39,7 +33,7 @@ struct SplitTests {
   @Test func containersStayUntilTheyAreEmpty() throws {
     var state = CoreState.make(config: keptContainersConfig, windows: [1, 2])
     try state.run("split vertical")
-    open(3, in: &state)
+    state.open(3)
     state.send(.windowDestroyed(window(3)))
     #expect(state.tree() == "h[1 v[2]]")
     state.send(.windowDestroyed(window(2)))
@@ -75,7 +69,7 @@ struct TreeOrientationTests {
   @Test func withoutNormalizationOnlyTheContainerTurns() throws {
     var state = CoreState.make(config: keptContainersConfig, windows: [1, 2])
     try state.run("split vertical")
-    open(3, in: &state)
+    state.open(3)
     try state.run("orientation horizontal vertical")
     #expect(state.tree() == "h[1 h[2 3]]")
   }
@@ -236,7 +230,7 @@ struct TabTests {
     var kept = CoreState.make(config: keptContainersConfig, windows: [1, 2])
     try kept.run("split vertical")
     try kept.run("container-layout tabbed")
-    open(3, in: &kept)
+    kept.open(3)
     kept.send(.windowDestroyed(window(3)))
     #expect(kept.tree() == "h[1 th[2]]")
     #expect(kept.presentation.tabBars.map(\.tabs.count) == [1])

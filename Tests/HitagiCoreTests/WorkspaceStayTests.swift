@@ -3,45 +3,27 @@ import Testing
 @testable import HitagiCore
 
 struct WorkspaceStayTests {
-  let other = ProcessID(rawValue: 200)
-
-  func otherInfo(_ raw: UInt32) -> WindowInfo {
-    WindowInfo(
-      id: window(raw), pid: other, title: "Other \(raw)", subrole: "AXStandardWindow",
-      frame: Rect(x: 10, y: 10, width: 300, height: 200))
-  }
-
-  func stateWithOtherAppOnWorkspace2() throws -> CoreState {
-    var state = CoreState.make(windows: [1])
-    state.send(.appLaunched(App(pid: other, bundleID: "com.example.other", name: "Other")))
-    try state.run("workspace 2")
-    state.send(.windowCreated(otherInfo(2)))
-    state.send(.focusObserved(other, window(2), afterRevision: state.revision))
-    try state.run("workspace 1")
-    return state
-  }
-
   @Test func hidingTheLastAppIgnoresTheActivationItCauses() throws {
-    var state = try stateWithOtherAppOnWorkspace2()
+    var state = try CoreState.withOtherAppOnWorkspace2()
     let activation = state.revision
     let effects = state.send(.appHiddenChanged(pid, isHidden: true))
     #expect(effects.contains(.releaseFocus(state.revision)))
-    state.send(.focusObserved(other, window(2), afterRevision: activation))
+    state.send(.focusObserved(otherPID, window(2), afterRevision: activation))
     #expect(state.focusedWorkspace == "1")
   }
 
   @Test func activationAfterTheHideSettlesStillSwitches() throws {
-    var state = try stateWithOtherAppOnWorkspace2()
+    var state = try CoreState.withOtherAppOnWorkspace2()
     state.send(.appHiddenChanged(pid, isHidden: true))
-    state.send(.focusObserved(other, window(2), afterRevision: state.revision))
+    state.send(.focusObserved(otherPID, window(2), afterRevision: state.revision))
     #expect(state.focusedWorkspace == "2")
   }
 
   @Test func quittingTheLastAppIgnoresTheActivationItCauses() throws {
-    var state = try stateWithOtherAppOnWorkspace2()
+    var state = try CoreState.withOtherAppOnWorkspace2()
     let activation = state.revision
     state.send(.appTerminated(pid))
-    state.send(.focusObserved(other, window(2), afterRevision: activation))
+    state.send(.focusObserved(otherPID, window(2), afterRevision: activation))
     #expect(state.focusedWorkspace == "1")
   }
 

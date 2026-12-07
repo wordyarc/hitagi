@@ -58,27 +58,32 @@ struct LatencyTests {
     #expect(monitor.summaries(resetting: false).isEmpty)
   }
 
-  @Test func reportListsEveryStageWithALegend() {
+  @Test func reportHasARowAndALegendLineForEveryStage() throws {
     let report = QueryRenderer.render(
       [
         LatencySummary(
           stage: .hotkey, count: 3, p50: 120_000, p95: 1_250_000, p99: 1_250_000, max: 2_000_000)
       ],
       json: false)
-    let lines = report.split(separator: "\n", omittingEmptySubsequences: false)
-    #expect(lines[0] == "stage       count      p50      p95      p99      max")
-    #expect(lines[1] == "hotkey          3     0.12     1.25     1.25     2.00")
-    #expect(lines[2] == "reduce          0        -        -        -        -")
-    #expect(report.contains("total   key press until the last app has applied its effects"))
+    let rows = try table(in: report)
+    let stages = LatencyStage.allCases.map(\.rawValue)
+    #expect(rows.first == ["stage", "count", "p50", "p95", "p99", "max"])
+    #expect(rows.dropFirst().map(\.first) == stages)
+    #expect(rows.allSatisfy { $0.count == 6 })
+    #expect(rows[1] == ["hotkey", "3", "0.12", "1.25", "1.25", "2.00"])
+    #expect(rows[2] == ["reduce", "0", "-", "-", "-", "-"])
+    let legend = report.split(separator: "\n").suffix(stages.count)
+    #expect(legend.map { $0.split(separator: " ").first.map(String.init) } == stages)
   }
 
-  @Test func longValuesKeepColumnsApart() {
+  @Test func longValuesKeepColumnsApart() throws {
     let report = QueryRenderer.render(
       [
         LatencySummary(
           stage: .apply, count: 12_345_678_901, p50: 1, p95: 1, p99: 1, max: 123_456_789_000_000)
       ], json: false)
-    #expect(report.contains("apply    12345678901     0.00     0.00     0.00 123456789.00"))
+    let row = try table(in: report).first { $0.first == "apply" }
+    #expect(row == ["apply", "12345678901", "0.00", "0.00", "0.00", "123456789.00"])
   }
 
   @Test func jsonReportIsDecodable() throws {
@@ -92,5 +97,10 @@ struct LatencyTests {
     let stages = try JSONSerialization.jsonObject(with: Data(report.utf8)) as? [[String: Any]]
     #expect(stages?.first?["stage"] as? String == "total")
     #expect(stages?.first?["p95Ms"] as? Double == 16.4)
+  }
+
+  private func table(in report: String) throws -> [[String]] {
+    let table = try #require(report.components(separatedBy: "\n\n").first)
+    return table.split(separator: "\n").map { $0.split(separator: " ").map(String.init) }
   }
 }

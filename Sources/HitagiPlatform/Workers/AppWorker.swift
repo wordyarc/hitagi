@@ -12,25 +12,6 @@ private let observerCallback: AXObserverCallback = { _, element, notification, c
 }
 
 actor AppWorker {
-  private struct TrackedWindow {
-    let element: AXUIElement
-    var frame: Rect
-    var revision = Revision.initial
-    var isMinimized: Bool
-    var isFullscreen: Bool
-    var hiddenAt: Point?
-
-    func isHidden(at origin: Point) -> Bool {
-      frame.origin.isClose(to: origin)
-        || (hiddenAt?.isClose(to: origin) == true && abs(frame.minX - origin.x) <= 1)
-    }
-
-    func isClampedWhileHidden(_ observed: Rect) -> Bool {
-      guard let hiddenAt else { return false }
-      return abs(observed.minX - hiddenAt.x) <= 1 && observed.size.isClose(to: frame.size)
-    }
-  }
-
   private enum Subscription {
     case subscribed
     case retry
@@ -81,7 +62,7 @@ actor AppWorker {
 
   private var observer: AXObserver?
   private var runLoopObserver: CFRunLoopObserver?
-  private var windows: [WindowID: TrackedWindow] = [:]
+  private var windows: [WindowID: TrackedWindow<AXUIElement>] = [:]
   private var windowIDs: [AXUIElement: WindowID] = [:]
   private var observations = ObservationBuffer<AXUIElement>()
   private var frameReads = FrameReadThrottle()

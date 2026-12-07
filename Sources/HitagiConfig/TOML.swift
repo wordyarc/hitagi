@@ -34,6 +34,8 @@ struct TOMLTable: Equatable, Sendable {
 }
 
 enum TOML {
+  static let maximumNesting = 64
+
   static func parse(_ text: String) throws(ConfigDecodingError) -> TOMLTable {
     var parser = TOMLParser(text)
     return try parser.parseDocument()
@@ -114,6 +116,7 @@ private struct TOMLParser {
   private var index = 0
   private var line = 1
   private var lineStart = 0
+  private var depth = 0
 
   init(_ text: String) {
     var scalars = Array(text.unicodeScalars)
@@ -367,7 +370,16 @@ private struct TOMLParser {
     return TOMLItem(value: value, position: start)
   }
 
+  private mutating func enterNesting() throws(ConfigDecodingError) {
+    guard depth < TOML.maximumNesting else {
+      throw error("Arrays and inline tables nest deeper than \(TOML.maximumNesting) levels")
+    }
+    depth += 1
+  }
+
   private mutating func parseArray() throws(ConfigDecodingError) -> [TOMLItem] {
+    try enterNesting()
+    defer { depth -= 1 }
     advance()
     var items: [TOMLItem] = []
     while true {
@@ -381,6 +393,8 @@ private struct TOMLParser {
   }
 
   private mutating func parseInlineTable() throws(ConfigDecodingError) -> TOMLTable {
+    try enterNesting()
+    defer { depth -= 1 }
     let table = TableBuilder(origin: .dotted, position: position, path: [])
     advance()
     while true {

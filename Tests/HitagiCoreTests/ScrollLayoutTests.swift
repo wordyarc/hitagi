@@ -1,26 +1,26 @@
 import Testing
 
-@testable import HitagiConfig
 @testable import HitagiCore
 
 private let scrollConfig = gaplessConfig.with { $0.layout.defaultKind = .scroll }
 
-private func drag(
-  _ raw: UInt32, to frame: Rect, droppingAt location: Point? = nil, in state: inout CoreState
-) {
-  state.send(.mouseButtonChanged(isPressed: true, location: frame.center))
-  state.send(.windowFrameObserved(window(raw), frame, afterRevision: state.revision))
-  state.send(.mouseButtonChanged(isPressed: false, location: location ?? frame.center))
+private func opened(
+  _ raws: [UInt32], config: Config = scrollConfig, monitors: [Monitor] = [mainMonitor]
+) -> (CoreState, [WindowID: Placement]) {
+  var state = CoreState.make(config: config, monitors: monitors)
+  var screen: [WindowID: Placement] = [:]
+  for raw in raws {
+    screen.merge(placements(in: state.open(raw))) { $1 }
+  }
+  return (state, screen)
 }
 
 struct ScrollLayoutTests {
   @Test func newWindowsOpenRightOfTheFocusedColumnAndColumnsOutOfViewAreParked() {
-    let state = CoreState.make(config: scrollConfig, windows: [1, 2, 3])
+    let (state, screen) = opened([1, 2, 3])
     #expect(state.tree() == "s[1 | 2 | 3]")
     #expect(state.frame(of: 1) == nil)
-    #expect(
-      state.ledger.placement(of: window(1))
-        == .frame(Rect(x: -499, y: 0, width: 500, height: 600)))
+    #expect(screen[window(1)] == .frame(Rect(x: -499, y: 0, width: 500, height: 600)))
     #expect(state.frame(of: 2) == Rect(x: 0, y: 0, width: 500, height: 600))
     #expect(state.frame(of: 3) == Rect(x: 500, y: 0, width: 500, height: 600))
   }
@@ -57,17 +57,12 @@ struct ScrollLayoutTests {
     #expect(partly.frame(of: 1) == Rect(x: 0, y: 0, width: 600, height: 600))
     #expect(partly.frame(of: 2) == Rect(x: 400, y: 0, width: 600, height: 600))
 
-    var parked = CoreState.make(
-      config: scrollConfig, monitors: [mainMonitor, rightMonitor], windows: [1, 2, 3])
-    #expect(
-      parked.ledger.placement(of: window(1))
-        == .frame(Rect(x: -499, y: 0, width: 500, height: 600)))
-    try parked.run("focus left")
-    try parked.run("focus left")
+    var (parked, screen) = opened([1, 2, 3], monitors: [mainMonitor, rightMonitor])
+    #expect(screen[window(1)] == .frame(Rect(x: -499, y: 0, width: 500, height: 600)))
+    screen.merge(placements(in: try parked.run("focus left"))) { $1 }
+    screen.merge(placements(in: try parked.run("focus left"))) { $1 }
     #expect(parked.frame(of: 3) == nil)
-    #expect(
-      parked.ledger.placement(of: window(3))
-        == .frame(Rect(x: 500, y: 0, width: 500, height: 600)))
+    #expect(screen[window(3)] == .frame(Rect(x: 500, y: 0, width: 500, height: 600)))
     #expect(parked.presentation.covers.isEmpty)
   }
 
@@ -165,10 +160,10 @@ struct ScrollLayoutTests {
 
   @Test func draggingAnEdgeSetsTheColumnWidthAndKeepsTheOtherEdge() {
     var state = CoreState.make(config: scrollConfig, windows: [1, 2])
-    drag(2, to: Rect(x: 400, y: 0, width: 600, height: 600), in: &state)
+    state.drag(2, to: Rect(x: 400, y: 0, width: 600, height: 600))
     #expect(state.frame(of: 2) == Rect(x: 400, y: 0, width: 600, height: 600))
     #expect(state.frame(of: 1) == Rect(x: -100, y: 0, width: 500, height: 600))
-    drag(2, to: Rect(x: 400, y: 0, width: 300, height: 500), in: &state)
+    state.drag(2, to: Rect(x: 400, y: 0, width: 300, height: 500))
     #expect(state.frame(of: 2) == Rect(x: 400, y: 0, width: 300, height: 600))
   }
 
@@ -178,9 +173,8 @@ struct ScrollLayoutTests {
     try state.run("focus-monitor right")
     state.send(.windowCreated(info(3)))
     state.send(.focusObserved(pid, window(2), afterRevision: state.revision))
-    drag(
-      2, to: Rect(x: 1050, y: 0, width: 500, height: 600), droppingAt: Point(x: 1100, y: 300),
-      in: &state)
+    state.drag(
+      2, to: Rect(x: 1050, y: 0, width: 500, height: 600), droppingAt: Point(x: 1100, y: 300))
     #expect(state.tree("1") == "s[1]")
     #expect(state.tree("2") == "s[2 | 3]")
     #expect(state.focusedWindow == window(2))

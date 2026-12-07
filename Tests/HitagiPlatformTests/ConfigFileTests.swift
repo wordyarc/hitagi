@@ -1,5 +1,6 @@
 import Foundation
 import HitagiCore
+import Synchronization
 import Testing
 
 @testable import HitagiConfig
@@ -159,8 +160,6 @@ struct ConfigWatcherTests {
     try write("gaps = { inner = 1 }\n", to: url)
     #expect(await received.next() == .configLoaded(config(innerGap: 1)))
 
-    try write("gaps = { inner = 1 }\n", to: url)
-    try await Task.sleep(for: .milliseconds(600))
     try write("gaps = \n", to: url)
     guard case .configFailed = await received.next() else {
       Issue.record("A broken file was not reported")
@@ -169,6 +168,45 @@ struct ConfigWatcherTests {
 
     try FileManager.default.removeItem(at: url)
     #expect(await received.next() == .configLoaded(.default))
+  }
+
+  @Test func filesThatDidNotChangeAreNotReloaded() async throws {
+    let directory = try TemporaryDirectory()
+    defer { directory.remove() }
+    let url = directory.file("hitagi/hitagi.toml")
+    try write("gaps = { inner = 1 }\n", to: url)
+    let queue = DispatchSerialQueue(label: "hitagi.tests.config")
+    let received = Mutex<[Event]>([])
+    let watcher = ConfigWatcher(file: ConfigFile(url: url), queue: queue) { event in
+      received.withLock { $0.append(event) }
+    }
+    defer { watcher.stop() }
+    func settle() async {
+      await withCheckedContinuation { done in queue.async { done.resume() } }
+    }
+
+    watcher.start()
+    watcher.filesChanged()
+    await settle()
+    #expect(received.withLock { $0 } == [.configLoaded(config(innerGap: 1))])
+
+    try write("gaps = { inner = 1 }\n", to: url)
+    watcher.filesChanged()
+    await settle()
+    #expect(received.withLock { $0 } == [.configLoaded(config(innerGap: 1))])
+
+    try write("gaps = { inner = 2 }\n", to: url)
+    watcher.filesChanged()
+    watcher.filesChanged()
+    await settle()
+    #expect(
+      received.withLock { $0 } == [
+        .configLoaded(config(innerGap: 1)), .configLoaded(config(innerGap: 2)),
+      ])
+
+    watcher.reload()
+    await settle()
+    #expect(received.withLock { $0 }.count == 3)
   }
 
   @Test func followsSymlinksCreatedLater() async throws {

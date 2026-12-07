@@ -1,21 +1,11 @@
 import Testing
 
-@testable import HitagiConfig
 @testable import HitagiCore
 
 struct DragTests {
-  @discardableResult
-  func drag(
-    _ raw: UInt32, to frame: Rect, droppingAt location: Point? = nil, in state: inout CoreState
-  ) -> [Effect] {
-    state.send(.mouseButtonChanged(isPressed: true, location: frame.center))
-    state.send(.windowFrameObserved(window(raw), frame, afterRevision: state.revision))
-    return state.send(.mouseButtonChanged(isPressed: false, location: location ?? frame.center))
-  }
-
   @Test func draggingTheTrailingEdgeMovesTheBoundaryWithTheNeighbour() {
     var state = CoreState.make(windows: [1, 2])
-    let effects = drag(1, to: Rect(x: 0, y: 0, width: 600, height: 600), in: &state)
+    let effects = state.drag(1, to: Rect(x: 0, y: 0, width: 600, height: 600))
     #expect(
       placements(in: effects) == [
         window(1): .frame(Rect(x: 0, y: 0, width: 600, height: 600)),
@@ -26,16 +16,16 @@ struct DragTests {
   @Test func draggingEdgesInMasterResizesTheAreasAndTheStack() {
     var state = CoreState.make(
       config: gaplessConfig.with { $0.layout.defaultKind = .master }, windows: [1, 2, 3])
-    drag(1, to: Rect(x: 0, y: 0, width: 600, height: 600), in: &state)
+    state.drag(1, to: Rect(x: 0, y: 0, width: 600, height: 600))
     #expect(state.frame(of: 2) == Rect(x: 600, y: 0, width: 400, height: 300))
-    drag(2, to: Rect(x: 600, y: 0, width: 400, height: 400), in: &state)
+    state.drag(2, to: Rect(x: 600, y: 0, width: 400, height: 400))
     #expect(state.frame(of: 1) == Rect(x: 0, y: 0, width: 600, height: 600))
     #expect(state.frame(of: 3) == Rect(x: 600, y: 400, width: 400, height: 200))
   }
 
   @Test func draggingTheLeadingEdgeGrowsTheWindowTowardsItsNeighbour() {
     var state = CoreState.make(windows: [1, 2])
-    drag(2, to: Rect(x: 350, y: 0, width: 650, height: 600), in: &state)
+    state.drag(2, to: Rect(x: 350, y: 0, width: 650, height: 600))
     #expect(state.frame(of: 1) == Rect(x: 0, y: 0, width: 350, height: 600))
     #expect(state.frame(of: 2) == Rect(x: 350, y: 0, width: 650, height: 600))
   }
@@ -44,7 +34,7 @@ struct DragTests {
     var state = CoreState.make(windows: [1, 2, 3])
     try state.run("join-with left")
     #expect(state.tree() == "h[1 v[2 3]]")
-    drag(3, to: Rect(x: 400, y: 200, width: 600, height: 400), in: &state)
+    state.drag(3, to: Rect(x: 400, y: 200, width: 600, height: 400))
     #expect(state.frame(of: 1) == Rect(x: 0, y: 0, width: 400, height: 600))
     #expect(state.frame(of: 2) == Rect(x: 400, y: 0, width: 600, height: 200))
     #expect(state.frame(of: 3) == Rect(x: 400, y: 200, width: 600, height: 400))
@@ -52,15 +42,15 @@ struct DragTests {
 
   @Test func edgesWithoutNeighbourSnapBack() {
     var state = CoreState.make(windows: [1, 2])
-    let effects = drag(1, to: Rect(x: 0, y: 100, width: 500, height: 500), in: &state)
+    let effects = state.drag(1, to: Rect(x: 0, y: 100, width: 500, height: 500))
     #expect(
       placements(in: effects) == [window(1): .frame(Rect(x: 0, y: 0, width: 500, height: 600))])
-    #expect(state.treeRoot("1")?.children.map(\.weight) == [1, 1])
+    #expect(state.frame(of: 2) == Rect(x: 500, y: 0, width: 500, height: 600))
   }
 
   @Test func neighboursKeepAMinimumShare() {
     var state = CoreState.make(windows: [1, 2])
-    drag(1, to: Rect(x: 0, y: 0, width: 990, height: 600), in: &state)
+    state.drag(1, to: Rect(x: 0, y: 0, width: 990, height: 600))
     #expect(state.frame(of: 1) == Rect(x: 0, y: 0, width: 950, height: 600))
     #expect(state.frame(of: 2) == Rect(x: 950, y: 0, width: 50, height: 600))
   }
@@ -68,19 +58,30 @@ struct DragTests {
   @Test func resizingAFullscreenWindowSnapsBack() throws {
     var state = CoreState.make(windows: [1, 2])
     try state.run("fullscreen")
-    let effects = drag(2, to: Rect(x: 0, y: 0, width: 800, height: 600), in: &state)
+    let effects = state.drag(2, to: Rect(x: 0, y: 0, width: 800, height: 600))
     #expect(
       placements(in: effects) == [window(2): .frame(Rect(x: 0, y: 0, width: 1000, height: 600))])
-    #expect(state.treeRoot("1")?.children.map(\.weight) == [1, 1])
+    try state.run("fullscreen")
+    #expect(state.frame(of: 1) == Rect(x: 0, y: 0, width: 500, height: 600))
+    #expect(state.frame(of: 2) == Rect(x: 500, y: 0, width: 500, height: 600))
   }
 
   @Test func draggingAnEdgeBesideAFullscreenTileMovesItByTheDraggedDistance() throws {
     var state = CoreState.make(windows: [1, 2, 3])
     try state.run("fullscreen")
-    drag(2, to: Rect(x: 333, y: 0, width: 434, height: 600), in: &state)
+    state.drag(2, to: Rect(x: 333, y: 0, width: 434, height: 600))
     try state.run("fullscreen")
     #expect(state.frame(of: 2) == Rect(x: 333, y: 0, width: 434, height: 600))
     #expect(state.frame(of: 3) == Rect(x: 767, y: 0, width: 233, height: 600))
+  }
+
+  @Test func droppingATileOnAnotherSwapsThem() {
+    var state = CoreState.make(windows: [1, 2])
+    let effects = state.drag(
+      1, to: Rect(x: 600, y: 0, width: 500, height: 600), droppingAt: Point(x: 700, y: 10))
+    #expect(state.tree() == "h[2 1]")
+    #expect(
+      placements(in: effects)[window(1)] == .frame(Rect(x: 500, y: 0, width: 500, height: 600)))
   }
 
   @Test func sizeConstrainedWindowsStillSwapOnDrop() {
@@ -88,21 +89,20 @@ struct DragTests {
     state.send(
       .windowFrameObserved(
         window(1), Rect(x: 0, y: 0, width: 497, height: 600), afterRevision: state.revision))
-    drag(
-      1, to: Rect(x: 600, y: 0, width: 497, height: 600), droppingAt: Point(x: 700, y: 10),
-      in: &state)
+    state.drag(1, to: Rect(x: 600, y: 0, width: 497, height: 600), droppingAt: Point(x: 700, y: 10))
     #expect(state.tree() == "h[2 1]")
   }
 
   @Test func dragsAreIgnoredWhilePaused() throws {
     var state = CoreState.make(windows: [1, 2])
     try state.run("enable off")
-    let effects = drag(
-      1, to: Rect(x: 600, y: 0, width: 400, height: 600), droppingAt: Point(x: 700, y: 10),
-      in: &state)
+    let effects = state.drag(
+      1, to: Rect(x: 600, y: 0, width: 400, height: 600), droppingAt: Point(x: 700, y: 10))
     #expect(state.tree() == "h[1 2]")
     #expect(placements(in: effects).isEmpty)
-    #expect(state.treeRoot("1")?.children.map(\.weight) == [1, 1])
+    try state.run("enable on")
+    #expect(state.frame(of: 1) == Rect(x: 0, y: 0, width: 500, height: 600))
+    #expect(state.frame(of: 2) == Rect(x: 500, y: 0, width: 500, height: 600))
   }
 
   @Test func tilesDroppedOnAnotherMonitorJoinItsWorkspaceBesideTheTargetTile() throws {
@@ -110,9 +110,8 @@ struct DragTests {
     try state.run("focus-monitor right")
     state.send(.windowCreated(info(3)))
     state.send(.focusObserved(pid, window(2), afterRevision: state.revision))
-    let effects = drag(
-      2, to: Rect(x: 1050, y: 0, width: 500, height: 600), droppingAt: Point(x: 1100, y: 300),
-      in: &state)
+    let effects = state.drag(
+      2, to: Rect(x: 1050, y: 0, width: 500, height: 600), droppingAt: Point(x: 1100, y: 300))
     #expect(state.tree("1") == "h[1]")
     #expect(state.tree("2") == "h[2 3]")
     #expect(state.focusedWindow == window(2))
@@ -122,9 +121,8 @@ struct DragTests {
 
   @Test func tilesDroppedOnAnEmptyMonitorFillIt() throws {
     var state = CoreState.make(monitors: [mainMonitor, rightMonitor], windows: [1, 2])
-    drag(
-      2, to: Rect(x: 1200, y: 0, width: 500, height: 600), droppingAt: Point(x: 1300, y: 10),
-      in: &state)
+    state.drag(
+      2, to: Rect(x: 1200, y: 0, width: 500, height: 600), droppingAt: Point(x: 1300, y: 10))
     #expect(state.tree("1") == "h[1]")
     #expect(state.tree("2") == "h[2]")
     #expect(state.focusedWorkspace == "2")
@@ -135,7 +133,7 @@ struct DragTests {
     let dialog = info(1, frame: Rect(x: 100, y: 100, width: 200, height: 100), subrole: "AXDialog")
     state.send(.windowCreated(dialog))
     state.send(.focusObserved(pid, window(1), afterRevision: state.revision))
-    drag(1, to: Rect(x: 1200, y: 100, width: 200, height: 100), in: &state)
+    state.drag(1, to: Rect(x: 1200, y: 100, width: 200, height: 100))
     #expect(state.windows[window(1)]?.workspace == "2")
     #expect(state.focusedWorkspace == "2")
     try state.run("focus-monitor left")

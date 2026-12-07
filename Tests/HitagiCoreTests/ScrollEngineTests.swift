@@ -1,6 +1,5 @@
 import Testing
 
-@testable import HitagiConfig
 @testable import HitagiCore
 
 private let area = Rect(x: 0, y: 0, width: 1000, height: 600)
@@ -9,7 +8,7 @@ private func context(_ laidOut: [UInt32], recent: [UInt32] = []) -> LayoutContex
   LayoutContext(
     area: area, innerGap: 10, tiled: Set(laidOut.map(window)),
     recency: Dictionary(uniqueKeysWithValues: recent.enumerated().map { (window($1), $0) }),
-    settings: Config.default.layout)
+    settings: gaplessConfig.layout)
 }
 
 private func strip(_ columns: [[UInt32]], width: Double = 0.5) -> ScrollLayout {

@@ -1,6 +1,5 @@
 import Testing
 
-@testable import HitagiConfig
 @testable import HitagiCore
 
 struct PauseTests {
@@ -34,7 +33,7 @@ struct PauseTests {
     #expect(state.readiness.isEnabled)
     #expect(resumed.contains(.app(pid, .snapshot)))
     #expect(state.presentation.changes(since: paused).contains(.enabledChanged(true)))
-    #expect(resumed.contains(.registerHotkeys(Config.default.bindings(in: "main").map(\.hotkey))))
+    #expect(resumed.contains(.registerHotkeys(gaplessConfig.bindings(in: "main").map(\.hotkey))))
     #expect(
       placements(in: resumed) == [
         window(1): .hidden(Point(x: 999, y: 599)),

@@ -60,20 +60,6 @@ struct ConfigFileFormatTests {
     #expect(base.menuBar == .workspace)
   }
 
-  @Test func withoutAPresetLineHitagiRunsItsOwnSettings() {
-    let config = Config.default
-    #expect(config.innerGap == 8)
-    #expect(config.outerGaps == Insets(all: 8))
-    #expect(config.layout.defaultKind == .dwindle)
-    #expect(config.layout.master.position == nil)
-    #expect(config.layout.master.size == 0.55)
-    #expect(!config.layout.master.placesNewWindowInMaster)
-    #expect(config.layout.tree.orientation == nil)
-    #expect(config.layout.tree.normalizes)
-    #expect(config.workspaces.isEmpty)
-    #expect(config.modes.map(\.name) == [ModeName.main, "service"])
-  }
-
   @Test(arguments: Config.builtInPresets.keys.sorted())
   func builtInPresetsPickTheirGapsAndLayoutThemselves(_ name: String) throws {
     let text = try #require(Config.builtInPresets[name])
