@@ -5,6 +5,7 @@ enum FrameWrite: Hashable, Sendable {
   case position(Point)
   case size(Size)
   case alignRight(edge: Double, top: Double)
+  case resizeAfterDisplayChange(Size)
 
   static func plan(
     from known: Rect, to target: Rect, display: (Point) -> CGDirectDisplayID?
@@ -28,7 +29,10 @@ enum FrameWrite: Hashable, Sendable {
     case (true, true):
       return display(known.center) == display(target.center)
         ? [.position(target.origin), .size(target.size)]
-        : [.size(target.size), .position(target.origin), .size(target.size)]
+        : [
+          .size(target.size), .position(target.origin), .size(target.size),
+          .resizeAfterDisplayChange(target.size),
+        ]
     }
   }
 }

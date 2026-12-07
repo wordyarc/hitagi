@@ -68,6 +68,7 @@ actor AppWorker {
   private static let maximumSubscriptionAttempts = 10
   private static let mouseDownRecheckDelay = 0.05
   private static let dragSettleDelay = 0.25
+  private static let displayChangeDelays = [0.025, 0.1, 0.4]
 
   nonisolated let pid: ProcessID
   private nonisolated let executor: RunLoopExecutor
@@ -591,8 +592,12 @@ actor AppWorker {
     do {
       switch pending.placement {
       case .frame(let target):
-        windows[pending.window]?.frame = try write(target, to: window.element, from: window.frame)
+        let written = try write(target, to: window.element, from: window.frame)
+        windows[pending.window]?.frame = written.frame
         windows[pending.window]?.hiddenAt = nil
+        if written.awaitsDisplayChange {
+          resizeAfterDisplayChange(pending, attempt: 0)
+        }
       case .hidden(let origin):
         if !window.isHidden(at: origin) {
           try window.element.set(kAXPositionAttribute, to: AX.value(origin))
@@ -609,9 +614,10 @@ actor AppWorker {
   }
 
   private func write(_ target: Rect, to window: AXUIElement, from known: Rect) throws(AXFailure)
-    -> Rect
+    -> (frame: Rect, awaitsDisplayChange: Bool)
   {
     var frame = known
+    var awaitsDisplayChange = false
     for write in FrameWrite.plan(from: known, to: target, display: Displays.display(containing:)) {
       switch write {
       case .position(let origin):
@@ -625,9 +631,41 @@ actor AppWorker {
         let origin = Point(x: edge - size.width, y: top)
         try window.set(kAXPositionAttribute, to: AX.value(origin))
         frame = Rect(origin: origin, size: size)
+      case .resizeAfterDisplayChange(let size):
+        let current = AX.size(try? window.value(of: kAXSizeAttribute)).map(Size.init)
+        awaitsDisplayChange = current.map { !$0.isClose(to: size) } ?? false
       }
     }
-    return frame
+    return (frame, awaitsDisplayChange)
+  }
+
+  private func resizeAfterDisplayChange(_ pending: PendingPlacement, attempt: Int) {
+    guard attempt < Self.displayChangeDelays.count else { return }
+    after(Self.displayChangeDelays[attempt]) { worker in
+      worker.finishResize(pending, attempt: attempt)
+    }
+  }
+
+  private func finishResize(_ pending: PendingPlacement, attempt: Int) {
+    guard !isStopped, responsiveness.isResponsive, let window = windows[pending.window],
+      window.revision == pending.revision, case .frame(let target) = pending.placement,
+      !CGEventSource.buttonState(.combinedSessionState, button: .left),
+      let size = AX.size(try? window.element.value(of: kAXSizeAttribute)).map(Size.init),
+      !size.isClose(to: target.size)
+    else { return }
+    let restoresEnhancedInterface = disableEnhancedUserInterface()
+    defer {
+      if restoresEnhancedInterface, responsiveness.isResponsive {
+        try? element.set(AX.enhancedUserInterfaceAttribute, to: true as CFBoolean)
+      }
+    }
+    do {
+      try window.element.set(kAXSizeAttribute, to: AX.value(target.size))
+    } catch {
+      events.post(contentsOf: handle(error, of: pending.window))
+      return
+    }
+    resizeAfterDisplayChange(pending, attempt: attempt + 1)
   }
 
   private func focusWindow(_ focus: PendingFocus) {

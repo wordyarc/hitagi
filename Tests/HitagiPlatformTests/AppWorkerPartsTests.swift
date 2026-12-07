@@ -40,11 +40,14 @@ struct FrameWriteTests {
         == [.position(target.origin), .size(target.size)])
   }
 
-  @Test func movingAcrossDisplaysResizesOnBothSides() {
+  @Test func movingAcrossDisplaysResizesOnBothSidesAndOnceTheAppNoticesTheMove() {
     let target = Rect(x: 1200, y: 20, width: 300, height: 300)
     #expect(
       plan(from: Rect(x: 10, y: 10, width: 500, height: 400), to: target)
-        == [.size(target.size), .position(target.origin), .size(target.size)])
+        == [
+          .size(target.size), .position(target.origin), .size(target.size),
+          .resizeAfterDisplayChange(target.size),
+        ])
   }
 
   @Test func targetsOffEveryDisplayKeepTheirRightEdge() {
