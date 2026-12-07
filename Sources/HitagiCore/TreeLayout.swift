@@ -14,6 +14,8 @@ extension TreeLayout {
 
   var windows: [WindowID] { root.windows }
 
+  var isEmpty: Bool { !root.containsWindows }
+
   func contains(_ window: WindowID) -> Bool {
     root.contains(window)
   }

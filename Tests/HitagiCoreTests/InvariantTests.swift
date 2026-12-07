@@ -90,6 +90,7 @@ struct InvariantTests {
         #expect((state.windows[id]?.kind == .floating) == space.floating.contains(id), comment)
       }
       #expect(Set(space.recentWindows) == Set(space.windows), comment)
+      #expect(space.engine.isEmpty == space.engine.windows.isEmpty, comment)
       checkStructure(of: space, context: state.layoutContext(for: name), comment: comment)
       if state.isVisible(name), space.fullscreenWindow == nil,
         let monitor = state.monitor(of: name)

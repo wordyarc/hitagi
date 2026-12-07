@@ -21,6 +21,8 @@ extension MasterLayout {
     tiles.map(\.window)
   }
 
+  var isEmpty: Bool { tiles.isEmpty }
+
   func contains(_ window: WindowID) -> Bool {
     tiles.contains { $0.window == window }
   }

@@ -1,5 +1,6 @@
 protocol TilingEngine: Hashable, Sendable, Codable {
   var windows: [WindowID] { get }
+  var isEmpty: Bool { get }
   var tiling: Tiling { get }
   func contains(_ window: WindowID) -> Bool
   func arrangement(_ context: LayoutContext) -> Arrangement
@@ -21,8 +22,6 @@ protocol TilingEngine: Hashable, Sendable, Codable {
 }
 
 extension TilingEngine {
-  var isEmpty: Bool { windows.isEmpty }
-
   func contains(_ window: WindowID) -> Bool {
     windows.contains(window)
   }

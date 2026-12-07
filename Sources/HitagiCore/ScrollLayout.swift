@@ -27,6 +27,8 @@ extension ScrollLayout {
     columns.flatMap(\.windows)
   }
 
+  var isEmpty: Bool { columns.allSatisfy { $0.windows.isEmpty } }
+
   func contains(_ window: WindowID) -> Bool {
     column(of: window) != nil
   }
