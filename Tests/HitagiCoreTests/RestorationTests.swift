@@ -59,13 +59,27 @@ struct RestorationTests {
     #expect(after.windows[window(2)]?.kind == .tiling)
   }
 
-  @Test func inputEndsTheRestoration() throws {
+  @Test(arguments: [
+    Event.command(CommandRequest(commands: [.workspace(.name("7"))])),
+    .hotkeyPressed(Hotkey(.option, .z)),
+    .mouseButtonChanged(isPressed: true, location: Point(x: 500, y: 300)),
+  ])
+  func inputEndsTheRestoration(_ input: Event) throws {
     let before = try arrangedState()
     var after = CoreState.make()
     after.send(.sessionRestored(try #require(before.savedSession)))
-    try after.run("workspace 7")
+    after.send(input)
     after.send(snapshot([1, 2, 3, 4, 5, 6]))
-    #expect(Set(after.windows.values.map(\.workspace)) == ["7"])
+    #expect(Set(after.windows.values.map(\.workspace)) == [after.focusedWorkspace])
+  }
+
+  @Test func quittingTheRestoredAppEndsTheRestoration() throws {
+    let before = try arrangedState()
+    var after = CoreState.make()
+    after.send(.sessionRestored(try #require(before.savedSession)))
+    #expect(after.savedSession == nil)
+    after.send(.appTerminated(pid))
+    #expect(after.savedSession != nil)
   }
 
   @Test func windowsOfOtherProcessesAreNotClaimed() throws {

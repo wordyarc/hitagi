@@ -85,6 +85,16 @@ struct TreeCommandTests {
     #expect(state.frame(of: 2) == Rect(x: 400, y: 0, width: 600, height: 600))
   }
 
+  @Test func nextAndPreviousSkipWindowsOutOfTheLayout() throws {
+    var state = CoreState.make(windows: [1, 2, 3])
+    state.send(.windowMinimizedChanged(window(2), isMinimized: true))
+    try state.run("focus --window-id 1")
+    try state.run("focus next")
+    #expect(state.focusedWindow == window(3))
+    try state.run("focus prev")
+    #expect(state.focusedWindow == window(1))
+  }
+
   @Test func orientationCyclesThroughTheGivenOrientations() throws {
     var state = CoreState.make(windows: [1, 2])
     try state.run("orientation horizontal vertical")
@@ -193,6 +203,26 @@ struct WorkspaceCommandTests {
     #expect(state.focusedWorkspace == "1")
   }
 
+  @Test func nextAndPreviousStayOnTheFocusedMonitor() throws {
+    var state = CoreState.make(monitors: [mainMonitor, rightMonitor], windows: [1])
+    try state.run("workspace 3")
+    state.open(2)
+    try state.run("workspace prev")
+    #expect(state.focusedWorkspace == "1")
+    try state.run("workspace prev --wrap-around")
+    #expect(state.focusedWorkspace == "3")
+  }
+
+  @Test func aWindowSentToAnotherWorkspaceIsFocusedThere() throws {
+    var state = CoreState.make(windows: [1, 2])
+    try state.run("workspace 3")
+    state.open(3)
+    try state.run("workspace 1")
+    try state.run("move-to-workspace 3")
+    try state.run("workspace 3")
+    #expect(state.focusedWindow == window(2))
+  }
+
   @Test func moveToWorkspaceWithAndWithoutFollowing() throws {
     var state = CoreState.make(windows: [1, 2])
     let effects = try state.run("move-to-workspace 3")
@@ -216,6 +246,12 @@ struct MonitorTests {
   @Test func existingWindowsLandOnTheirMonitor() {
     var state = CoreState.make(monitors: [mainMonitor, rightMonitor])
     state.send(.appSnapshot(pid, [info(1, frame: Rect(x: 1200, y: 100, width: 300, height: 300))]))
+    #expect(state.windows[window(1)]?.workspace == "2")
+  }
+
+  @Test func windowsOffEveryMonitorJoinTheNearestOne() {
+    var state = CoreState.make(monitors: [mainMonitor, rightMonitor])
+    state.send(.appSnapshot(pid, [info(1, frame: Rect(x: 1900, y: 700, width: 300, height: 200))]))
     #expect(state.windows[window(1)]?.workspace == "2")
   }
 
@@ -264,6 +300,18 @@ struct MonitorTests {
     #expect(state.visibleWorkspaces[rightMonitor.id] == "2")
     #expect(
       placements(in: effects)[window(2)] == .frame(Rect(x: 1000, y: 0, width: 800, height: 600)))
+  }
+
+  @Test func aReconnectedMonitorShowsTheWorkspaceItShowedBefore() throws {
+    var state = CoreState.make(monitors: [mainMonitor, rightMonitor], windows: [1])
+    try state.run("focus-monitor right")
+    state.open(2)
+    try state.run("workspace 3")
+    state.open(3)
+    state.send(.monitorsChanged([mainMonitor]))
+    #expect(state.visibleWorkspaces == [mainMonitor.id: "1"])
+    state.send(.monitorsChanged([mainMonitor, rightMonitor]))
+    #expect(state.visibleWorkspaces == [mainMonitor.id: "1", rightMonitor.id: "3"])
   }
 
   @Test func workspacesOpenOnTheMonitorTheConfigAssigns() throws {

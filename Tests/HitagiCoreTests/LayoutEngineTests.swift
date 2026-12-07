@@ -355,6 +355,14 @@ struct LayoutSwitchTests {
     #expect(state.focusedWindow == window(3))
   }
 
+  @Test func theGivenWindowPicksTheWorkspaceToSwitch() throws {
+    var state = CoreState.make(config: config(.dwindle), windows: [1, 2])
+    try state.run("move-to-workspace 3")
+    state.send(.command(CommandRequest(commands: [.layout([.master])], window: window(2))))
+    #expect(state.workspaces["3"]?.layoutKind == .master)
+    #expect(state.workspaces["1"]?.layoutKind == .dwindle)
+  }
+
   @Test func anEmptyWorkspaceSwitchesToo() throws {
     var state = CoreState.make(config: config(.dwindle))
     try state.run("layout master")

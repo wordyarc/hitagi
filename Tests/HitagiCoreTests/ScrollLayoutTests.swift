@@ -182,6 +182,19 @@ struct ScrollLayoutTests {
     #expect(state.frame(of: 3) == Rect(x: 1400, y: 0, width: 400, height: 600))
   }
 
+  @Test func aTileSwappedInFromAnotherMonitorKeepsTheView() throws {
+    var state = CoreState.make(
+      config: scrollConfig.with { $0.layout.scroll.columnWidth = 0.3 },
+      monitors: [mainMonitor, rightMonitor], windows: [1, 2, 3])
+    try state.run("focus-monitor right")
+    state.open(4)
+    try state.run("focus --window-id 3")
+    #expect(state.frame(of: 3) == Rect(x: 600, y: 0, width: 300, height: 600))
+    try state.run("swap right")
+    #expect(state.tree("1") == "s[1 | 2 | 4]")
+    #expect(state.frame(of: 4) == Rect(x: 600, y: 0, width: 300, height: 600))
+  }
+
   @Test func restartsRestoreColumnsWidthsAndTheView() throws {
     var before = CoreState.make(config: scrollConfig, windows: [1, 2, 3, 4])
     try before.run("consume-or-expel left")

@@ -18,6 +18,13 @@ struct FocusReleaseTests {
     #expect(state.focusedWorkspace == "1")
   }
 
+  @Test func comingBackFromAnEmptyWorkspaceFocusesTheWindowAgain() throws {
+    var state = CoreState.make(windows: [1])
+    try state.run("workspace 5")
+    let back = try state.run("workspace 1")
+    #expect(back.contains(.app(pid, .focus(window(1), state.revision))))
+  }
+
   @Test func movingTheLastWindowAwayReleasesTheFocus() throws {
     var state = CoreState.make(windows: [1])
     #expect(releases(try state.run("move-to-workspace 3")))

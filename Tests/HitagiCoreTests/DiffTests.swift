@@ -19,11 +19,11 @@ struct DiffTests {
     #expect(state.windows[window(1)]?.frame == Rect(x: 0, y: 0, width: 500, height: 600))
   }
 
-  @Test func appConstraintIsAcceptedWithoutRetry() {
-    var state = CoreState.make(windows: [1, 2])
+  @Test func appConstraintIsAcceptedWithoutRetry() throws {
+    var state = CoreState.make(windows: [1])
+    let placed = try #require(placementRevision(of: 1, in: state.open(2)))
     let constrained = Rect(x: 0, y: 0, width: 480, height: 600)
-    let effects = state.send(
-      .windowFrameObserved(window(1), constrained, afterRevision: state.revision))
+    let effects = state.send(.windowFrameObserved(window(1), constrained, afterRevision: placed))
     #expect(effects.isEmpty)
     #expect(state.windows[window(1)]?.frame == constrained)
   }

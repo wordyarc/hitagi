@@ -167,6 +167,13 @@ func describe(_ node: Node) -> String {
   }
 }
 
+func placementRevision(of raw: UInt32, in effects: [Effect]) -> Revision? {
+  for case .app(_, .place(window(raw), _, let revision)) in effects {
+    return revision
+  }
+  return nil
+}
+
 func placements(in effects: [Effect]) -> [WindowID: Placement] {
   var result: [WindowID: Placement] = [:]
   for case .app(_, .place(let id, let placement, _)) in effects {

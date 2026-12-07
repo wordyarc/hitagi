@@ -13,13 +13,14 @@ struct ClassificationTests {
   }
 
   func reported(
-    subrole: String = "AXStandardWindow", isMinimized: Bool = false, isFullscreen: Bool = false,
-    isFullscreenButtonEnabled: Bool = true
+    role: String = "AXWindow", subrole: String = "AXStandardWindow", isMinimized: Bool = false,
+    isFullscreen: Bool = false, isModal: Bool = false, isFullscreenButtonEnabled: Bool = true
   ) -> WindowInfo {
     WindowInfo(
-      id: window(1), pid: pid, subrole: subrole,
+      id: window(1), pid: pid, role: role, subrole: subrole,
       frame: Rect(x: 0, y: 0, width: 300, height: 200), isMinimized: isMinimized,
-      isFullscreen: isFullscreen, isFullscreenButtonEnabled: isFullscreenButtonEnabled)
+      isFullscreen: isFullscreen, isModal: isModal,
+      isFullscreenButtonEnabled: isFullscreenButtonEnabled)
   }
 
   @Test func windowsThatCanGoFullscreenTile() {
@@ -28,6 +29,20 @@ struct ClassificationTests {
 
   @Test func windowsWithoutAnEnabledFullscreenButtonFloat() {
     #expect(kind(of: reported(isFullscreenButtonEnabled: false)) == .floating)
+  }
+
+  @Test func modalWindowsFloat() {
+    #expect(kind(of: reported(isModal: true)) == .floating)
+  }
+
+  @Test(arguments: ["AXDialog", "AXSystemDialog", "AXFloatingWindow"])
+  func dialogsAndPanelsFloat(_ subrole: String) {
+    #expect(kind(of: reported(subrole: subrole)) == .floating)
+  }
+
+  @Test(arguments: [("AXSheet", "AXStandardWindow"), ("AXWindow", "AXUnknown")])
+  func elementsThatAreNotWindowsAreNotManaged(_ role: String, _ subrole: String) {
+    #expect(kind(of: reported(role: role, subrole: subrole)) == nil)
   }
 
   @Test func nativeFullscreenWindowsTileThoughTheirButtonsAreDisabled() {

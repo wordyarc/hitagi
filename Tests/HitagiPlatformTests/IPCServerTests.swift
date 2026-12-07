@@ -1,93 +1,10 @@
 import Foundation
+import HitagiConfig
 import HitagiCore
 import HitagiIPC
 import Testing
 
 @testable import HitagiPlatform
-
-private struct SocketError: Error {
-  let code: Int32
-}
-
-private struct NoReply: Error {}
-
-private final class Client {
-  private let descriptor: Int32
-  private var decoder = FrameDecoder()
-
-  init(path: String) throws {
-    descriptor = try Self.connected(to: path)
-  }
-
-  private static func connected(to path: String) throws -> Int32 {
-    let descriptor = socket(AF_UNIX, SOCK_STREAM, 0)
-    guard descriptor >= 0 else { throw SocketError(code: errno) }
-    var enabled: Int32 = 1
-    setsockopt(
-      descriptor, SOL_SOCKET, SO_NOSIGPIPE, &enabled, socklen_t(MemoryLayout<Int32>.size))
-    guard let address = UnixSocket.address(path: path),
-      UnixSocket.withSocketAddress(address, { connect(descriptor, $0, $1) }) == 0
-    else {
-      let code = errno
-      Darwin.close(descriptor)
-      throw SocketError(code: code)
-    }
-    return descriptor
-  }
-
-  deinit {
-    Darwin.close(descriptor)
-  }
-
-  func disconnect() {
-    shutdown(descriptor, SHUT_RDWR)
-  }
-
-  func send(_ arguments: [String], version: Int = IPC.protocolVersion) throws {
-    try send(
-      bytes: Frame.encode(
-        try JSONEncoder().encode(IPCRequest(arguments: arguments, version: version))))
-  }
-
-  func send(bytes frame: Data) throws {
-    var offset = 0
-    while offset < frame.count {
-      let written = frame.withUnsafeBytes {
-        write(descriptor, $0.baseAddress! + offset, $0.count - offset)
-      }
-      guard written > 0 else { throw SocketError(code: errno) }
-      offset += written
-    }
-  }
-
-  func receive(waitingAtMost milliseconds: Int = 5000) throws -> IPCResponse? {
-    var timeout = timeval(
-      tv_sec: milliseconds / 1000, tv_usec: Int32(milliseconds % 1000 * 1000))
-    setsockopt(
-      descriptor, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
-    var buffer = [UInt8](repeating: 0, count: 64 * 1024)
-    while true {
-      if let frame = try decoder.next() {
-        return try JSONDecoder().decode(IPCResponse.self, from: frame)
-      }
-      let count = read(descriptor, &buffer, buffer.count)
-      if count == 0 { return nil }
-      guard count > 0 else { throw SocketError(code: errno) }
-      decoder.append(buffer[..<count])
-    }
-  }
-
-  func receive(until stdout: String) throws {
-    while let response = try receive() {
-      if response.stdout == stdout { return }
-    }
-    throw NoReply()
-  }
-}
-
-private func settle(_ server: isolated IPCServer) {
-  server.preconditionIsolated()
-}
 
 @Suite(.timeLimit(.minutes(1)))
 struct IPCServerTests {
@@ -95,6 +12,8 @@ struct IPCServerTests {
     (IPC.userTemporaryDirectory() as NSString)
     .appendingPathComponent("hitagi-\(UUID().uuidString.prefix(8)).sock")
   private let mailbox = MainMailbox()
+  private let configURL = FileManager.default.temporaryDirectory
+    .appending(path: "hitagi-tests-\(UUID().uuidString).toml")
 
   private func server(on monitor: String = "Display") -> IPCServer {
     var state = CoreState(config: .blank)
@@ -108,8 +27,7 @@ struct IPCServerTests {
       ]))
     return IPCServer(
       path: path, snapshot: StateSnapshot(state), latency: LatencyMonitor(), mailbox: mailbox,
-      configFile: ConfigFile(
-        url: FileManager.default.temporaryDirectory.appending(path: "hitagi-missing.toml")))
+      configFile: ConfigFile(url: configURL))
   }
 
   private func started(on monitor: String = "Display") async -> IPCServer {
@@ -135,25 +53,14 @@ struct IPCServerTests {
     throw NoReply()
   }
 
-  private func subscribe(_ client: Client, to server: IPCServer) async throws {
-    try client.send(["events"])
-    for _ in 0..<100 {
-      server.broadcast(.modeChanged("ready"))
-      await settle(server)
-      if (try? client.receive(waitingAtMost: 100)) != nil {
-        return
-      }
-    }
-    throw NoReply()
-  }
-
   @Test func aCommandIsAnsweredWithTheResultTheMainActorSendsBack() async throws {
     let server = await started()
     defer { server.stop() }
     let client = try Client(path: path)
-    try client.send(["focus", "left"])
+    try client.send(["focus", "left"], window: 7)
     let request = try await nextCommand()
     #expect(request.commands == [.focus(.left)])
+    #expect(request.window == WindowID(rawValue: 7))
     server.reply(try #require(request.id), .failure(.noFocusedWindow))
     #expect(try client.receive() == IPCResponse(stderr: "No window is focused\n", exitCode: 1))
     #expect(try client.receive() == nil)
@@ -194,6 +101,39 @@ struct IPCServerTests {
     #expect(try client.receive() == nil)
     #expect(mailbox.take().isEmpty)
     #expect(try monitors()?.contains("Display") == true)
+  }
+
+  @Test func onlyTheOwnerCanOpenTheSocket() async throws {
+    let server = await started()
+    defer { server.stop() }
+    let attributes = try FileManager.default.attributesOfItem(atPath: path)
+    #expect(attributes[.posixPermissions] as? Int == 0o600)
+  }
+
+  @Test func configQueriesReadTheFileOnDisk() async throws {
+    let server = await started()
+    defer {
+      server.stop()
+      try? FileManager.default.removeItem(at: configURL)
+    }
+    func ask(_ arguments: [String]) throws -> IPCResponse? {
+      let client = try Client(path: path)
+      try client.send(arguments)
+      return try client.receive()
+    }
+    #expect(try ask(["config", "show"])?.exitCode == 0)
+    try Data("gaps = 3\ninner-gap = 1\n".utf8).write(to: configURL)
+    let shown = try #require(try ask(["config", "show"]))
+    #expect(shown.stdout.contains("inner = 3  # over preset hitagi"))
+    #expect(shown.stderr.contains("Unknown key 'inner-gap'"))
+    #expect(shown.exitCode == 1)
+    #expect(
+      try ask(["config", "preset", "dwm"])
+        == IPCResponse(stdout: try #require(Config.builtInPresets["dwm"]), exitCode: 0))
+    #expect(
+      try ask(["config", "preset", "nope"])
+        == IPCResponse(stderr: "Unknown preset 'nope'\n", exitCode: 1))
+    #expect(mailbox.take().isEmpty)
   }
 
   @Test func aClientOfAnotherProtocolIsTurnedAway() async throws {

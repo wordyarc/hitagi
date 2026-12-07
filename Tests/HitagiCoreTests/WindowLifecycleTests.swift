@@ -76,6 +76,58 @@ struct WindowLifecycleTests {
     #expect(state.windows.keys.sorted() == [window(1)])
   }
 
+  @Test(arguments: [
+    (
+      Event.windowNativeFullscreenChanged(window(2), isFullscreen: true),
+      Event.windowNativeFullscreenChanged(window(2), isFullscreen: false)
+    ),
+    (
+      .appSnapshot(
+        pid,
+        [info(1), WindowInfo(id: window(2), pid: pid, frame: info(2).frame, isFullscreen: true)]),
+      .appSnapshot(pid, [info(1), info(2)])
+    ),
+  ])
+  func windowsLeavingNativeFullscreenAreLaidOutAgain(_ entering: Event, _ leaving: Event) {
+    var state = CoreState.make(windows: [1, 2])
+    state.send(entering)
+    #expect(state.frame(of: 1) == Rect(x: 0, y: 0, width: 1000, height: 600))
+    let effects = state.send(leaving)
+    #expect(
+      placements(in: effects) == [
+        window(1): .frame(Rect(x: 0, y: 0, width: 500, height: 600)),
+        window(2): .frame(Rect(x: 500, y: 0, width: 500, height: 600)),
+      ])
+  }
+
+  @Test func windowsOfAnUnhiddenAppAreLaidOutAgain() {
+    var state = CoreState.make(windows: [1, 2])
+    state.send(.appHiddenChanged(pid, isHidden: true))
+    let effects = state.send(.appHiddenChanged(pid, isHidden: false))
+    #expect(
+      placements(in: effects) == [
+        window(1): .frame(Rect(x: 0, y: 0, width: 500, height: 600)),
+        window(2): .frame(Rect(x: 500, y: 0, width: 500, height: 600)),
+      ])
+  }
+
+  @Test(arguments: [
+    (Event.sessionChanged(isActive: false), Event.sessionChanged(isActive: true)),
+    (.accessibilityChanged(isGranted: false), .accessibilityChanged(isGranted: true)),
+  ])
+  func resumingPlacesAndFocusesEveryWindowAgain(_ pause: Event, _ resume: Event) {
+    var state = CoreState.make(windows: [1, 2])
+    state.send(pause)
+    let effects = state.send(resume)
+    #expect(effects.contains(.app(pid, .snapshot)))
+    #expect(effects.contains(.app(pid, .focus(window(2), state.revision))))
+    #expect(
+      placements(in: effects) == [
+        window(1): .frame(Rect(x: 0, y: 0, width: 500, height: 600)),
+        window(2): .frame(Rect(x: 500, y: 0, width: 500, height: 600)),
+      ])
+  }
+
   @Test func appTerminationRemovesItsWindows() {
     var state = CoreState.make(windows: [1, 2])
     state.send(.appTerminated(pid))

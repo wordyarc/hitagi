@@ -33,6 +33,31 @@ struct FloatingFocusTests {
     #expect(state.focusedWindow == window(1))
   }
 
+  @Test func directionalFocusBetweenFloatingWindowsPrefersWindowsInLine() throws {
+    var state = CoreState.make()
+    for (raw, x, y): (UInt32, Double, Double) in [
+      (1, 100, 250), (2, 200, 350), (3, 350, 250), (4, 100, 450),
+    ] {
+      state.send(
+        .windowCreated(
+          info(raw, frame: Rect(x: x, y: y, width: 100, height: 100), subrole: "AXDialog")))
+    }
+    try state.run("focus --window-id 1")
+    try state.run("focus up")
+    #expect(state.focusedWindow == window(1))
+    try state.run("focus right")
+    #expect(state.focusedWindow == window(3))
+    try state.run("focus --window-id 1")
+    try state.run("focus down")
+    #expect(state.focusedWindow == window(4))
+  }
+
+  @Test func minimizedWindowsAreNotFocusedByKind() throws {
+    var state = try stateWithFloatingWindow()
+    state.send(.windowMinimizedChanged(window(3), isMinimized: true))
+    #expect(try state.result(of: "focus floating") == .failure(.noWindowToFocus(.floating)))
+  }
+
   @Test func aMissingKindFails() throws {
     var state = CoreState.make(windows: [1])
     let effects = state.send(.hotkeyPressed(Hotkey(.option, .space)))

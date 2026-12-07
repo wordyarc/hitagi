@@ -236,10 +236,20 @@ struct TabTests {
     #expect(kept.presentation.tabBars.map(\.tabs.count) == [1])
   }
 
+  @Test func aFullscreenWindowHidesTheBar() throws {
+    var state = try tabbed([1, 2])
+    try state.run("fullscreen")
+    #expect(state.presentation.tabBars.isEmpty)
+    try state.run("fullscreen")
+    #expect(state.presentation.tabBars.count == 1)
+  }
+
   @Test func retitledWindowsRetitleTheirTabs() throws {
     var state = try tabbed([1, 2])
     state.send(.windowTitleChanged(window(1), "Notes"))
     #expect(state.presentation.tabBars.first?.tabs.first?.title == "Notes")
+    state.send(.windowTitleChanged(window(1), ""))
+    #expect(state.presentation.tabBars.first?.tabs.first?.title == "Example")
   }
 
   @Test func containerLayoutNeedsTheTreeLayout() throws {
@@ -267,6 +277,13 @@ struct SelectionTests {
         == SelectionOutline(
           frame: Rect(x: 500, y: 0, width: 500, height: 600), windows: [window(2), window(3)]))
     try state.run("focus child")
+    #expect(state.presentation.selection == nil)
+  }
+
+  @Test func aFullscreenWindowHidesTheSelection() throws {
+    var state = try nested()
+    try state.run("focus parent")
+    try state.run("fullscreen")
     #expect(state.presentation.selection == nil)
   }
 

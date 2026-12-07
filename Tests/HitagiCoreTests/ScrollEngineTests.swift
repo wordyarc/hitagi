@@ -258,16 +258,18 @@ struct ScrollEngineTests {
   }
 
   @Test func draggingTheLeftEdgeKeepsTheRightEdgeInPlace() {
-    let all = context([1, 2], recent: [2])
-    var layout = strip([[1], [2]])
+    let all = context([1, 2, 3], recent: [2])
+    var layout = strip([[1], [2], [3]], width: 0.3)
     layout.arrange(all)
-    let laidOut = Rect(x: 505, y: 0, width: 495, height: 600)
+    let laidOut = Rect(x: 303, y: 0, width: 293, height: 600)
+    #expect(layout.frames(all)[window(2)] == laidOut)
     layout.resize(
-      window(2), from: laidOut, to: Rect(x: 405, y: 0, width: 595, height: 600),
+      window(2), from: laidOut, to: Rect(x: 203, y: 0, width: 393, height: 600),
       laidOutAt: laidOut, context: all)
     layout.arrange(all)
-    #expect(layout.frames(all)[window(2)] == Rect(x: 405, y: 0, width: 595, height: 600))
-    #expect(layout.frames(all)[window(1)]?.maxX == 395)
+    #expect(layout.frames(all)[window(2)] == Rect(x: 203, y: 0, width: 393, height: 600))
+    #expect(layout.frames(all)[window(1)]?.maxX == 193)
+    #expect(layout.frames(all)[window(3)]?.minX == 606)
   }
 
   @Test func swappingAndPruningKeepTheViewOnItsColumn() {

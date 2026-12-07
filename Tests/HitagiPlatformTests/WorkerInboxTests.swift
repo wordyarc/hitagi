@@ -42,6 +42,8 @@ struct WorkerInboxTests {
     inbox.add(.place(first, .frame(frame), Revision(rawValue: 1)))
     inbox.add(.place(second, .frame(frame), Revision(rawValue: 1)))
     inbox.add(.close(first))
+    inbox.add(.close(first))
+    inbox.add(.close(second))
     inbox.discard(second)
     let batch = inbox.take()
     #expect(batch.shown.isEmpty)

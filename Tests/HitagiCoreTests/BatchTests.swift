@@ -66,6 +66,19 @@ struct BatchReduceTests {
     #expect(effects.contains { if case .app(_, .focus(window(1), _)) = $0 { true } else { false } })
   }
 
+  @Test func windowsGoneByTheEndOfABatchAreNotPlaced() {
+    var state = CoreState.make(windows: [1])
+    let effects = reduce(
+      &state,
+      [
+        .windowCreated(info(2)),
+        .windowFrameObserved(
+          window(1), Rect(x: 0, y: 0, width: 500, height: 600), afterRevision: state.revision),
+        .windowDestroyed(window(2)),
+      ])
+    #expect(placements(in: effects)[window(2)] == nil)
+  }
+
   @Test func aBatchPlacesEachWindowOnceWhereItEnds() throws {
     var state = CoreState.make(windows: [1, 2])
     var batched = state

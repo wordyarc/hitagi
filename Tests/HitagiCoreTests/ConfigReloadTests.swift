@@ -44,6 +44,28 @@ struct ConfigReloadTests {
     #expect(state.configErrors == errors)
   }
 
+  @Test func reloadingWithoutTheCurrentModeReturnsToMain() throws {
+    var state = CoreState.make()
+    try state.run("mode service")
+    let config = gaplessConfig.with { $0.modes.removeAll { $0.name == serviceMode } }
+    let effects = state.send(.configLoaded(config))
+    #expect(state.mode == ModeName.main)
+    #expect(effects.contains(.registerHotkeys(config.bindings(in: ModeName.main).map(\.hotkey))))
+  }
+
+  @Test func reloadingMovesHiddenWorkspacesToTheirNewMonitor() throws {
+    var state = CoreState.make(monitors: [mainMonitor, rightMonitor], windows: [1])
+    try state.run("move-to-workspace web")
+    state.send(
+      .configLoaded(
+        gaplessConfig.with { $0.workspaces = [WorkspaceSettings(name: "web", monitor: .secondary)] }
+      ))
+    #expect(state.workspaces["web"]?.monitor == rightMonitor.id)
+    try state.run("workspace web")
+    #expect(state.visibleWorkspaces[rightMonitor.id] == "web")
+    #expect(state.frame(of: 1) == Rect(x: 1000, y: 0, width: 800, height: 600))
+  }
+
   @Test func theMenuBarFollowsTheReloadedConfig() {
     var state = CoreState.make()
     #expect(state.presentation.status.menuBar == .workspace)

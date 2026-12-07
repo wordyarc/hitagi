@@ -58,7 +58,7 @@ struct DragTests {
   @Test func resizingAFullscreenWindowSnapsBack() throws {
     var state = CoreState.make(windows: [1, 2])
     try state.run("fullscreen")
-    let effects = state.drag(2, to: Rect(x: 0, y: 0, width: 800, height: 600))
+    let effects = state.drag(2, to: Rect(x: 200, y: 0, width: 800, height: 600))
     #expect(
       placements(in: effects) == [window(2): .frame(Rect(x: 0, y: 0, width: 1000, height: 600))])
     try state.run("fullscreen")
