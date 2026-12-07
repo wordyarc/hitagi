@@ -1,9 +1,7 @@
-<h1>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/hitagi-lockup-dark.svg">
-    <img src="docs/logo/hitagi-lockup.svg" alt="hitagi" height="80">
-  </picture>
-</h1>
+![hitagi Logo (Light)](docs/logo/hitagi-lockup.svg#gh-light-mode-only)
+![hitagi Logo (Dark)](docs/logo/hitagi-lockup-dark.svg#gh-dark-mode-only)
+
+---
 
 [![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138.svg?logo=swift&logoColor=white)](https://www.swift.org)
 [![macOS 15+](https://img.shields.io/badge/macOS-15%2B-000000.svg?logo=apple)](https://www.apple.com/macos/)
