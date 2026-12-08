@@ -19,10 +19,11 @@ style = "names"  # "names" or "icon"
 
 # The workspaces it names:
 #   "focused"         the focused workspace;
-#   "visible"         the workspace on each monitor, those without focus dimmed;
-#   "all-by-monitor"  every workspace, in a group per monitor in focus-monitor
-#                     order: the focused one filled, others on screen plain,
-#                     hidden ones dimmed;
+#   "visible"         the workspaces on screen, one per monitor left to right,
+#                     those without focus dimmed;
+#   "all-by-monitor"  every workspace, in a group per monitor left to right:
+#                     the focused one filled, others on screen plain, hidden
+#                     ones dimmed;
 #   "all-by-name"     every workspace in one row by name: the focused one
 #                     filled, others on screen outlined, hidden ones dimmed.
 # Every workspace is one with windows, on screen or persistent.
