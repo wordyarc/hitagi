@@ -556,11 +556,11 @@ actor AppWorker {
     for placement in batch.shown where !place(placement) {
       unapplied.append(placement)
     }
-    if let focus = batch.focus {
-      focusWindow(focus)
-    }
     for placement in batch.hidden where !place(placement) {
       unapplied.append(placement)
+    }
+    if let focus = batch.focus {
+      focusWindow(focus)
     }
     if restoresEnhancedInterface, responsiveness.isResponsive {
       try? element.set(AX.enhancedUserInterfaceAttribute, to: true as CFBoolean)
