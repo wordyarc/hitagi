@@ -1,12 +1,12 @@
 # Configuration
 
-hitagi reads `~/.config/hitagi/hitagi.toml`, or `$XDG_CONFIG_HOME/hitagi/hitagi.toml` if that variable is
+Hitagi reads `~/.config/hitagi/hitagi.toml`, or `$XDG_CONFIG_HOME/hitagi/hitagi.toml` if that variable is
 set, and applies the file each time you save it. The Open Config menu item creates the file from a
-commented template. Without the file, hitagi runs on the built-in defaults with the `hitagi` preset.
+commented template. Without the file, Hitagi runs on the built-in defaults with the `hitagi` preset.
 
-hitagi opened from the Finder or at login doesn't see variables from your shell profile, so
+Hitagi opened from the Finder or at login doesn't see variables from your shell profile, so
 `XDG_CONFIG_HOME` set there has no effect. To keep the config elsewhere, such as in a dotfiles
-repository, link it into place. hitagi follows the link and applies the file on each save, but reads
+repository, link it into place. Hitagi follows the link and applies the file on each save, but reads
 presets from `presets/` next to the link.
 
 ```sh
@@ -15,16 +15,16 @@ ln -s ~/dotfiles/hitagi.toml ~/.config/hitagi/hitagi.toml
 ```
 
 `--config <path>` reads another file for one launch only: `open -a Hitagi --args --config <path>` passes
-it only if hitagi isn't running, and Launch at Login starts hitagi without it.
+it only if Hitagi isn't running, and Launch at Login starts Hitagi without it.
 
-If an entry is invalid, hitagi skips it, applies the rest of the file and shows a warning in the menu
-bar. If the file has a TOML syntax error, hitagi keeps the config it is running; at launch, that is the
+If an entry is invalid, Hitagi skips it, applies the rest of the file and shows a warning in the menu
+bar. If the file has a TOML syntax error, Hitagi keeps the config it is running; at launch, that is the
 built-in defaults with the `hitagi` preset. The menu shows the first error, and `hitagi-cli config show`
 prints all of them with their line and column.
 
 ## Layers and presets
 
-hitagi builds its settings from three layers. The built-in defaults come first, a preset is applied over
+Hitagi builds its settings from three layers. The built-in defaults come first, a preset is applied over
 them, and your file is applied over the preset. Put only the values you change in your file: a copied
 default would override the preset.
 
@@ -34,6 +34,33 @@ default would override the preset.
 | Bindings | by hotkey, see [`[mode.<name>]`](#modename) |
 | `[[rule]]` | added after the preset's rules |
 | Everything else, arrays included | replaced |
+
+For example, with the default preset and this file:
+
+```toml
+gaps = 12
+
+[layout.master]
+master-size = "60%"
+
+[layout.scroll]
+preset-column-widths = ["50%", "100%"]
+
+[mode.main.binding]
+alt-enter = "exec open -a Terminal"
+alt-e = "unbind"
+```
+
+| Setting | Defaults | `hitagi` preset | Your file | In use |
+| --- | --- | --- | --- | --- |
+| `gaps` | `0` | `8` | `12` | `12` |
+| `layout.master.master-position` | `"left"` | `"auto"` | — | `"auto"` |
+| `layout.master.master-size` | `"55%"` | — | `"60%"` | `"60%"` |
+| `layout.scroll.preset-column-widths` | `["33.333%", "50%", "66.667%"]` | — | `["50%", "100%"]` | `["50%", "100%"]` |
+| `alt-e` in `main` | — | `"workspace E"` | `"unbind"` | unbound |
+| `alt-enter` in `main` | — | — | `"exec open -a Terminal"` | `"exec open -a Terminal"` |
+
+Loading and reloading are described in [architecture.md](architecture.md#configuration).
 
 ### Presets
 
@@ -47,7 +74,7 @@ default would override the preset.
 | `"niri"` | `"scroll"` | `16` | `main` | |
 
 A preset named after a window manager binds that window manager's default hotkeys, with Alt as the
-modifier key. Hotkeys without a hitagi counterpart stay unbound; `hitagi-cli config preset <name>`
+modifier key. Hotkeys without a Hitagi counterpart stay unbound; `hitagi-cli config preset <name>`
 prints the preset with a comment that lists them. `hitagi` binds AeroSpace's.
 
 A file `presets/<name>.toml` next to the config file adds preset `<name>`; select it with
@@ -60,7 +87,7 @@ mkdir -p ~/.config/hitagi/presets
 hitagi-cli config preset hitagi > ~/.config/hitagi/presets/mine.toml
 ```
 
-If the selected preset doesn't exist or has a TOML syntax error, hitagi shows a warning and uses
+If the selected preset doesn't exist or has a TOML syntax error, Hitagi shows a warning and uses
 `hitagi`.
 
 ```sh
@@ -97,7 +124,7 @@ startup-commands = ["exec open -a Terminal", "workspace 1"]
 
 | Key | Values | Default |
 | --- | --- | --- |
-| `style` | `"names"`: workspace names; `"icon"`: hitagi's icon | `"names"` |
+| `style` | `"names"`: workspace names; `"icon"`: Hitagi's icon | `"names"` |
 | `workspaces` | a value below for any number of monitors, or a table of `single-monitor` and `multi-monitor` | `{ single-monitor = "focused", multi-monitor = "all-by-monitor" }` |
 
 | `workspaces` | The label shows |
@@ -111,10 +138,10 @@ startup-commands = ["exec open -a Terminal", "workspace 1"]
 layout, the workspace's columns follow the names. `workspaces` and the columns apply only to `"names"`.
 Any mode other than `main` is shown by name with either style.
 
-An icon reports a problem, before the names or in place of hitagi's icon: a warning sign when the config
-has errors or hitagi lacks the Accessibility permission, and a shield while Secure Input is on. Secure
+An icon reports a problem, before the names or in place of Hitagi's icon: a warning sign when the config
+has errors or Hitagi lacks the Accessibility permission, and a shield while Secure Input is on. Secure
 Input blocks every hotkey; a password field or a terminal's Secure Keyboard Entry turns it on. While
-hitagi is paused, the label is only a pause icon.
+Hitagi is paused, the label is only a pause icon.
 
 ### `[layout]`
 
@@ -203,7 +230,7 @@ hotkey takes its key combination away from every app.
   - `tab`, `space`, `enter` (also `return`), `escape` (also `esc`), `backspace`, `forwardDelete`
   - `left`, `right`, `up`, `down`, `home`, `end`, `pageUp`, `pageDown`
 
-While hitagi is paused, only bindings that run `enable` work. To pause and resume from the keyboard,
+While Hitagi is paused, only bindings that run `enable` work. To pause and resume from the keyboard,
 bind `enable toggle`.
 
 ### `[[rule]]`
@@ -220,10 +247,10 @@ A rule matches a window when all of its keys except `action` match, so a rule wi
 every window. Matching is case-sensitive; start a `title` pattern with `(?i)` to ignore case. All
 matching rules apply in order, and when their actions conflict, the last one wins.
 
-Rules apply once, when hitagi first sees a window. Many apps open a window before they set its title, so
+Rules apply once, when Hitagi first sees a window. Many apps open a window before they set its title, so
 a `title` rule may not match.
 
-`hitagi-cli query apps` lists running apps with their names and bundle IDs. hitagi doesn't show
+`hitagi-cli query apps` lists running apps with their names and bundle IDs. Hitagi doesn't show
 subroles; Accessibility Inspector, which comes with Xcode, does.
 
 ```toml
@@ -251,7 +278,7 @@ the value after the current one, so a single value sets it.
 | `<toggle>` | `on`, `off` or `toggle`; `toggle` when omitted |
 
 `exec` passes the rest of the command, up to a `;` outside quotes, to `/bin/sh -c` as written, so quotes
-must be paired; to run several shell commands, join them with `&&`. hitagi adds `hitagi-cli` and
+must be paired; to run several shell commands, join them with `&&`. Hitagi adds `hitagi-cli` and
 Homebrew to `PATH`, but doesn't load your shell profile. To use double quotes in a command, write the
 TOML value as a literal string: `alt-c = 'exec open -a "System Settings"'`.
 
@@ -277,7 +304,7 @@ TOML value as a literal string: `alt-c = 'exec open -a "System Settings"'`.
 | `mode <name>` | switch the binding mode |
 | `exec <command>` | run a shell command |
 | `reload-config` | reload the config |
-| `enable <toggle>` | resume or pause hitagi; the argument is required |
+| `enable <toggle>` | resume or pause Hitagi; the argument is required |
 
 ### `master` only
 
