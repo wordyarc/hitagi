@@ -2,8 +2,9 @@
 
 This document explains how Hitagi is built and why. It is for contributors and for anyone who writes
 presets or scripts against `hitagi-cli`. Settings and commands are described in
-[configuration.md](configuration.md). Core and Platform below mean the `HitagiCore` and
-`HitagiPlatform` modules.
+[configuration.md](configuration.md). Why Hitagi is fast, how its threads hand work to each other and
+the rules for Accessibility code are in [performance.md](performance.md). Core and Platform below mean
+the `HitagiCore` and `HitagiPlatform` modules.
 
 ## Overview
 
@@ -68,8 +69,8 @@ flowchart LR
    hotkey is drained right away, in its own handler.
 2. `reduce(&state, events)` applies the batch to `CoreState` and returns `Effect`s. Layout and
    diffing run at the end of the batch, and also before a frame, focus or mouse event if earlier
-   events changed something. `coalesce` keeps only the last focus request, hotkey registration and
-   config reload.
+   events changed something. `coalesce` keeps only the last focus request, hotkey registration,
+   config reload and reload report, and one re-read of windows per app.
 3. `EventLoop` publishes a snapshot of the state for IPC queries, hands the effects to their
    destinations and shows the new `Presentation`.
 4. `WorkerPool` sends each app its own effects. `AppWorker.submit` only stores them and returns;
@@ -94,12 +95,13 @@ sequenceDiagram
   and Mail's thread
     M->>M: AX: hide the Mail window
   end
-  S--)R: observed focus and frames (next batch)
+  S--)R: observed focus (next batch)
 ```
 
 Within one app, new windows are shown before old ones are hidden, so the screen doesn't flash empty.
-Focus comes last, once the windows are in place. Apps work in parallel, so a slow app doesn't delay
-the others.
+Focus comes last: it is the slowest step, and the hidden windows would otherwise wait for the app to
+handle it. Apps work in parallel, so a slow app doesn't delay the others. The frames a worker wrote
+don't come back as events; only a change made by the app or the user does.
 
 ### Events and effects
 
@@ -144,17 +146,21 @@ even in another app, so several quick `focus` commands don't make apps fight ove
 
 ## Threads
 
-| Thread | Runs | Never |
-| --- | --- | --- |
-| main | AppKit (menu bar, overlays), Carbon hotkeys, `NSWorkspace` and display notifications, `reduce`, routing effects | AX calls, waiting for a worker |
-| one per app (`AppWorker`) | every AX call and AX notification of that app, on its own `CFRunLoop` | reading or changing Core's state |
-| `hitagi.ipc` | the socket; queries answered from the published snapshot | AX calls, changing state |
-| `hitagi.utility` | reading and parsing the config, reading the window list, running `exec` commands, saving the session | AX calls |
-| `hitagi.ax` | AX calls not aimed at one app: the global timeout, polling the Accessibility permission, activating Hitagi itself when no window should have focus | AX calls to apps |
+| Thread | QoS | Runs | Never |
+| --- | --- | --- | --- |
+| main | user-interactive | AppKit (menu bar, overlays), Carbon hotkeys, `NSWorkspace` and display notifications, `reduce`, routing effects, timers for secure input and the window list | AX calls, waiting for a worker |
+| one per app (`AppWorker`) | user-interactive | every AX call and AX notification of that app, on its own `CFRunLoop` | reading or changing Core's state |
+| `hitagi.ipc` | user-initiated | the socket; queries answered from the published snapshot | AX calls, changing state |
+| `hitagi.ax` | user-initiated | AX calls not aimed at one app: the global timeout, polling the Accessibility permission, activating Hitagi itself when no window should have focus | AX calls to apps |
+| `hitagi.overlays` | user-initiated | reading which windows are on screen, so an overlay appears only once a window it belongs to is shown | AX calls |
+| `hitagi.utility` | utility | reading and parsing the config, reading the window list, running `exec` commands, saving the session | AX calls |
+| `hitagi.recorder` | utility | writing events to the file given with `--record`; exists only with that flag | AX calls |
 
 `AppWorker` is an actor whose executor runs jobs on the worker's thread through its run loop, so the
 AX notification callbacks and the actor share one thread. An AX element never leaves its worker:
-everywhere else, a window is a `WindowID`.
+everywhere else, a window is a `WindowID`. Why the threads are split this way and how work crosses
+between them is explained in [performance.md](performance.md#threads); the rules for AX code are in
+[Rules for Accessibility code](performance.md#rules-for-accessibility-code).
 
 ## Workspaces, hiding and monitors
 
@@ -289,11 +295,12 @@ workspaces.
 ## Failures
 
 - **An app that hangs.** AX calls time out after 0.5 s; the timeout is set on each app element and on
-  the system-wide element. After a timeout, the worker stops writing to the app, keeps only the latest
-  placement for each window and drops focus requests. It probes the app after 0.5, 1, 2, 4 and 8 s,
-  then every 8 s, and right away when the app sends an AX notification. When the app answers, the
-  worker applies the latest placements and re-reads its windows. The main thread and other apps
-  aren't affected.
+  the system-wide element. After a timeout, the worker skips the placements left in the batch. From
+  the next batch on, it makes no calls to the app: it keeps only the latest placement for each window
+  and drops focus requests, so later switches don't wait for the timeout again. It probes the app
+  after 0.5, 1, 2, 4 and 8 s, then every 8 s, and right away when the app sends an AX notification.
+  When the app answers, the worker re-reads its windows and applies the latest placements. The main
+  thread and other apps aren't affected.
 - **The Accessibility permission is revoked.** Hitagi checks the permission every 2 s. Without it, all
   workers stop, Core stops producing window effects, and the menu bar shows a warning. Hidden windows
   stay in their corners, because nothing can move them without the permission. When it returns, the
@@ -340,7 +347,8 @@ that the client runs as the same user.
   Each `reduce` and each worker batch is also a signpost interval for Instruments.
 - **`hitagi-cli debug latency`** prints percentiles for each stage of a hotkey: the delay before its
   handler runs, `reduce`, the wait in a worker's inbox, applying the batch, and the total until the
-  last worker is done. `--reset` clears the samples.
+  last worker is done. `--reset` clears the samples. How to measure without misleading numbers is in
+  [performance.md](performance.md#measuring).
 
 Two launch flags help too. Quit Hitagi first: `open -a Hitagi --args …` passes arguments only when it
 launches the app.

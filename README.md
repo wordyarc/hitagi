@@ -163,7 +163,9 @@ swift test
 scripts/build-app.sh  # debug build: Hitagi Debug.app, with its own bundle ID and permissions
 ```
 
-Launched with `--observe-only`, Hitagi tracks windows without moving them and registers no hotkeys.
+Launched with `--observe-only`, Hitagi tracks windows without moving them and registers no hotkeys. How
+Hitagi is built is described in [docs/architecture.md](docs/architecture.md). Why it is fast and the
+rules for Accessibility code are in [docs/performance.md](docs/performance.md).
 
 ## Acknowledgements
 
