@@ -10,7 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private static let menuBarIcon = {
     let image =
       NSImage(data: Data(PackageResources.MenuBarIcon_svg))
-      ?? NSImage(systemSymbolName: "square.rightthird.inset.filled", accessibilityDescription: nil)!
+      ?? NSImage(systemSymbolName: "character.ja", accessibilityDescription: nil)!
     image.isTemplate = true
     image.accessibilityDescription = "Hitagi"
     return image

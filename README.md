@@ -1,5 +1,5 @@
-![hitagi Logo (Light)](docs/logo/hitagi-lockup.svg#gh-light-mode-only)
-![hitagi Logo (Dark)](docs/logo/hitagi-lockup-dark.svg#gh-dark-mode-only)
+![hitagi Logo (Light)](docs/logo/hitagi-logo-light.svg#gh-light-mode-only)
+![hitagi Logo (Dark)](docs/logo/hitagi-logo-dark.svg#gh-dark-mode-only)
 
 ---
 
