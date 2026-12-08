@@ -10,6 +10,13 @@ die() {
 
 cd "$(dirname "$0")/.."
 
+environment='repos/{owner}/{repo}/environments/release'
+gh api --method PUT "$environment" --input - >/dev/null <<'JSON'
+{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
+JSON
+[[ -n $(gh api "$environment/deployment-branch-policies" --jq '.branch_policies[] | select(.type == "tag" and .name == "v*")') ]] ||
+  gh api --method POST "$environment/deployment-branch-policies" -f name='v*' -f type=tag >/dev/null
+
 identity=ashenarx-development
 password=$(uuidgen)
 certificate=$(PASSWORD=$password swift - "$identity" <<'SWIFT'
@@ -50,7 +57,7 @@ SWIFT
 ) || die "cannot export the signing identity $identity"
 
 secret() {
-  printf '%s' "$2" | gh secret set "$1"
+  printf '%s' "$2" | gh secret set "$1" --env release
 }
 
 secret CODESIGN_CERTIFICATE "$certificate"
