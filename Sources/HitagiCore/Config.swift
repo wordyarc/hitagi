@@ -126,7 +126,7 @@ public enum MenuBarStyle: String, Hashable, Sendable, Codable, CaseIterable {
 public enum MenuBarWorkspaces: String, Hashable, Sendable, Codable, CaseIterable {
   case focused
   case visible
-  case all
+  case allByMonitor = "all-by-monitor"
   case allByName = "all-by-name"
 }
 
@@ -251,6 +251,6 @@ extension Config {
     windowRules: [],
     startupCommands: [],
     menuBar: MenuBarSettings(
-      style: .names, singleMonitorWorkspaces: .focused, multiMonitorWorkspaces: .all)
+      style: .names, singleMonitorWorkspaces: .focused, multiMonitorWorkspaces: .allByMonitor)
   )
 }

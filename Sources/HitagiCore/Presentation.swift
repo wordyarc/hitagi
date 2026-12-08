@@ -151,11 +151,11 @@ extension CoreState {
     let spansMonitors = monitors.count > 1
     let groups: [WorkspaceGroup]
     switch config.menuBar.workspaces(monitorCount: monitors.count) {
-    case .all where !monitors.isEmpty:
+    case .allByMonitor where !monitors.isEmpty:
       let inlined = monitors.map { monitor in
         WorkspaceGroup(
           monitorName: spansMonitors ? monitor.name : nil,
-          workspaces: listedWorkspaceNames(on: monitor.id).map { name in
+          workspaces: sortedWorkspaceNames(on: monitor.id).map { name in
             indicator(
               name, focused: .filled, visible: .plain,
               scroll: scrollStatus(of: name, arranged: arranged))
@@ -174,11 +174,11 @@ extension CoreState {
       groups = [
         WorkspaceGroup(
           monitorName: nil,
-          workspaces: listedWorkspaceNames().map { name in
+          workspaces: sortedWorkspaceNames().map { name in
             indicator(name, focused: .filled, visible: .outlined)
           })
       ]
-    case .focused, .visible, .all:
+    case .focused, .visible, .allByMonitor:
       groups = [
         WorkspaceGroup(
           monitorName: nil,
@@ -186,12 +186,6 @@ extension CoreState {
       ]
     }
     return (groups, scrollStatus(of: focusedWorkspace, arranged: arranged))
-  }
-
-  private func listedWorkspaceNames(on monitor: MonitorID? = nil) -> [WorkspaceName] {
-    sortedWorkspaceNames(on: monitor).filter { name in
-      name == focusedWorkspace || isVisible(name) || workspaces[name]?.isEmpty == false
-    }
   }
 
   private func indicator(

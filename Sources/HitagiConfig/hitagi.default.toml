@@ -18,20 +18,22 @@ startup-commands = []  # commands run once at launch, e.g. ["exec open -a Termin
 style = "names"  # "names" or "icon"
 
 # The workspaces it names:
-#   "focused"      the focused workspace;
-#   "visible"      the workspace on each monitor, those without focus dimmed;
-#   "all"          every workspace with windows: the focused one filled, others
-#                  on screen plain, hidden ones dimmed; with several monitors,
-#                  in a group per monitor in focus-monitor order;
-#   "all-by-name"  every workspace with windows by name: the focused one filled,
-#                  others on screen outlined, hidden ones dimmed.
+#   "focused"         the focused workspace;
+#   "visible"         the workspace on each monitor, those without focus dimmed;
+#   "all-by-monitor"  every workspace, in a group per monitor in focus-monitor
+#                     order: the focused one filled, others on screen plain,
+#                     hidden ones dimmed;
+#   "all-by-name"     every workspace in one row by name: the focused one
+#                     filled, others on screen outlined, hidden ones dimmed.
+# Every workspace is one with windows, on screen or persistent.
 # A string applies with any number of monitors; a table sets single-monitor and
 # multi-monitor apart, and a key it leaves out keeps its value.
-# In the scroll layout "all" puts each visible workspace's columns after its
-# name and shows more than three off screen on a side as a count; the others
-# put the focused workspace's columns after all the names. The outline holds
+# In the scroll layout "all-by-monitor" puts each visible workspace's columns
+# after its name and shows more than three off screen on a side as a count; the
+# others put the focused workspace's columns after all the names, and with one
+# monitor that is all that tells the two "all-" choices apart. The outline holds
 # the columns in view, the solid one has focus.
-workspaces = { single-monitor = "focused", multi-monitor = "all" }
+workspaces = { single-monitor = "focused", multi-monitor = "all-by-monitor" }
 
 # Commands and mouse resizing override, on one workspace, its layout and, in
 # the master layout, master-size, master-count and master-position. An override

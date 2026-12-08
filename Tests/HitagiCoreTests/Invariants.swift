@@ -49,8 +49,12 @@ struct SessionFuzzer {
       $0.layout.master.count = Int(seed % 3) + 1
       $0.layout.tree.normalizes = seed.isMultiple(of: 2)
       $0.workspaces =
-        seed.isMultiple(of: 3) ? [WorkspaceSettings(name: "3", monitor: .secondary)] : []
-      $0.menuBar.singleMonitorWorkspaces = seed % 4 == 1 ? .all : .focused
+        seed.isMultiple(of: 3)
+        ? [WorkspaceSettings(name: "3", monitor: .secondary, isPersistent: seed.isMultiple(of: 9))]
+        : []
+      $0.menuBar.singleMonitorWorkspaces =
+        [.focused, .allByMonitor, .focused, .allByName][Int(seed % 4)]
+      $0.menuBar.multiMonitorWorkspaces = seed % 5 == 4 ? .allByName : .allByMonitor
     }
   }
 
@@ -298,19 +302,30 @@ private func checkHiddenWindows(in state: CoreState, comment: Comment) {
 }
 
 private func checkMenuBar(in state: CoreState, comment: Comment) {
-  guard !state.monitors.isEmpty,
-    state.config.menuBar.workspaces(monitorCount: state.monitors.count) == .all
-  else { return }
+  let choice = state.config.menuBar.workspaces(monitorCount: state.monitors.count)
+  guard !state.monitors.isEmpty, choice == .allByMonitor || choice == .allByName else { return }
   let status = state.presentation.status
   let listed = status.groups.flatMap(\.workspaces)
   let names = listed.map(\.name)
   let occupied = state.workspaces.filter { !$0.value.isEmpty }.keys
+  let existing = Set(occupied).union(state.visibleWorkspaces.values)
+    .union(state.config.persistentWorkspaces)
+  #expect(Set(names).count == names.count, comment)
+  #expect(Set(names) == existing, comment)
+  #expect(listed.filter { $0.emphasis == .filled }.map(\.name) == [state.focusedWorkspace], comment)
+  #expect(listed.allSatisfy { ($0.emphasis == .dimmed) == !$0.isVisible }, comment)
+  guard choice == .allByMonitor else {
+    #expect(status.groups.map(\.monitorName) == [nil], comment)
+    #expect(names == names.sorted(), comment)
+    #expect(
+      listed.filter { $0.emphasis == .outlined }.map(\.name)
+        == names.filter { state.isVisible($0) && $0 != state.focusedWorkspace }, comment)
+    #expect(listed.allSatisfy { $0.scroll == nil }, comment)
+    return
+  }
   let monitorNames = state.monitors.count > 1 ? state.monitors.map(\.name) : [nil]
   #expect(status.groups.map(\.monitorName) == monitorNames, comment)
   #expect(status.groups.allSatisfy { !$0.workspaces.isEmpty }, comment)
-  #expect(Set(names).count == names.count, comment)
-  #expect(Set(names) == Set(occupied).union(state.visibleWorkspaces.values), comment)
-  #expect(listed.filter { $0.emphasis == .filled }.map(\.name) == [state.focusedWorkspace], comment)
   #expect(status.scroll == nil, comment)
   for workspace in listed where workspace.scroll != nil {
     #expect(workspace.isVisible, comment)

@@ -61,7 +61,7 @@ struct ConfigFileFormatTests {
     #expect(
       base.menuBar
         == MenuBarSettings(
-          style: .names, singleMonitorWorkspaces: .focused, multiMonitorWorkspaces: .all))
+          style: .names, singleMonitorWorkspaces: .focused, multiMonitorWorkspaces: .allByMonitor))
   }
 
   @Test(arguments: MenuBarStyle.allCases)
@@ -95,11 +95,12 @@ struct ConfigFileFormatTests {
   @Test func yourFileOverridesThePresetsMenuBarOneSettingAtATime() throws {
     let presets = ["mine": "menu-bar = { style = \"icon\", workspaces = \"visible\" }"]
     let table = try Config(
-      toml: "preset = \"mine\"\nmenu-bar.workspaces.multi-monitor = \"all\"", presets: presets)
+      toml: "preset = \"mine\"\nmenu-bar.workspaces.multi-monitor = \"all-by-monitor\"",
+      presets: presets)
     #expect(
       table.menuBar
         == MenuBarSettings(
-          style: .icon, singleMonitorWorkspaces: .visible, multiMonitorWorkspaces: .all))
+          style: .icon, singleMonitorWorkspaces: .visible, multiMonitorWorkspaces: .allByMonitor))
     let string = try Config(
       toml: "preset = \"mine\"\nmenu-bar.workspaces = \"all-by-name\"", presets: presets)
     #expect(
@@ -109,14 +110,14 @@ struct ConfigFileFormatTests {
   }
 
   @Test func changesShowOnlyTheMonitorCountsAStringChanges() throws {
-    let decoded = try Config.decode(toml: "menu-bar.workspaces = \"all\"")
+    let decoded = try Config.decode(toml: "menu-bar.workspaces = \"all-by-monitor\"")
     #expect(
       decoded.renderChanges(fileName: "hitagi.toml") == """
         # What hitagi.toml changes on top of preset hitagi. `hitagi-cli config preset hitagi`
         # prints the preset, and `hitagi-cli config defaults` the settings under it.
 
         [menu-bar.workspaces]
-        single-monitor = "all"
+        single-monitor = "all-by-monitor"
 
         """)
   }
@@ -741,8 +742,8 @@ struct ConfigFileFormatTests {
     ("[menu-bar]\nshow = \"all\"", 2, 1, "Unknown key 'menu-bar.show'"),
     ("[menu-bar]\nstyle = \"text\"", 2, 9, "'menu-bar.style' must be one of \"names\", \"icon\""),
     (
-      "[menu-bar]\nworkspaces = \"monitors\"", 2, 14,
-      "'menu-bar.workspaces' must be one of \"focused\", \"visible\", \"all\", \"all-by-name\""
+      "[menu-bar]\nworkspaces = \"all\"", 2, 14,
+      "'menu-bar.workspaces' must be one of \"focused\", \"visible\", \"all-by-monitor\", \"all-by-name\""
     ),
     (
       "[menu-bar]\nworkspaces = [\"all\"]", 2, 14,
@@ -754,7 +755,7 @@ struct ConfigFileFormatTests {
     ),
     (
       "[menu-bar.workspaces]\nmulti-monitor = \"both\"", 2, 17,
-      "'menu-bar.workspaces.multi-monitor' must be one of \"focused\", \"visible\", \"all\", \"all-by-name\""
+      "'menu-bar.workspaces.multi-monitor' must be one of \"focused\", \"visible\", \"all-by-monitor\", \"all-by-name\""
     ),
     (
       "[mode.main.binding]\nalt-h = \"focuss left\"", 2, 9,
