@@ -1,5 +1,7 @@
-![hitagi Logo (Light)](docs/logo/hitagi-logo-light.svg#gh-light-mode-only)
-![hitagi Logo (Dark)](docs/logo/hitagi-logo-dark.svg#gh-dark-mode-only)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logo/png/hitagi-logo-dark.png">
+  <img src="docs/logo/png/hitagi-logo-light.png" alt="hitagi" width="420">
+</picture>
 
 ---
 
