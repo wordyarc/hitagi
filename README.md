@@ -65,7 +65,8 @@ rebuild. The Accessibility and `hitagi-cli` steps are the same as above, with `~
 ## Configuration
 
 hitagi reads `~/.config/hitagi/hitagi.toml` (under `$XDG_CONFIG_HOME` if it is set) and applies it on
-save. Open Config in the menu creates the file from a commented template.
+save. Open Config in the menu creates the file from a commented template. Every setting and command is
+described in [docs/configuration.md](docs/configuration.md).
 
 Settings are layered: built-in defaults, a preset, and your file, which holds only what you change.
 Tables merge, bindings merge by hotkey, rules are added, and other values replace the preset's.
@@ -83,7 +84,7 @@ alt-enter = "exec open -a Terminal"
 alt-e = "unbind"  # removes the preset's binding
 
 [[rule]]
-app-name = "Telegram"
+app-name = "Safari"
 action = "workspace web"
 ```
 
