@@ -176,8 +176,7 @@ private struct ConfigDecoder {
       config.startupCommands = try commands(item, "startup-commands", allowsEmpty: true)
       record(["startup-commands"], item)
     case "menu-bar":
-      config.menuBar = try item.choice("menu-bar", MenuBarStyle.allCases.map { ($0.rawValue, $0) })
-      record(["menu-bar"], item)
+      try menuBar(item)
     case "layout":
       try layout(item)
     case "workspace":
@@ -246,6 +245,61 @@ private struct ConfigDecoder {
     default:
       throw ConfigDecodingError(
         "'gaps.outer' must be a number or a table of top, left, bottom and right",
+        at: item.position)
+    }
+  }
+
+  private mutating func menuBar(_ item: TOMLItem) throws(ConfigDecodingError) {
+    for entry in try item.table("menu-bar").entries {
+      let path = ["menu-bar", entry.key]
+      do throws(ConfigDecodingError) {
+        switch entry.key {
+        case "style":
+          config.menuBar.style = try entry.item.choice(
+            path.dotted, MenuBarStyle.allCases.map { ($0.rawValue, $0) })
+          record(path, entry.item)
+        case "workspaces":
+          try menuBarWorkspaces(entry.item, at: path)
+        default:
+          throw ConfigDecodingError("Unknown key '\(path.dotted)'", at: entry.position)
+        }
+      } catch {
+        report(error)
+      }
+    }
+  }
+
+  private mutating func menuBarWorkspaces(_ item: TOMLItem, at path: [String])
+    throws(ConfigDecodingError)
+  {
+    let options = MenuBarWorkspaces.allCases.map { ($0.rawValue, $0) }
+    switch item.value {
+    case .string:
+      let workspaces = try item.choice(path.dotted, options)
+      config.menuBar.singleMonitorWorkspaces = workspaces
+      config.menuBar.multiMonitorWorkspaces = workspaces
+      record(path + ["single-monitor"], item)
+      record(path + ["multi-monitor"], item)
+    case .table(let table):
+      for entry in table.entries {
+        let entryPath = path + [entry.key]
+        do throws(ConfigDecodingError) {
+          let setting: WritableKeyPath<MenuBarSettings, MenuBarWorkspaces>
+          switch entry.key {
+          case "single-monitor": setting = \.singleMonitorWorkspaces
+          case "multi-monitor": setting = \.multiMonitorWorkspaces
+          default:
+            throw ConfigDecodingError("Unknown key '\(entryPath.dotted)'", at: entry.position)
+          }
+          config.menuBar[keyPath: setting] = try entry.item.choice(entryPath.dotted, options)
+          record(entryPath, entry.item)
+        } catch {
+          report(error)
+        }
+      }
+    default:
+      throw ConfigDecodingError(
+        "'\(path.dotted)' must be a string or a table of single-monitor and multi-monitor",
         at: item.position)
     }
   }

@@ -5,17 +5,28 @@ import Testing
 struct MenuBarTests {
   private typealias Entry = (WorkspaceName, WorkspaceIndicator.Emphasis)
 
-  private static func config(_ style: MenuBarStyle) -> Config {
+  private static func naming(_ workspaces: MenuBarWorkspaces) -> MenuBarSettings {
+    MenuBarSettings(
+      style: .names, singleMonitorWorkspaces: workspaces, multiMonitorWorkspaces: workspaces)
+  }
+
+  private static func config(_ menuBar: MenuBarSettings) -> Config {
     gaplessConfig.with {
-      $0.menuBar = style
+      $0.menuBar = menuBar
       $0.workspaces = ["1", "9"].map { WorkspaceSettings(name: $0, isPersistent: true) }
     }
   }
 
   private static func spread(
-    _ style: MenuBarStyle, monitors: [Monitor], endingOn side: String = "left"
+    _ workspaces: MenuBarWorkspaces, monitors: [Monitor], endingOn side: String = "left"
   ) throws -> [WorkspaceGroup] {
-    var state = CoreState.make(config: config(style), monitors: monitors, windows: [1])
+    try spread(naming(workspaces), monitors: monitors, endingOn: side).presentation.status.groups
+  }
+
+  private static func spread(
+    _ menuBar: MenuBarSettings, monitors: [Monitor], endingOn side: String = "left"
+  ) throws -> CoreState {
+    var state = CoreState.make(config: config(menuBar), monitors: monitors, windows: [1])
     try state.run("workspace 3")
     state.open(2)
     if monitors.count > 1 {
@@ -25,7 +36,7 @@ struct MenuBarTests {
       state.open(4)
       try state.run("focus-monitor \(side)")
     }
-    return state.presentation.status.groups
+    return state
   }
 
   private static func groups(
@@ -42,7 +53,7 @@ struct MenuBarTests {
     }
   }
 
-  @Test func eachStyleListsTheWorkspacesOfTwoMonitorsItsOwnWay() throws {
+  @Test func eachChoiceNamesTheWorkspacesOfTwoMonitorsItsOwnWay() throws {
     let monitors = [mainMonitor, rightMonitor]
     let visible: Set<WorkspaceName> = ["3", "5"]
     #expect(
@@ -54,7 +65,7 @@ struct MenuBarTests {
           focused: "3", visible: visible,
           [("Built-in", [("3", .plain)]), ("External", [("5", .dimmed)])]))
     #expect(
-      try Self.spread(.monitors, monitors: monitors)
+      try Self.spread(.all, monitors: monitors)
         == Self.groups(
           focused: "3", visible: visible,
           [
@@ -62,16 +73,27 @@ struct MenuBarTests {
             ("External", [("2", .dimmed), ("5", .plain)]),
           ]))
     #expect(
-      try Self.spread(.workspaces, monitors: monitors)
+      try Self.spread(.allByName, monitors: monitors)
         == Self.groups(
           focused: "3", visible: visible,
           [(nil, [("1", .dimmed), ("2", .dimmed), ("3", .filled), ("5", .outlined)])]))
-    #expect(try Self.spread(.icon, monitors: monitors).isEmpty)
+  }
+
+  @Test(arguments: MenuBarWorkspaces.allCases)
+  func theIconNamesNoWorkspace(_ workspaces: MenuBarWorkspaces) throws {
+    var menuBar = Self.naming(workspaces)
+    menuBar.style = .icon
+    for monitors in [[mainMonitor], [mainMonitor, rightMonitor]] {
+      let status = try Self.spread(menuBar, monitors: monitors).presentation.status
+      #expect(status.groups.isEmpty)
+      #expect(status.scroll == nil)
+      #expect(status.menuBarStyle == .icon)
+    }
   }
 
   @Test func theFilledWorkspaceFollowsFocusToTheOtherMonitor() throws {
     #expect(
-      try Self.spread(.monitors, monitors: [mainMonitor, rightMonitor], endingOn: "right")
+      try Self.spread(.all, monitors: [mainMonitor, rightMonitor], endingOn: "right")
         == Self.groups(
           focused: "5", visible: ["3", "5"],
           [
@@ -80,17 +102,43 @@ struct MenuBarTests {
           ]))
   }
 
-  @Test(arguments: [MenuBarStyle.focused, .visible, .monitors])
-  func oneMonitorShowsOnlyTheFocusedWorkspace(_ style: MenuBarStyle) throws {
+  @Test(arguments: [naming(.focused), naming(.visible), gaplessConfig.menuBar])
+  func oneMonitorShowsOnlyTheFocusedWorkspace(_ menuBar: MenuBarSettings) throws {
     #expect(
-      try Self.spread(style, monitors: [mainMonitor])
+      try Self.spread(menuBar, monitors: [mainMonitor]).presentation.status.groups
         == Self.groups(focused: "3", visible: ["3"], [(nil, [("3", .plain)])]))
   }
 
-  @Test func oneMonitorStillListsEveryWorkspaceWithWindowsByName() throws {
+  @Test(arguments: [MenuBarWorkspaces.all, .allByName])
+  func oneMonitorListsEveryWorkspaceWithWindowsInOneUnnamedGroup(
+    _ workspaces: MenuBarWorkspaces
+  ) throws {
     #expect(
-      try Self.spread(.workspaces, monitors: [mainMonitor])
+      try Self.spread(workspaces, monitors: [mainMonitor])
         == Self.groups(focused: "3", visible: ["3"], [(nil, [("1", .dimmed), ("3", .filled)])]))
+  }
+
+  @Test func byDefaultASecondMonitorListsEveryWorkspaceWithWindows() throws {
+    #expect(
+      try Self.spread(gaplessConfig.menuBar, monitors: [mainMonitor, rightMonitor])
+        .presentation.status.groups == Self.spread(.all, monitors: [mainMonitor, rightMonitor]))
+  }
+
+  @Test func unpluggingAMonitorSwitchesToTheSingleMonitorChoice() throws {
+    let menuBar = MenuBarSettings(
+      style: .names, singleMonitorWorkspaces: .allByName, multiMonitorWorkspaces: .visible)
+    var state = try Self.spread(menuBar, monitors: [mainMonitor, rightMonitor])
+    #expect(
+      state.presentation.status.groups
+        == Self.groups(
+          focused: "3", visible: ["3", "5"],
+          [("Built-in", [("3", .plain)]), ("External", [("5", .dimmed)])]))
+    state.send(.monitorsChanged([mainMonitor]))
+    #expect(
+      state.presentation.status.groups
+        == Self.groups(
+          focused: "3", visible: ["3"],
+          [(nil, [("1", .dimmed), ("2", .dimmed), ("3", .filled), ("5", .dimmed)])]))
   }
 
   @Test func groupsFollowTheMonitorOrderAndKeepAnEmptyWorkspaceOnScreen() {
@@ -104,27 +152,30 @@ struct MenuBarTests {
   }
 
   @Test func theFocusedWorkspaceIsShownBeforeTheFirstEvent() {
-    let state = CoreState(config: Self.config(.monitors))
+    let state = CoreState(config: Self.config(Self.naming(.all)))
     #expect(
       state.presentation.status.groups
         == Self.groups(focused: "1", visible: [], [(nil, [("1", .plain)])]))
   }
 
-  private static func scrolling(_ style: MenuBarStyle) throws -> Status {
+  private static func scrolling(
+    _ workspaces: MenuBarWorkspaces, monitors: [Monitor] = [mainMonitor, rightMonitor]
+  ) throws -> Status {
     let config = gaplessConfig.with {
       $0.layout.defaultKind = .scroll
-      $0.menuBar = style
+      $0.menuBar = naming(workspaces)
     }
-    var state = CoreState.make(
-      config: config, monitors: [mainMonitor, rightMonitor], windows: [1, 2, 3])
-    try state.run("focus-monitor right")
-    state.open(4)
-    try state.run("focus-monitor left")
+    var state = CoreState.make(config: config, monitors: monitors, windows: [1, 2, 3])
+    if monitors.count > 1 {
+      try state.run("focus-monitor right")
+      state.open(4)
+      try state.run("focus-monitor left")
+    }
     return state.presentation.status
   }
 
   @Test func everyMonitorShowsItsColumnsButOnlyTheFocusedOneMarksAColumn() throws {
-    let status = try Self.scrolling(.monitors)
+    let status = try Self.scrolling(.all)
     var expected = Self.groups(
       focused: "1", visible: ["1", "2"],
       [("Built-in", [("1", .filled)]), ("External", [("2", .plain)])])
@@ -136,9 +187,18 @@ struct MenuBarTests {
     #expect(status.scroll == nil)
   }
 
-  @Test(arguments: [MenuBarStyle.focused, .visible, .workspaces])
-  func otherStylesShowOnlyTheFocusedColumnsAfterTheNames(_ style: MenuBarStyle) throws {
-    let status = try Self.scrolling(style)
+  @Test func oneMonitorPutsTheColumnsRightAfterTheFocusedName() throws {
+    var expected = Self.groups(focused: "1", visible: ["1"], [(nil, [("1", .filled)])])
+    expected[0].workspaces[0].scroll = ScrollStatus(
+      columnCount: 3, visibleColumns: 1..<3, focusedColumn: 2)
+    let status = try Self.scrolling(.all, monitors: [mainMonitor])
+    #expect(status.groups == expected)
+    #expect(status.scroll == nil)
+  }
+
+  @Test(arguments: [MenuBarWorkspaces.focused, .visible, .allByName])
+  func otherChoicesShowOnlyTheFocusedColumnsAfterTheNames(_ workspaces: MenuBarWorkspaces) throws {
+    let status = try Self.scrolling(workspaces)
     #expect(status.groups.allSatisfy { $0.workspaces.allSatisfy { $0.scroll == nil } })
     #expect(status.scroll == ScrollStatus(columnCount: 3, visibleColumns: 1..<3, focusedColumn: 2))
   }

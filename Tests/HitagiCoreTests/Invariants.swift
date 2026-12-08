@@ -50,6 +50,7 @@ struct SessionFuzzer {
       $0.layout.tree.normalizes = seed.isMultiple(of: 2)
       $0.workspaces =
         seed.isMultiple(of: 3) ? [WorkspaceSettings(name: "3", monitor: .secondary)] : []
+      $0.menuBar.singleMonitorWorkspaces = seed % 4 == 1 ? .all : .focused
     }
   }
 
@@ -297,12 +298,15 @@ private func checkHiddenWindows(in state: CoreState, comment: Comment) {
 }
 
 private func checkMenuBar(in state: CoreState, comment: Comment) {
-  guard state.config.menuBar == .monitors, state.monitors.count > 1 else { return }
+  guard !state.monitors.isEmpty,
+    state.config.menuBar.workspaces(monitorCount: state.monitors.count) == .all
+  else { return }
   let status = state.presentation.status
   let listed = status.groups.flatMap(\.workspaces)
   let names = listed.map(\.name)
   let occupied = state.workspaces.filter { !$0.value.isEmpty }.keys
-  #expect(status.groups.map(\.monitorName) == state.monitors.map(\.name), comment)
+  let monitorNames = state.monitors.count > 1 ? state.monitors.map(\.name) : [nil]
+  #expect(status.groups.map(\.monitorName) == monitorNames, comment)
   #expect(status.groups.allSatisfy { !$0.workspaces.isEmpty }, comment)
   #expect(Set(names).count == names.count, comment)
   #expect(Set(names) == Set(occupied).union(state.visibleWorkspaces.values), comment)

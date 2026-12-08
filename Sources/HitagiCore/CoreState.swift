@@ -28,7 +28,8 @@ public struct CoreState: Equatable, Sendable {
     presentation = Presentation(
       status: Status(
         workspace: focusedWorkspace, mode: mode, isEnabled: true, isAccessibilityGranted: true,
-        isSecureInputEnabled: false, configErrors: [], menuBar: config.menuBar, groups: []))
+        isSecureInputEnabled: false, configErrors: [], menuBarStyle: config.menuBar.style,
+        groups: []))
     for name in config.persistentWorkspaces + [focusedWorkspace] {
       ensureWorkspace(name)
     }
@@ -48,7 +49,7 @@ public struct CoreState: Equatable, Sendable {
       isAccessibilityGranted: readiness.isAccessibilityGranted,
       isSecureInputEnabled: isSecureInputEnabled,
       configErrors: configErrors,
-      menuBar: config.menuBar,
+      menuBarStyle: config.menuBar.style,
       groups: label.groups,
       scroll: label.scroll
     )

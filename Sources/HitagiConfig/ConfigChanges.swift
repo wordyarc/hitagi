@@ -67,7 +67,7 @@ struct ConfigChanges: Sendable {
       }
       lines[table, default: []].append(line)
     }
-    let sectionOrder = ["gaps", "layout", "workspace", "mode"]
+    let sectionOrder = ["gaps", "menu-bar", "layout", "workspace", "mode"]
     let ordered = tables.enumerated().sorted {
       let ranks = [$0, $1].map { sectionOrder.firstIndex(of: $0.element.first ?? "") ?? -1 }
       return (ranks[0], $0.offset) < (ranks[1], $1.offset)

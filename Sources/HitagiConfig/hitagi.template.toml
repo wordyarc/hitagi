@@ -22,12 +22,15 @@
 # preset = "i3"         # tree layout, i3 bindings
 # preset = "niri"       # scroll layout, niri bindings
 #
-# The menu bar shows the focused workspace and, with several monitors, every
-# monitor's workspaces in groups; in the scroll layout also their columns.
-# "focused" shows only the focused workspace, "visible" the one on each
-# monitor, "workspaces" all of them by name, and "icon" hitagi's icon.
+# The menu bar names the focused workspace and, with several monitors, every
+# workspace with windows in a group per monitor; in the scroll layout also
+# their columns. `workspaces` picks which it names: "focused", "visible" (the
+# one on each monitor), "all" (grouped by monitor) or "all-by-name" (in one
+# row); a table picks for single-monitor and multi-monitor apart.
+# `style = "icon"` shows hitagi's icon instead.
 #
-# menu-bar = "icon"
+# [menu-bar]
+# workspaces = { multi-monitor = "visible" }
 #
 # The layout of workspaces without their own: "dwindle", "master", "tree" or
 # "scroll". The preset's bindings stay.

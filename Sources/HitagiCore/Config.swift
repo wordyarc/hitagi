@@ -119,11 +119,25 @@ public enum LayoutKind: String, Hashable, Sendable, Codable, CaseIterable {
 }
 
 public enum MenuBarStyle: String, Hashable, Sendable, Codable, CaseIterable {
+  case names
+  case icon
+}
+
+public enum MenuBarWorkspaces: String, Hashable, Sendable, Codable, CaseIterable {
   case focused
   case visible
-  case monitors
-  case workspaces
-  case icon
+  case all
+  case allByName = "all-by-name"
+}
+
+public struct MenuBarSettings: Hashable, Sendable, Codable {
+  public var style: MenuBarStyle
+  public var singleMonitorWorkspaces: MenuBarWorkspaces
+  public var multiMonitorWorkspaces: MenuBarWorkspaces
+
+  func workspaces(monitorCount: Int) -> MenuBarWorkspaces {
+    monitorCount > 1 ? multiMonitorWorkspaces : singleMonitorWorkspaces
+  }
 }
 
 public enum MasterPosition: String, Hashable, Sendable, Codable {
@@ -205,7 +219,7 @@ public struct Config: Hashable, Sendable, Codable {
   public var modes: [BindingMode]
   public var windowRules: [WindowRule]
   public var startupCommands: [Command]
-  public var menuBar: MenuBarStyle
+  public var menuBar: MenuBarSettings
 
   public func bindings(in mode: ModeName) -> [Keybinding] {
     modes.first { $0.name == mode }?.bindings ?? []
@@ -236,6 +250,7 @@ extension Config {
     modes: [],
     windowRules: [],
     startupCommands: [],
-    menuBar: .monitors
+    menuBar: MenuBarSettings(
+      style: .names, singleMonitorWorkspaces: .focused, multiMonitorWorkspaces: .all)
   )
 }

@@ -160,7 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let blocksHotkeys = !observesOnly && status?.isSecureInputEnabled == true
     let isPaused = status.map { !$0.isEnabled } ?? false
     if let button = statusItem?.button {
-      let style = status?.menuBar ?? .icon
+      let style = status?.menuBarStyle ?? .icon
       let stateIcon =
         needsAttention
         ? MenuBarLabel.symbol("exclamationmark.triangle", description: "Warning")

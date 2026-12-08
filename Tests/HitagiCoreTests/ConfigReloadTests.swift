@@ -68,9 +68,9 @@ struct ConfigReloadTests {
 
   @Test func theMenuBarFollowsTheReloadedConfig() {
     var state = CoreState.make()
-    #expect(state.presentation.status.menuBar == .monitors)
-    state.send(.configLoaded(gaplessConfig.with { $0.menuBar = .icon }))
-    #expect(state.presentation.status.menuBar == .icon)
+    #expect(state.presentation.status.menuBarStyle == .names)
+    state.send(.configLoaded(gaplessConfig.with { $0.menuBar.style = .icon }))
+    #expect(state.presentation.status.menuBarStyle == .icon)
     #expect(state.presentation.status.groups.isEmpty)
   }
 

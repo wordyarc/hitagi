@@ -35,7 +35,8 @@ struct ConfigFileFormatTests {
       scroll: LayoutSettings.Scroll(columnWidth: 0.9, presetColumnWidths: [0.2])
     )
     config.startupCommands = [.close]
-    config.menuBar = .icon
+    config.menuBar = MenuBarSettings(
+      style: .icon, singleMonitorWorkspaces: .allByName, multiMonitorWorkspaces: .visible)
     return config
   }()
 
@@ -57,12 +58,67 @@ struct ConfigFileFormatTests {
     #expect(base.layout.scroll.columnWidth == 0.5)
     #expect(base.workspaces.isEmpty)
     #expect(base.windowRules.isEmpty)
-    #expect(base.menuBar == .monitors)
+    #expect(
+      base.menuBar
+        == MenuBarSettings(
+          style: .names, singleMonitorWorkspaces: .focused, multiMonitorWorkspaces: .all))
   }
 
   @Test(arguments: MenuBarStyle.allCases)
   func everyMenuBarStyleHasItsOwnName(_ style: MenuBarStyle) throws {
-    #expect(try Config(toml: "menu-bar = \"\(style.rawValue)\"").menuBar == style)
+    #expect(try Config(toml: "menu-bar.style = \"\(style.rawValue)\"").menuBar.style == style)
+  }
+
+  @Test(arguments: MenuBarWorkspaces.allCases)
+  func aStringNamesTheSameWorkspacesWithAnyNumberOfMonitors(_ workspaces: MenuBarWorkspaces)
+    throws
+  {
+    let menuBar = try Config(toml: "menu-bar.workspaces = \"\(workspaces.rawValue)\"").menuBar
+    #expect(menuBar.singleMonitorWorkspaces == workspaces)
+    #expect(menuBar.multiMonitorWorkspaces == workspaces)
+  }
+
+  @Test func aTableSetsEachMonitorCountApartAndKeepsTheOneItLeavesOut() throws {
+    let both = try Config(
+      toml: """
+        [menu-bar]
+        workspaces = { single-monitor = "all-by-name", multi-monitor = "visible" }
+        """
+    ).menuBar
+    #expect(both.singleMonitorWorkspaces == .allByName)
+    #expect(both.multiMonitorWorkspaces == .visible)
+    let one = try Config(toml: "[menu-bar.workspaces]\nmulti-monitor = \"visible\"").menuBar
+    #expect(one.singleMonitorWorkspaces == .focused)
+    #expect(one.multiMonitorWorkspaces == .visible)
+  }
+
+  @Test func yourFileOverridesThePresetsMenuBarOneSettingAtATime() throws {
+    let presets = ["mine": "menu-bar = { style = \"icon\", workspaces = \"visible\" }"]
+    let table = try Config(
+      toml: "preset = \"mine\"\nmenu-bar.workspaces.multi-monitor = \"all\"", presets: presets)
+    #expect(
+      table.menuBar
+        == MenuBarSettings(
+          style: .icon, singleMonitorWorkspaces: .visible, multiMonitorWorkspaces: .all))
+    let string = try Config(
+      toml: "preset = \"mine\"\nmenu-bar.workspaces = \"all-by-name\"", presets: presets)
+    #expect(
+      string.menuBar
+        == MenuBarSettings(
+          style: .icon, singleMonitorWorkspaces: .allByName, multiMonitorWorkspaces: .allByName))
+  }
+
+  @Test func changesShowOnlyTheMonitorCountsAStringChanges() throws {
+    let decoded = try Config.decode(toml: "menu-bar.workspaces = \"all\"")
+    #expect(
+      decoded.renderChanges(fileName: "hitagi.toml") == """
+        # What hitagi.toml changes on top of preset hitagi. `hitagi-cli config preset hitagi`
+        # prints the preset, and `hitagi-cli config defaults` the settings under it.
+
+        [menu-bar.workspaces]
+        single-monitor = "all"
+
+        """)
   }
 
   @Test(arguments: Config.builtInPresets.keys.sorted())
@@ -257,7 +313,7 @@ struct ConfigFileFormatTests {
       toml: """
         gaps = { inner = 4, outer = { top = 30, bottom = 0 } }
         startup-commands = ["exec open -a Terminal; workspace web"]
-        menu-bar = "icon"
+        menu-bar = { style = "icon", workspaces = "all-by-name" }
 
         [layout]
         default = "master"
@@ -306,7 +362,8 @@ struct ConfigFileFormatTests {
       .exec("open -a Terminal"),
       .workspace(.name("web")),
     ]
-    expected.menuBar = .icon
+    expected.menuBar = MenuBarSettings(
+      style: .icon, singleMonitorWorkspaces: .allByName, multiMonitorWorkspaces: .allByName)
     expected.workspaces = [
       WorkspaceSettings(name: "web", monitor: .secondary, isPersistent: true, layout: .tree),
       WorkspaceSettings(name: "1", monitor: .index(2), isPersistent: true),
@@ -513,7 +570,7 @@ struct ConfigFileFormatTests {
       toml: """
         preset = "mine"
         startup-commands = []
-        menu-bar = "icon"
+        menu-bar = { style = "icon", workspaces = { multi-monitor = "visible" } }
         gaps = { inner = 2, outer = { top = 30 } }
         [layout.dwindle]
         new-window = "after"
@@ -542,11 +599,16 @@ struct ConfigFileFormatTests {
 
         preset = "mine"
         startup-commands = []  # over preset mine
-        menu-bar = "icon"
 
         [gaps]
         inner = 2  # over preset mine
         outer = { top = 30, left = 4, bottom = 4, right = 4 }  # over preset mine
+
+        [menu-bar]
+        style = "icon"
+
+        [menu-bar.workspaces]
+        multi-monitor = "visible"
 
         [layout.master]
         master-size = "60%"
@@ -675,9 +737,24 @@ struct ConfigFileFormatTests {
       "'mode.main.clear-bindings' must be true or false"
     ),
     ("startup-commands = \"exec\"", 1, 20, "'exec' needs an argument in 'startup-commands'"),
+    ("menu-bar = \"monitors\"", 1, 12, "'menu-bar' must be a table"),
+    ("[menu-bar]\nshow = \"all\"", 2, 1, "Unknown key 'menu-bar.show'"),
+    ("[menu-bar]\nstyle = \"text\"", 2, 9, "'menu-bar.style' must be one of \"names\", \"icon\""),
     (
-      "menu-bar = \"both\"", 1, 12,
-      "'menu-bar' must be one of \"focused\", \"visible\", \"monitors\", \"workspaces\", \"icon\""
+      "[menu-bar]\nworkspaces = \"monitors\"", 2, 14,
+      "'menu-bar.workspaces' must be one of \"focused\", \"visible\", \"all\", \"all-by-name\""
+    ),
+    (
+      "[menu-bar]\nworkspaces = [\"all\"]", 2, 14,
+      "'menu-bar.workspaces' must be a string or a table of single-monitor and multi-monitor"
+    ),
+    (
+      "[menu-bar]\nworkspaces = { dual-monitor = \"all\" }", 2, 16,
+      "Unknown key 'menu-bar.workspaces.dual-monitor'"
+    ),
+    (
+      "[menu-bar.workspaces]\nmulti-monitor = \"both\"", 2, 17,
+      "'menu-bar.workspaces.multi-monitor' must be one of \"focused\", \"visible\", \"all\", \"all-by-name\""
     ),
     (
       "[mode.main.binding]\nalt-h = \"focuss left\"", 2, 9,

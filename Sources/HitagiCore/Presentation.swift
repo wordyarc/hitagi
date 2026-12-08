@@ -5,7 +5,7 @@ public struct Status: Hashable, Sendable {
   public var isAccessibilityGranted: Bool
   public var isSecureInputEnabled: Bool
   public var configErrors: [ConfigError]
-  public var menuBar: MenuBarStyle
+  public var menuBarStyle: MenuBarStyle
   public var groups: [WorkspaceGroup]
   public var scroll: ScrollStatus?
 }
@@ -147,15 +147,14 @@ extension CoreState {
   func menuBarLabel(
     arranged: [WorkspaceName: Arrangement]
   ) -> (groups: [WorkspaceGroup], scroll: ScrollStatus?) {
+    guard config.menuBar.style == .names else { return ([], nil) }
     let spansMonitors = monitors.count > 1
     let groups: [WorkspaceGroup]
-    switch config.menuBar {
-    case .icon:
-      return ([], nil)
-    case .monitors where spansMonitors:
+    switch config.menuBar.workspaces(monitorCount: monitors.count) {
+    case .all where !monitors.isEmpty:
       let inlined = monitors.map { monitor in
         WorkspaceGroup(
-          monitorName: monitor.name,
+          monitorName: spansMonitors ? monitor.name : nil,
           workspaces: listedWorkspaceNames(on: monitor.id).map { name in
             indicator(
               name, focused: .filled, visible: .plain,
@@ -171,7 +170,7 @@ extension CoreState {
             workspaces: [indicator(name, focused: .plain, visible: .dimmed)])
         }
       }
-    case .workspaces:
+    case .allByName:
       groups = [
         WorkspaceGroup(
           monitorName: nil,
@@ -179,7 +178,7 @@ extension CoreState {
             indicator(name, focused: .filled, visible: .outlined)
           })
       ]
-    case .focused, .visible, .monitors:
+    case .focused, .visible, .all:
       groups = [
         WorkspaceGroup(
           monitorName: nil,
