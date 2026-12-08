@@ -9,11 +9,11 @@
 [![macOS 15+](https://img.shields.io/badge/macOS-15%2B-000000.svg?logo=apple)](https://www.apple.com/macos/)
 [![License](https://img.shields.io/badge/license-Apache_2.0-blue.svg)](LICENSE.txt)
 
-hitagi is a tiling window manager for macOS. It manages windows through the Accessibility API and works
+Hitagi is a tiling window manager for macOS. It manages windows through the Accessibility API and works
 with System Integrity Protection enabled. Workspaces are emulated by moving the windows of hidden
 workspaces to a corner of the screen; macOS Spaces are not used.
 
-hitagi runs in the menu bar and is controlled with hotkeys and `hitagi-cli`. It is in early development,
+Hitagi runs in the menu bar and is controlled with hotkeys and `hitagi-cli`. It is in early development,
 and commands and config keys may change.
 
 ## Features
@@ -28,16 +28,16 @@ and commands and config keys may change.
   resized with the mouse.
 - Each app's Accessibility calls run on a separate thread with a timeout, so an app that hangs does not
   block hotkeys or other windows.
-- Hidden windows are put back on screen when hitagi quits, is paused or crashes.
+- Hidden windows are put back on screen when Hitagi quits, is paused or crashes.
 
 ## Installation
 
-hitagi needs macOS 15 or later.
+Hitagi needs macOS 15 or later.
 
 ### Manual
 
 Download `Hitagi.app` from the [latest release](https://github.com/wordyarc/hitagi/releases/latest), move
-it to `/Applications` and open it. On first launch, allow hitagi in System Settings → Privacy & Security →
+it to `/Applications` and open it. On first launch, allow Hitagi in System Settings → Privacy & Security →
 Accessibility.
 
 To use `hitagi-cli` from a shell, link it into a directory on your `PATH`:
@@ -64,7 +64,7 @@ rebuild. The Accessibility and `hitagi-cli` steps are the same as above, with `~
 
 ## Configuration
 
-hitagi reads `~/.config/hitagi/hitagi.toml` (under `$XDG_CONFIG_HOME` if it is set) and applies it on
+Hitagi reads `~/.config/hitagi/hitagi.toml` (under `$XDG_CONFIG_HOME` if it is set) and applies it on
 save. Open Config in the menu creates the file from a commented template. Every setting and command is
 described in [docs/configuration.md](docs/configuration.md).
 
@@ -90,7 +90,7 @@ action = "workspace web"
 
 Hotkeys are written as `alt-shift-h`: the modifiers `ctrl`, `alt`, `shift` and `cmd`, then a key named
 by its position on a US keyboard. A rule matches windows by `bundle-id`, `app-name`, `subrole` and a
-`title` regex, and applies `float`, `tile`, `ignore` or `workspace <name>` when hitagi first sees a
+`title` regex, and applies `float`, `tile`, `ignore` or `workspace <name>` when Hitagi first sees a
 window.
 
 An invalid entry is skipped and reported in the menu bar; the rest of the file still applies. A file
@@ -163,7 +163,12 @@ swift test
 scripts/build-app.sh  # debug build: Hitagi Debug.app, with its own bundle ID and permissions
 ```
 
-Launched with `--observe-only`, hitagi tracks windows without moving them and registers no hotkeys.
+Launched with `--observe-only`, Hitagi tracks windows without moving them and registers no hotkeys.
+
+## Acknowledgements
+
+Hitagi is inspired by [AeroSpace](https://github.com/nikitabobko/AeroSpace) and
+[rift](https://github.com/acsandmann/rift).
 
 ## License
 
