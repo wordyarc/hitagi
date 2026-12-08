@@ -29,6 +29,7 @@ cd "$(dirname "$0")/.."
 swift build --configuration "$configuration"
 binaries=$(swift build --configuration "$configuration" --show-bin-path)
 app="$binaries/$name.app"
+version=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || echo v0.0.0)
 
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
@@ -51,6 +52,8 @@ cat >"$app/Contents/Info.plist" <<PLIST
   <string>$name</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>${version#v}</string>
   <key>CFBundleVersion</key>
   <string>$(git rev-list --count HEAD)</string>
   <key>LSMinimumSystemVersion</key>
