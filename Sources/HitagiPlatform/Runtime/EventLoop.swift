@@ -70,6 +70,13 @@ final class EventLoop {
     isRunning && pool.isRunning && state.readiness.isSessionActive
   }
 
+  private var shownWindows: Set<WindowID> {
+    Set(
+      state.windows.values.filter {
+        !$0.isMinimized && !$0.isNativeFullscreen && state.apps[$0.pid]?.isHidden != true
+      }.map(\.id))
+  }
+
   func press(_ hotkey: Hotkey, delay: UInt64) {
     Diagnostics.signposts.emitEvent("hotkey")
     let now = uptimeNanoseconds()
@@ -115,8 +122,8 @@ final class EventLoop {
       return [event]
     case .windowList(let known, let entries):
       guard isTrackingWindows else { return [] }
-      let changes = windowList.changes(known: known, entries: entries)
-      for pid in changes.unknownOwners {
+      let changes = windowList.changes(known: known, shown: shownWindows, entries: entries)
+      for pid in changes.staleOwners {
         pool.refresh(pid)
       }
       return changes.vanished.filter { state.windows[$0] != nil }.map(Event.windowDestroyed)
@@ -128,7 +135,7 @@ final class EventLoop {
     case .appSnapshot(let pid, _), .focusObserved(let pid, _, _),
       .appResponsivenessChanged(let pid, _):
       pool.contains(pid)
-    case .windowCreated(let info):
+    case .windowCreated(let info), .windowReplaced(_, let info):
       pool.contains(info.pid)
     default:
       true

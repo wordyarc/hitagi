@@ -43,7 +43,8 @@ struct WindowListReconcilerTests {
     var reconciler = WindowListReconciler()
     reconciler.noteReported([WindowID(rawValue: 1), WindowID(rawValue: 2)])
     let changes = reconciler.reconcile(
-      known: [WindowID(rawValue: 1), WindowID(rawValue: 2)], entries: [entry(2)], ownPID: own)
+      known: [WindowID(rawValue: 1), WindowID(rawValue: 2)], shown: [], entries: [entry(2)],
+      ownPID: own)
     #expect(changes == WindowListChanges(vanished: [WindowID(rawValue: 1)]))
   }
 
@@ -54,9 +55,10 @@ struct WindowListReconcilerTests {
       entry(1), entry(2), entry(3, pid: ProcessID(rawValue: 9)), entry(4, layer: 25),
       entry(5, isOnScreen: false), entry(6, pid: own),
     ]
-    let first = reconciler.reconcile(known: [], entries: entries, ownPID: own)
-    #expect(first.unknownOwners == [app, ProcessID(rawValue: 9)])
-    #expect(reconciler.reconcile(known: [], entries: entries, ownPID: own).unknownOwners.isEmpty)
+    let first = reconciler.reconcile(known: [], shown: [], entries: entries, ownPID: own)
+    #expect(first.staleOwners == [app, ProcessID(rawValue: 9)])
+    #expect(
+      reconciler.reconcile(known: [], shown: [], entries: entries, ownPID: own).staleOwners.isEmpty)
   }
 
   @Test func destroyedAndResetWindowsCountAsUnreportedAgain() {
@@ -64,10 +66,46 @@ struct WindowListReconcilerTests {
     reconciler.noteReported([WindowID(rawValue: 1), WindowID(rawValue: 2)])
     reconciler.noteDestroyed(WindowID(rawValue: 1))
     #expect(
-      reconciler.reconcile(known: [], entries: [entry(1), entry(2)], ownPID: own).unknownOwners
+      reconciler.reconcile(known: [], shown: [], entries: [entry(1), entry(2)], ownPID: own)
+        .staleOwners
         == [app])
     reconciler.reset()
     #expect(
-      reconciler.reconcile(known: [], entries: [entry(2)], ownPID: own).unknownOwners == [app])
+      reconciler.reconcile(known: [], shown: [], entries: [entry(2)], ownPID: own).staleOwners == [
+        app
+      ])
+  }
+
+  @Test func shownWindowsLeavingTheScreenBesideAnOnScreenSiblingNameTheirOwnerOnce() {
+    var reconciler = WindowListReconciler()
+    reconciler.noteReported((1...4).map { WindowID(rawValue: $0) })
+    let shown: Set<WindowID> = [WindowID(rawValue: 1), WindowID(rawValue: 3)]
+    let other = ProcessID(rawValue: 9)
+    let merged = [
+      entry(1, isOnScreen: false), entry(2), entry(3, pid: other, isOnScreen: false),
+      entry(4, pid: other, isOnScreen: false),
+    ]
+    #expect(
+      reconciler.reconcile(known: [], shown: shown, entries: merged, ownPID: own).staleOwners
+        == [app])
+    #expect(
+      reconciler.reconcile(known: [], shown: shown, entries: merged, ownPID: own).staleOwners
+        .isEmpty)
+    let back = [entry(1), entry(2)]
+    #expect(
+      reconciler.reconcile(known: [], shown: shown, entries: back, ownPID: own).staleOwners
+        .isEmpty)
+    #expect(
+      reconciler.reconcile(known: [], shown: shown, entries: merged, ownPID: own).staleOwners
+        == [app])
+  }
+
+  @Test func windowsNotShownByCoreMayLeaveTheScreen() {
+    var reconciler = WindowListReconciler()
+    reconciler.noteReported([WindowID(rawValue: 1), WindowID(rawValue: 2)])
+    let entries = [entry(1, isOnScreen: false), entry(2)]
+    #expect(
+      reconciler.reconcile(known: [], shown: [], entries: entries, ownPID: own).staleOwners
+        .isEmpty)
   }
 }

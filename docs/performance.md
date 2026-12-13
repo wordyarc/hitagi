@@ -52,7 +52,8 @@ windows.
   - its worker starts;
   - the app answers again after a hang;
   - the session or the Accessibility permission comes back, or Hitagi resumes after a pause;
-  - the system's window list shows a window that no worker has reported.
+  - the system's window list shows a window that no worker has reported, or one that left the
+    screen while its app kept another on it.
 - The worker posts no event for a frame it wrote itself, so a switch doesn't start a second round of
   layout. A frame read before the latest placement was applied carries an older
   [revision](architecture.md#revisions), and Core drops it.

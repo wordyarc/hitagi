@@ -28,6 +28,15 @@ struct FocusTracking: Hashable, Sendable {
     target = nil
   }
 
+  mutating func replace(_ window: WindowID, with replacement: WindowID) {
+    if requested == window {
+      requested = replacement
+    }
+    if target == window {
+      target = replacement
+    }
+  }
+
   mutating func forgetRequest(for window: WindowID? = nil) {
     if window == nil || requested == window {
       requested = nil
@@ -84,5 +93,11 @@ struct PlacementLedger: Hashable, Sendable {
     requests[window] = nil
     displaced[window] = nil
     focus.forgetRequest(for: window)
+  }
+
+  mutating func replace(_ window: WindowID, with replacement: WindowID) {
+    requests[replacement] = requests.removeValue(forKey: window)
+    displaced[replacement] = displaced.removeValue(forKey: window)
+    focus.replace(window, with: replacement)
   }
 }

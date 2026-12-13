@@ -163,6 +163,15 @@ public struct Workspace: Hashable, Sendable {
     recentWindows.insert(window, at: 0)
   }
 
+  mutating func replace(_ window: WindowID, with replacement: WindowID) {
+    engine.replace(window, with: replacement)
+    floating = floating.map { $0 == window ? replacement : $0 }
+    recentWindows = recentWindows.map { $0 == window ? replacement : $0 }
+    if fullscreenWindow == window {
+      fullscreenWindow = replacement
+    }
+  }
+
   mutating func forget(_ window: WindowID) {
     if recentWindows.first == window {
       selectionDepth = 0

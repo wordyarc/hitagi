@@ -29,6 +29,30 @@ actor AppWorker {
       guard let hiddenAt else { return false }
       return abs(observed.minX - hiddenAt.x) <= 1 && observed.size.isClose(to: frame.size)
     }
+
+    func isTabPeer(of info: WindowInfo) -> Bool {
+      !isMinimized && isFullscreen == info.isFullscreen
+        && (frame.isClose(to: info.frame) || isClampedWhileHidden(info.frame))
+    }
+  }
+
+  private enum Admission {
+    case created(WindowInfo)
+    case replaced(WindowID, WindowInfo)
+    case background
+
+    var event: Event? {
+      switch self {
+      case .created(let info): .windowCreated(info)
+      case .replaced(let id, let info): .windowReplaced(id, by: info)
+      case .background: nil
+      }
+    }
+  }
+
+  private struct PreviousTab {
+    let id: WindowID
+    let isGone: Bool
   }
 
   private enum Subscription {
@@ -83,6 +107,7 @@ actor AppWorker {
   private var observer: AXObserver?
   private var runLoopObserver: CFRunLoopObserver?
   private var windows: [WindowID: TrackedWindow] = [:]
+  private var backgroundTabs: [WindowID: AXUIElement] = [:]
   private var windowIDs: [AXUIElement: WindowID] = [:]
   private var observations = ObservationBuffer<AXUIElement>()
   private var frameReads = FrameReadThrottle()
@@ -185,6 +210,7 @@ actor AppWorker {
     runLoopObserver = nil
     observer = nil
     windows = [:]
+    backgroundTabs = [:]
     windowIDs = [:]
     observations = ObservationBuffer()
     frameReads.reset()
@@ -241,9 +267,12 @@ actor AppWorker {
     observations = ObservationBuffer()
     var output: [Event] = []
 
-    for id in pending.destroyed.sorted() where windows[id] != nil {
-      forget(id)
-      output.append(.windowDestroyed(id))
+    for id in pending.destroyed.sorted() {
+      if backgroundTabs[id] != nil {
+        forget(id)
+      } else if windows[id] != nil {
+        output.append(depart(id))
+      }
     }
     guard responsiveness.isResponsive else {
       events.post(contentsOf: output)
@@ -257,10 +286,10 @@ actor AppWorker {
         scheduleFlush(after: delay)
       } else {
         let created = pending.created.compactMap { window in window.windowID.map { (window, $0) } }
-        let levels = WindowList.levels(of: created.map(\.1).filter { windows[$0] == nil })
+        let entries = WindowList.entries(of: created.map(\.1).filter { windows[$0] == nil })
         for (window, id) in created {
-          if let info = discover(window, id: id, level: levels[id] ?? 0) {
-            output.append(.windowCreated(info))
+          if let event = admit(window, id: id, level: entries[id]?.layer ?? 0)?.event {
+            output.append(event)
           }
         }
       }
@@ -274,6 +303,7 @@ actor AppWorker {
 
     let now = uptimeNanoseconds()
     let frames = frameReads.split(pending.frames.filter { windows[$0] != nil }, at: now)
+    output += surface(pending.frames.filter { backgroundTabs[$0] != nil })
     for id in frames.due {
       output += readFrame(of: id)
     }
@@ -348,21 +378,27 @@ actor AppWorker {
     let stamp = activation ?? focusRevisions.lastApplied
     let values: [CFTypeRef?]
     do {
-      values = try element.values(of: [kAXFrontmostAttribute, kAXFocusedWindowAttribute])
+      values = try element.values(of: [
+        kAXFrontmostAttribute, kAXFocusedWindowAttribute, kAXMainWindowAttribute,
+      ])
     } catch {
       note(error)
       return []
     }
-    guard AX.bool(values[0]) == true else { return [] }
+    guard AX.bool(values[0]) == true else {
+      guard let main = AX.element(values[2]), let id = windowIDs[main], backgroundTabs[id] != nil
+      else { return [] }
+      return surface([id])
+    }
     activation = nil
     var output: [Event] = []
     var focused: WindowID?
     if let window = AX.element(values[1]) {
-      if let id = windowIDs[window] {
+      if let id = windowIDs[window], windows[id] != nil {
         focused = id
-      } else if let id = window.windowID {
-        if let info = discover(window, id: id) {
-          output.append(.windowCreated(info))
+      } else if let id = windowIDs[window] ?? window.windowID {
+        if let event = admit(window, id: id)?.event {
+          output.append(event)
         }
         focused = id
       }
@@ -394,61 +430,244 @@ actor AppWorker {
       note(error)
       return
     }
-    var elements: [WindowID: AXUIElement] = [:]
+    var shown: [WindowID: AXUIElement] = [:]
     for window in listed {
-      if let id = window.windowID, elements[id] == nil {
-        elements[id] = window
+      if let id = windowIDs[window] ?? window.windowID, shown[id] == nil {
+        shown[id] = window
       }
     }
-    for (id, window) in windows where elements[id] == nil {
-      elements[id] = window.element
+    let entries = WindowList.entries(of: Set(shown.keys).union(windows.keys))
+    var output: [Event] = []
+    var infos: [WindowID: WindowInfo] = [:]
+    let elements = Set(listed)
+    for (id, window) in shown.sorted(by: { $0.key < $1.key }) where windows[id] == nil {
+      switch admit(window, id: id, level: entries[id]?.layer ?? 0, listed: elements) {
+      case .created(let info):
+        infos[id] = info
+      case .replaced(let previous, let info):
+        output.append(.windowReplaced(previous, by: info))
+        infos[id] = info
+      case .background, nil:
+        break
+      }
     }
-    let levels = WindowList.levels(of: Array(elements.keys))
-    var infos: [WindowInfo] = []
+    output += retireMergedTabs(windows.keys.filter { shown[$0] == nil }, shown: listed)
     do {
-      for (id, window) in elements.sorted(by: { $0.key < $1.key }) {
-        if let info = try refresh(window, id: id, level: levels[id] ?? 0) {
-          infos.append(info)
+      for id in windows.keys.sorted() where infos[id] == nil {
+        if let info = try refresh(id, level: entries[id]?.layer ?? 0) {
+          infos[id] = info
         }
       }
     } catch {
       note(error)
+      events.post(contentsOf: output)
       return
     }
-    guard responsiveness.isResponsive else { return }
-    events.post(.appSnapshot(pid, infos))
+    if responsiveness.isResponsive {
+      output.append(.appSnapshot(pid, infos.keys.sorted().compactMap { infos[$0] }))
+    }
+    events.post(contentsOf: output)
   }
 
-  private func refresh(
-    _ window: AXUIElement, id: WindowID, level: Int
-  ) throws(AXFailure) -> WindowInfo? {
+  private func refresh(_ id: WindowID, level: Int) throws(AXFailure) -> WindowInfo? {
+    guard let window = windows[id] else { return nil }
     let info: WindowInfo
     do {
-      info = try readInfo(of: window, id: id, level: level)
+      info = try readInfo(of: window.element, id: id, level: level)
     } catch  where error.isGone {
       forget(id)
       return nil
     }
-    if windows[id] == nil {
-      track(window, info: info)
-    } else {
-      windows[id]?.frame = info.frame
-      windows[id]?.isMinimized = info.isMinimized
-      windows[id]?.isFullscreen = info.isFullscreen
-    }
+    windows[id]?.frame = info.frame
+    windows[id]?.isMinimized = info.isMinimized
+    windows[id]?.isFullscreen = info.isFullscreen
     return info
   }
 
-  private func discover(_ window: AXUIElement, id: WindowID, level: Int? = nil) -> WindowInfo? {
+  private func admit(
+    _ window: AXUIElement, id: WindowID, level: Int? = nil, listed: Set<AXUIElement>? = nil
+  ) -> Admission? {
     guard windows[id] == nil else { return nil }
+    let wasBackgroundTab = backgroundTabs[id] != nil
+    let info: WindowInfo
     do {
-      let level = level ?? WindowList.levels(of: [id])[id] ?? 0
-      let info = try readInfo(of: window, id: id, level: level)
-      track(window, info: info)
-      return info
+      let level = level ?? WindowList.entries(of: [id])[id]?.layer ?? 0
+      info = try readInfo(of: window, id: id, level: level)
+    } catch {
+      if error.isGone {
+        forget(id)
+      }
+      note(error)
+      return nil
+    }
+    let peers = info.canBeTab ? windows.filter { $0.value.isTabPeer(of: info) } : [:]
+    if !peers.isEmpty {
+      do {
+        let listed = if let listed { listed } else { try listedWindows() }
+        if try isBackgroundTab(window, behind: peers, listed: listed) {
+          if !wasBackgroundTab {
+            backgroundTabs[id] = window
+            windowIDs[window] = id
+            subscribe(window)
+          }
+          return .background
+        }
+        if let previous = try previousTab(
+          of: window, among: peers, listed: listed, wasBackgroundTab: wasBackgroundTab)
+        {
+          let replaced = windows[previous.id]
+          if previous.isGone {
+            forget(previous.id)
+          } else {
+            sendToBackground(previous.id)
+          }
+          track(window, info: info, inheriting: replaced)
+          if lastFocused == previous.id {
+            lastFocused = id
+          }
+          return .replaced(previous.id, info)
+        }
+      } catch {
+        note(error)
+      }
+    }
+    track(window, info: info)
+    return .created(info)
+  }
+
+  private func listedWindows() throws(AXFailure) -> Set<AXUIElement> {
+    Set(AX.elements(try element.value(of: kAXWindowsAttribute)))
+  }
+
+  private func isBackgroundTab(
+    _ window: AXUIElement, behind peers: [WindowID: TrackedWindow], listed: Set<AXUIElement>
+  ) throws(AXFailure) -> Bool {
+    guard !listed.contains(window) else { return false }
+    for peer in peers.values where listed.contains(peer.element) {
+      if try peer.element.nativeTabButtons().count > 1 {
+        return true
+      }
+    }
+    return false
+  }
+
+  private func previousTab(
+    of window: AXUIElement, among peers: [WindowID: TrackedWindow], listed: Set<AXUIElement>,
+    wasBackgroundTab: Bool
+  ) throws(AXFailure) -> PreviousTab? {
+    var presence: [WindowID: TabPresence] = [:]
+    for (id, peer) in peers {
+      guard !listed.contains(peer.element) else {
+        presence[id] = .listed
+        continue
+      }
+      do {
+        _ = try peer.element.value(of: kAXRoleAttribute)
+        presence[id] = .unlisted
+      } catch  where error.isGone {
+        presence[id] = .gone
+      }
+    }
+    var isTab = wasBackgroundTab
+    var inTabBar: Set<WindowID> = []
+    let alive = presence.filter { $0.value != .gone }
+    if wasBackgroundTab ? !alive.isEmpty : alive.values.contains(.unlisted) {
+      let buttons = try window.nativeTabButtons()
+      isTab = isTab || buttons.count > 1
+      if buttons.count > 1, alive.count > 1 || alive.values.contains(.listed) {
+        inTabBar = try windows(alive.keys, listedIn: buttons)
+      }
+    }
+    return NativeTabs.previousTab(among: presence, isTab: isTab, inTabBar: inTabBar).map {
+      PreviousTab(id: $0, isGone: presence[$0] == .gone)
+    }
+  }
+
+  private func windows(_ ids: some Sequence<WindowID>, listedIn buttons: [AXUIElement])
+    throws(AXFailure) -> Set<WindowID>
+  {
+    let background = Set(try NativeTabs.read(buttons).filter { !$0.isSelected }.map(\.title))
+    var listed: Set<WindowID> = []
+    for id in ids {
+      guard let window = windows[id] else { continue }
+      if let title = AX.string(try window.element.value(of: kAXTitleAttribute)),
+        background.contains(title)
+      {
+        listed.insert(id)
+      }
+    }
+    return listed
+  }
+
+  private func depart(_ id: WindowID) -> Event {
+    if let (window, info) = nextTab(after: id), let closed = windows[id] {
+      forget(id)
+      track(window, info: info, inheriting: closed)
+      if lastFocused == id {
+        lastFocused = info.id
+      }
+      return .windowReplaced(id, by: info)
+    }
+    forget(id)
+    return .windowDestroyed(id)
+  }
+
+  private func nextTab(after id: WindowID) -> (AXUIElement, WindowInfo)? {
+    guard responsiveness.isResponsive, !backgroundTabs.isEmpty, let closed = windows[id],
+      !closed.isMinimized
+    else { return nil }
+    do {
+      guard let main = AX.element(try element.value(of: kAXMainWindowAttribute)),
+        let next = windowIDs[main] ?? main.windowID, next != id, windows[next] == nil
+      else { return nil }
+      let level = WindowList.entries(of: [next])[next]?.layer ?? 0
+      let info = try readInfo(of: main, id: next, level: level)
+      guard info.canBeTab, closed.isTabPeer(of: info) else { return nil }
+      return (main, info)
     } catch {
       note(error)
       return nil
+    }
+  }
+
+  private func surface(_ tabs: Set<WindowID>) -> [Event] {
+    guard !tabs.isEmpty else { return [] }
+    let listed: Set<AXUIElement>
+    do {
+      listed = try listedWindows()
+    } catch {
+      note(error)
+      return []
+    }
+    return tabs.sorted().compactMap { id in
+      guard let window = backgroundTabs[id], listed.contains(window) else { return nil }
+      return admit(window, id: id, listed: listed)?.event
+    }
+  }
+
+  private func retireMergedTabs(_ unlisted: [WindowID], shown: [AXUIElement]) -> [Event] {
+    let candidates = unlisted.filter { id in
+      windows[id].map { !$0.isMinimized && !$0.isFullscreen } ?? false
+    }
+    guard !candidates.isEmpty else { return [] }
+    var tabs: [NativeTab] = []
+    var titles: [WindowID: String] = [:]
+    do {
+      for window in shown {
+        tabs += try window.nativeTabs()
+      }
+      guard tabs.contains(where: { !$0.isSelected }) else { return [] }
+      for id in candidates {
+        guard let window = windows[id] else { continue }
+        titles[id] = AX.string(try window.element.value(of: kAXTitleAttribute)) ?? ""
+      }
+    } catch {
+      note(error)
+      return []
+    }
+    return NativeTabs.absorbed(titles, into: tabs).map { id in
+      sendToBackground(id)
+      return .windowDestroyed(id)
     }
   }
 
@@ -477,14 +696,25 @@ actor AppWorker {
     )
   }
 
-  private func track(_ window: AXUIElement, info: WindowInfo) {
+  private func track(
+    _ window: AXUIElement, info: WindowInfo, inheriting previous: TrackedWindow? = nil
+  ) {
+    let isSubscribed = backgroundTabs.removeValue(forKey: info.id) != nil
     windows[info.id] = TrackedWindow(
       element: window,
       frame: info.frame,
+      revision: previous?.revision ?? .initial,
       isMinimized: info.isMinimized,
-      isFullscreen: info.isFullscreen
+      isFullscreen: info.isFullscreen,
+      hiddenAt: previous?.hiddenAt
     )
     windowIDs[window] = info.id
+    if !isSubscribed {
+      subscribe(window)
+    }
+  }
+
+  private func subscribe(_ window: AXUIElement) {
     guard let observer else { return }
     for notification in Self.windowNotifications {
       let code = AXObserverAddNotification(observer, window, notification as CFString, context)
@@ -495,13 +725,23 @@ actor AppWorker {
     }
   }
 
-  private func forget(_ id: WindowID) {
+  private func sendToBackground(_ id: WindowID) {
     guard let window = windows.removeValue(forKey: id) else { return }
-    windowIDs[window.element] = nil
+    backgroundTabs[id] = window.element
+    frameReads.forget(id)
+    inbox.withLock { $0.discard(id) }
+  }
+
+  private func forget(_ id: WindowID) {
+    guard
+      let element = windows.removeValue(forKey: id)?.element
+        ?? backgroundTabs.removeValue(forKey: id)
+    else { return }
+    windowIDs[element] = nil
     frameReads.forget(id)
     if let observer {
       for notification in Self.windowNotifications {
-        AXObserverRemoveNotification(observer, window.element, notification as CFString)
+        AXObserverRemoveNotification(observer, element, notification as CFString)
       }
     }
     inbox.withLock { $0.discard(id) }

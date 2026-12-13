@@ -143,6 +143,10 @@ even in another app, so several quick `focus` commands don't make apps fight ove
   window list. Core then classifies it. A standard, non-modal window with an enabled full screen
   button is tiled. Other standard windows, dialogs and floating panels float. Anything else is
   ignored, including windows above the normal level. `[[rule]]`s can change the result.
+- **Native tabs.** Each tab is a separate window, and an app lists only the selected one. Hitagi
+  treats a tab group as one window with the number of the selected tab: when the selection changes,
+  the worker reports `windowReplaced`, and the new tab takes the old one's place. Merging windows into
+  tabs sends no notification; the window list check finds it (see [Failures](#failures)).
 
 ## Threads
 
@@ -311,8 +315,9 @@ workspaces.
 - **Missed notifications.** AX doesn't always report a closed window. Hitagi compares its model with the
   system's window list: 0.25 s after a window opens or closes, every 5 s while events keep arriving,
   and every 30 s when nothing happens. A window missing from the list is removed; a window no worker
-  has reported makes its app re-read its windows. The list gives window numbers, owners, levels and
-  bounds, so this check needs no Screen Recording permission.
+  has reported, or one that left the screen while its app kept another on it, makes its app re-read
+  its windows. The list gives window numbers, owners, levels and bounds, so this check needs no Screen
+  Recording permission.
 - **Quitting and pausing.** Hitagi puts every hidden window back on screen. When quitting, it waits up
   to 1 s for the workers to finish.
 - **A crash.** At launch, Hitagi starts a copy of itself with `--recover-windows` and keeps a pipe to

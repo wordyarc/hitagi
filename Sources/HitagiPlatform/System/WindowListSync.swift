@@ -50,6 +50,9 @@ final class WindowListSync {
     case .windowDestroyed(let id):
       reconciler.noteDestroyed(id)
       requestSoon()
+    case .windowReplaced(let id, let info):
+      reconciler.noteDestroyed(id)
+      reconciler.noteReported([info.id])
     case .accessibilityChanged(isGranted: false):
       reconciler.reset()
     case .sessionChanged(isActive: true):
@@ -63,8 +66,11 @@ final class WindowListSync {
     schedule.noteActivity()
   }
 
-  func changes(known: Set<WindowID>, entries: [WindowListEntry]) -> WindowListChanges {
-    reconciler.reconcile(known: known, entries: entries, ownPID: ProcessID(rawValue: getpid()))
+  func changes(known: Set<WindowID>, shown: Set<WindowID>, entries: [WindowListEntry])
+    -> WindowListChanges
+  {
+    reconciler.reconcile(
+      known: known, shown: shown, entries: entries, ownPID: ProcessID(rawValue: getpid()))
   }
 
   private func requestSoon() {

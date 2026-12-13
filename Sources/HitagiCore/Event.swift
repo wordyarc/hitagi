@@ -6,6 +6,7 @@ public enum Event: Hashable, Sendable, Codable {
   case appSnapshot(ProcessID, [WindowInfo])
   case windowCreated(WindowInfo)
   case windowDestroyed(WindowID)
+  case windowReplaced(WindowID, by: WindowInfo)
   case windowFrameObserved(WindowID, Rect, afterRevision: Revision)
   case windowMinimizedChanged(WindowID, isMinimized: Bool)
   case windowNativeFullscreenChanged(WindowID, isFullscreen: Bool)

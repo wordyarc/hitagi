@@ -160,6 +160,17 @@ struct SessionFuzzer {
       return [.appHiddenChanged(app, isHidden: state.apps[app]?.isHidden == false)]
     case 17:
       return id.flatMap { drag($0, in: state) }
+    case 18:
+      guard let id, let replaced = state.windows[id] else { return nil }
+      defer { nextWindow += 1 }
+      return [
+        .windowReplaced(
+          id,
+          by: WindowInfo(
+            id: window(nextWindow), pid: replaced.pid, title: "Tab \(nextWindow)",
+            frame: replaced.frame, isMinimized: replaced.isMinimized,
+            isFullscreen: replaced.isNativeFullscreen))
+      ]
     default:
       return nil
     }

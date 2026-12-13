@@ -44,6 +44,8 @@ extension CoreState {
       if readiness.isSessionActive {
         removeWindow(id)
       }
+    case .windowReplaced(let id, let info):
+      replaceWindow(id, with: info)
     case .windowFrameObserved(let id, let frame, let revision):
       observe(frame, of: id, after: revision)
     case .windowMinimizedChanged(let id, let isMinimized):
@@ -190,6 +192,29 @@ extension CoreState {
     windows[id] = nil
     ledger.remove(id)
     forgetPendingRestoration { $0.id == id }
+  }
+
+  mutating func replaceWindow(_ id: WindowID, with info: WindowInfo) {
+    guard let window = windows[id], window.pid == info.pid else {
+      if windows[info.id] == nil {
+        adopt(info, into: focusedWorkspace)
+      } else {
+        update(with: info)
+      }
+      return
+    }
+    guard windows[info.id] == nil else {
+      removeWindow(id)
+      update(with: info)
+      return
+    }
+    var replacement = Window(info: info, workspace: window.workspace, kind: window.kind)
+    replacement.floatingFrame = window.floatingFrame
+    windows[id] = nil
+    windows[info.id] = replacement
+    workspaces[window.workspace]?.replace(id, with: info.id)
+    ledger.replace(id, with: info.id)
+    forgetPendingRestoration { $0.id == info.id }
   }
 
   mutating func observe(_ frame: Rect, of id: WindowID, after revision: Revision) {

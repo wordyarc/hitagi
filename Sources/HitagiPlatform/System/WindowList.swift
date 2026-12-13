@@ -23,12 +23,12 @@ enum WindowList {
     return Set((list ?? []).compactMap(entry).map(\.id))
   }
 
-  static func levels(of windows: [WindowID]) -> [WindowID: Int] {
+  static func entries(of windows: some Collection<WindowID>) -> [WindowID: WindowListEntry] {
     guard !windows.isEmpty else { return [:] }
     var values = windows.map { UnsafeRawPointer(bitPattern: UInt($0.rawValue)) }
     let array = CFArrayCreate(nil, &values, values.count, nil)
     let list = CGWindowListCreateDescriptionFromArray(array) as? [[String: Any]] ?? []
-    return Dictionary(list.compactMap(entry).map { ($0.id, $0.layer) }) { first, _ in first }
+    return Dictionary(list.compactMap(entry).map { ($0.id, $0) }) { first, _ in first }
   }
 
   static func entry(_ info: [String: Any]) -> WindowListEntry? {
@@ -68,11 +68,12 @@ struct WindowListSchedule {
 
 struct WindowListChanges: Hashable, Sendable {
   var vanished: [WindowID] = []
-  var unknownOwners: [ProcessID] = []
+  var staleOwners: [ProcessID] = []
 }
 
 struct WindowListReconciler {
   private var reported: Set<WindowID> = []
+  private var departed: Set<WindowID> = []
 
   mutating func noteReported(_ windows: some Sequence<WindowID>) {
     reported.formUnion(windows)
@@ -84,20 +85,28 @@ struct WindowListReconciler {
 
   mutating func reset() {
     reported = []
+    departed = []
   }
 
   mutating func reconcile(
-    known: Set<WindowID>, entries: [WindowListEntry], ownPID: ProcessID
+    known: Set<WindowID>, shown: Set<WindowID>, entries: [WindowListEntry], ownPID: ProcessID
   ) -> WindowListChanges {
     let present = Set(entries.map(\.id))
+    let windows = entries.filter { $0.layer == 0 && $0.pid != ownPID }
+    let ownersOnScreen = Set(windows.filter(\.isOnScreen).map(\.pid))
     var owners: Set<ProcessID> = []
-    for entry in entries
-    where entry.layer == 0 && entry.isOnScreen && entry.pid != ownPID
-      && reported.insert(entry.id).inserted
+    for entry in windows where entry.isOnScreen && reported.insert(entry.id).inserted {
+      owners.insert(entry.pid)
+    }
+    let offScreen = Set(windows.filter { !$0.isOnScreen && shown.contains($0.id) }.map(\.id))
+    for entry in windows
+    where offScreen.contains(entry.id) && ownersOnScreen.contains(entry.pid)
+      && departed.insert(entry.id).inserted
     {
       owners.insert(entry.pid)
     }
+    departed.formIntersection(offScreen)
     return WindowListChanges(
-      vanished: known.subtracting(present).sorted(), unknownOwners: owners.sorted())
+      vanished: known.subtracting(present).sorted(), staleOwners: owners.sorted())
   }
 }
