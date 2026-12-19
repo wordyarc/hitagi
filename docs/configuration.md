@@ -139,9 +139,8 @@ layout, the workspace's columns follow the names. `workspaces` and the columns a
 Any mode other than `main` is shown by name with either style.
 
 An icon reports a problem, before the names or in place of Hitagi's icon: a warning sign when the config
-has errors or Hitagi lacks the Accessibility permission, and a shield while Secure Input is on. Secure
-Input blocks every hotkey; a password field or a terminal's Secure Keyboard Entry turns it on. While
-Hitagi is paused, the label is only a pause icon.
+has errors or Hitagi lacks the Accessibility permission, and a shield while Secure Input is on (see
+[`[mode.<name>]`](#modename)). While Hitagi is paused, the label is only a pause icon.
 
 ### `[layout]`
 
@@ -232,6 +231,11 @@ hotkey takes its key combination away from every app.
 
 While Hitagi is paused, only bindings that run `enable` work. To pause and resume from the keyboard,
 bind `enable toggle`.
+
+While Secure Input is on, in a password field or with a terminal's Secure Keyboard Entry, macOS types
+Option hotkeys such as `alt-1` into the field. Hitagi then also accepts each hotkey without `ctrl` or
+`cmd` with `ctrl` added: `ctrl-alt-1` runs what `alt-1` runs, unless it has its own binding. Hitagi
+notices Secure Input within about 2 s.
 
 ### `[[rule]]`
 

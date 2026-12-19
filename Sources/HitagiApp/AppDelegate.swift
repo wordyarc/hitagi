@@ -26,7 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     keyEquivalent: "")
   private let configErrorItem = NSMenuItem()
   private let secureInputItem = NSMenuItem(
-    title: "Secure Input Blocks Hotkeys", action: nil, keyEquivalent: "")
+    title: "Secure Input: Add Ctrl to Hotkeys", action: nil, keyEquivalent: "")
   private let pauseItem = NSMenuItem(
     title: "Pause Hitagi", action: #selector(togglePause), keyEquivalent: "")
   private let openConfigItem = NSMenuItem()

@@ -153,7 +153,8 @@ hitagi-cli events                  # a line per workspace, focus or mode change
 - macOS does not let a window move fully off screen, so a sliver of each hidden window stays visible in
   a corner of its monitor.
 - Windows in native full screen and minimized windows are left out of the layout until they return.
-- Hotkeys do not work while Secure Input is on, for example in a password field.
+- While Secure Input is on, for example in a password field, Option hotkeys need Ctrl added:
+  `ctrl-alt-1` instead of `alt-1`.
 
 ## Development
 

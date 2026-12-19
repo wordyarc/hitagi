@@ -271,8 +271,8 @@ When nothing happens, Hitagi rarely wakes up. Three timers run, all with a 250 m
 macOS can merge their wakeups:
 
 - **Secure input, every 2 s, on the main thread.** macOS sends no notification when Secure Event Input
-  turns on, and hotkeys don't arrive while it is on. Polling is the only way to show this state in the
-  menu bar.
+  turns on, and Option hotkeys don't arrive while it is on. Polling is the only way to show this state
+  in the menu bar and to register the `ctrl` copies of hotkeys.
 - **The Accessibility permission, every 2 s, on `hitagi.ax`.**
 - **The window list, every 5 s, on the main thread.** The list itself is read only when it is due:
   every 5 s while events keep arriving and every 30 s when nothing happens.

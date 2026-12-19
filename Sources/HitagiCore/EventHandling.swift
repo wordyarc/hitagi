@@ -74,7 +74,13 @@ extension CoreState {
       readiness.isAccessibilityGranted = isGranted
       if resumes { resynchronize(effects: &effects) }
     case .secureInputChanged(let isEnabled):
+      guard isEnabled != isSecureInputEnabled else { return }
+      let registered = activeBindings.map(\.hotkey)
       isSecureInputEnabled = isEnabled
+      let hotkeys = activeBindings.map(\.hotkey)
+      if hasLoadedConfig, hotkeys != registered {
+        effects.append(.registerHotkeys(hotkeys))
+      }
     case .mouseButtonChanged(let isPressed, let location):
       restoration = nil
       isMouseDown = isPressed

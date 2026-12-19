@@ -6,24 +6,29 @@ private let hotkeySignature: OSType = 0x6869_7461
 @MainActor
 final class HotkeyCenter {
   private struct Registration {
+    let id: UInt32
     let reference: EventHotKeyRef
-    let hotkey: Hotkey
   }
 
   private var onPress: (@MainActor (Hotkey, UInt64) -> Void)?
   private var handler: EventHandlerRef?
-  private var registrations: [UInt32: Registration] = [:]
+  private var registrations: [Hotkey: Registration] = [:]
+  private var hotkeysByID: [UInt32: Hotkey] = [:]
+  private var nextID: UInt32 = 1
 
   func start(onPress: @escaping @MainActor (Hotkey, UInt64) -> Void) {
     self.onPress = onPress
   }
 
   func register(_ hotkeys: [Hotkey]) {
-    unregisterAll()
-    guard onPress != nil, !hotkeys.isEmpty, installHandler() else { return }
-    var seen: Set<Hotkey> = []
-    for hotkey in hotkeys where seen.insert(hotkey).inserted {
-      let id = UInt32(registrations.count + 1)
+    let wanted = Set(hotkeys)
+    for (hotkey, registration) in registrations where !wanted.contains(hotkey) {
+      unregister(hotkey, registration)
+    }
+    guard onPress != nil, !wanted.isEmpty, installHandler() else { return }
+    for hotkey in hotkeys where registrations[hotkey] == nil {
+      let id = nextID
+      nextID &+= 1
       var reference: EventHotKeyRef?
       let status = RegisterEventHotKey(
         KeyCodes.code(for: hotkey.key),
@@ -38,7 +43,8 @@ final class HotkeyCenter {
           "Cannot register '\(hotkey.description, privacy: .public)': OSStatus \(status)")
         continue
       }
-      registrations[id] = Registration(reference: reference, hotkey: hotkey)
+      registrations[hotkey] = Registration(id: id, reference: reference)
+      hotkeysByID[id] = hotkey
     }
   }
 
@@ -52,10 +58,15 @@ final class HotkeyCenter {
   }
 
   private func unregisterAll() {
-    for registration in registrations.values {
-      UnregisterEventHotKey(registration.reference)
+    for (hotkey, registration) in registrations {
+      unregister(hotkey, registration)
     }
-    registrations = [:]
+  }
+
+  private func unregister(_ hotkey: Hotkey, _ registration: Registration) {
+    UnregisterEventHotKey(registration.reference)
+    registrations[hotkey] = nil
+    hotkeysByID[registration.id] = nil
   }
 
   private func installHandler() -> Bool {
@@ -101,7 +112,7 @@ final class HotkeyCenter {
   }
 
   private func fire(_ id: UInt32, delay: UInt64) {
-    guard let registration = registrations[id] else { return }
-    onPress?(registration.hotkey, delay)
+    guard let hotkey = hotkeysByID[id] else { return }
+    onPress?(hotkey, delay)
   }
 }

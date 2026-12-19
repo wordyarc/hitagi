@@ -57,8 +57,19 @@ public struct CoreState: Equatable, Sendable {
 
   var activeBindings: [Keybinding] {
     let bindings = config.bindings(in: mode)
-    return readiness.isEnabled
+    let active =
+      readiness.isEnabled
       ? bindings : bindings.filter { $0.commands.contains(where: \.isEnable) }
+    return isSecureInputEnabled ? active + Self.controlCopies(of: active) : active
+  }
+
+  private static func controlCopies(of bindings: [Keybinding]) -> [Keybinding] {
+    let taken = Set(bindings.map(\.hotkey))
+    return bindings.compactMap { binding in
+      guard binding.hotkey.modifiers.isDisjoint(with: [.control, .command]) else { return nil }
+      let copy = Hotkey(binding.hotkey.modifiers.union(.control), binding.hotkey.key)
+      return taken.contains(copy) ? nil : Keybinding(copy, binding.commands)
+    }
   }
 
   public var focusedWindow: WindowID? {

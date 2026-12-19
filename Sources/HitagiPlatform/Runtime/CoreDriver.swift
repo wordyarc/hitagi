@@ -95,7 +95,10 @@ public final class CoreDriver {
     }
     overlays?.start()
     let loop = loop
-    hotkeys?.start { [weak loop] in loop?.press($0, delay: $1) }
+    hotkeys?.start { [weak self, weak loop] hotkey, delay in
+      self?.checkSecureInput()
+      loop?.press(hotkey, delay: delay)
+    }
     loop.start()
     windowList.start { [weak loop] in loop?.trackedWindows }
     system.start()
