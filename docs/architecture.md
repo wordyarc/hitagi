@@ -312,12 +312,8 @@ workspaces.
 - **Sleep, a locked screen, switching users.** While the session is inactive, Core produces no window
   effects and doesn't remove windows that seem to have disappeared. When the session returns, every app
   is asked for its windows and the layout is applied again.
-- **AX loses a window that is still open.** An app can report a window's element as invalid while the
-  window is still on screen. When a read or a write fails this way, the worker checks the system's
-  window list. If the window is on screen, it keeps its workspace, and the worker re-reads the app
-  after 0.5, 1, 2, 4 and 8 s. When focus moves to another window, the previous one is removed without
-  this check: a window being closed stays on screen for about 10 ms after its element dies, and Core
-  has to remove it before it sees the new focus.
+- **AX loses a window that is still open.** If a window's element becomes invalid while the window list
+  still shows it on screen, the window keeps its workspace and the worker re-reads the app later.
 - **Missed notifications.** AX doesn't always report a closed window. Hitagi compares its model with the
   system's window list: 0.25 s after a window opens or closes, every 5 s while events keep arriving,
   and every 30 s when nothing happens. If the list can't be read, the check is skipped. A window
