@@ -327,6 +327,10 @@ workspaces.
   workspace. Core remembers the window a popup took the focus from. If the focus returns to that window
   and it is hidden, Core stays on the current workspace and focuses its window again. If the focus goes
   to another window, such as one picked in the popup, Core switches to its workspace.
+- **The focus is outside the layout.** After a click on the desktop or on a panel Hitagi doesn't manage,
+  Core leaves the focus there, so popups can take input. A `focus`, `focus-monitor` or `workspace`
+  command takes it back, even if it leads to the window or workspace Core already considers focused.
+  Events and other commands don't ask for the focus again while the focused window stays the same.
 - **Missed notifications.** AX doesn't always report a closed window. Hitagi compares its model with the
   system's window list: 0.25 s after a window opens or closes, every 5 s while events keep arriving,
   and every 30 s when nothing happens. If the list can't be read, the check is skipped. A window

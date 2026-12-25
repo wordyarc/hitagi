@@ -27,9 +27,10 @@ struct FloatingFocusTests {
     #expect(state.focusedWindow == window(1))
   }
 
-  @Test func focusingTheCurrentKindChangesNothing() throws {
+  @Test func focusingTheCurrentKindKeepsTheWindow() throws {
     var state = try stateWithFloatingWindow()
-    #expect(try state.run("focus tiling").isEmpty)
+    let effects = try state.run("focus tiling")
+    #expect(effects == [.app(pid, .focus(window(1), state.revision))])
     #expect(state.focusedWindow == window(1))
   }
 

@@ -89,6 +89,9 @@ extension CoreState {
       let current = try target(window)
       effects.append(.app(current.pid, .close(current.id)))
     }
+    if command.isNavigation {
+      ledger.focus.forgetRequest()
+    }
   }
 
   private func target(_ window: WindowID?) throws(CommandError) -> Window {
@@ -390,6 +393,13 @@ extension Command {
     switch self {
     case .mode, .exec, .reloadConfig, .enable: false
     default: true
+    }
+  }
+
+  fileprivate var isNavigation: Bool {
+    switch self {
+    case .focus, .focusInOrder, .focusWindow, .focusKind, .focusMonitor, .workspace: true
+    default: false
     }
   }
 }

@@ -302,7 +302,7 @@ TOML value as a literal string: `alt-c = 'exec open -a "System Settings"'`.
 | `orientation horizontal\|vertical…` | switch the orientation of the window's split; in `master`, move the master area to the side or to the top or bottom; not in `scroll` |
 | `resize width\|height\|smart\|smart-opposite <n>` | resize the window, in points; `smart` along its split, `smart-opposite` across it; in `scroll`, `width` and `smart` change the column's width |
 | `balance-sizes` | make the tiles equal; in `master`, also return the master area to `master-size`; in `scroll`, give every column `column-width` |
-| `workspace <name>\|next\|prev`, `workspace-back-and-forth` | switch workspaces |
+| `workspace <name>\|next\|prev`, `workspace-back-and-forth` | switch workspaces; on the current one, return the focus to its window, for example after a click on the desktop |
 | `move-to-workspace <name>\|next\|prev` | move the window to a workspace |
 | `focus-monitor <monitor>`, `move-to-monitor <monitor>`, `move-workspace-to-monitor <monitor>` | focus a monitor, or move the window or the workspace to it |
 | `mode <name>` | switch the binding mode |
