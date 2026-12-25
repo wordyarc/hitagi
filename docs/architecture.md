@@ -327,6 +327,10 @@ workspaces.
   workspace. Core remembers the window a popup took the focus from. If the focus returns to that window
   and it is hidden, Core stays on the current workspace and focuses its window again. If the focus goes
   to another window, such as one picked in the popup, Core switches to its workspace.
+- **A sheet has the focus.** AX reports a sheet, such as a save panel or an alert attached to a window, as
+  the focused window with its own number. The worker reports the window the sheet belongs to instead, so
+  switching to an app with an open sheet shows its workspace and commands act on that window. The owner
+  comes from the sheet's `AXParent`: the app's main window can be a different one.
 - **The focus is outside the layout.** After a click on the desktop or on a panel Hitagi doesn't manage,
   Core leaves the focus there, so popups can take input. A `focus`, `focus-monitor` or `workspace`
   command takes it back, even if it leads to the window or workspace Core already considers focused.

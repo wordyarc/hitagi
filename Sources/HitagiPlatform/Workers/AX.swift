@@ -108,6 +108,12 @@ extension AXUIElement {
     }
   }
 
+  func sheetParent() throws(AXFailure) -> AXUIElement? {
+    let values = try values(of: [kAXRoleAttribute, kAXParentAttribute])
+    guard AX.string(values[0]) == kAXSheetRole else { return nil }
+    return AX.element(values[1])
+  }
+
   func set(_ attribute: String, to value: CFTypeRef) throws(AXFailure) {
     let code = AXUIElementSetAttributeValue(self, attribute as CFString, value)
     guard code == .success else { throw AXFailure(code: code) }

@@ -455,7 +455,7 @@ actor AppWorker {
     activation = nil
     var output: [Event] = []
     var focused: WindowID?
-    if let window = AX.element(values[1]) {
+    if let window = AX.element(values[1]).map(sheetOwner) {
       if let id = windowIDs[window], windows[id] != nil {
         focused = id
       } else if let id = windowIDs[window] ?? window.windowID {
@@ -472,6 +472,18 @@ actor AppWorker {
     let main = AX.element(values[2]).flatMap { windowIDs[$0] ?? $0.windowID }
     output.append(.focusObserved(pid, focused, main: main, afterRevision: stamp))
     return output
+  }
+
+  private func sheetOwner(of window: AXUIElement) -> AXUIElement {
+    var owner = window
+    do {
+      while windowIDs[owner] == nil, let parent = try owner.sheetParent() {
+        owner = parent
+      }
+    } catch {
+      note(error)
+    }
+    return owner
   }
 
   private func checkExistence(of id: WindowID) -> [Event] {
