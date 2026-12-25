@@ -131,9 +131,8 @@ even in another app, so several quick `focus` commands don't make apps fight ove
 
 - **Observing.** An AX notification only marks a window as changed. Just before its run loop sleeps,
   the worker reads what changed and posts the events. Moves and resizes of one window turn into one
-  frame read, at most once per 8 ms while a window is dragged. The first change of a title is read at
-  once, the next ones at most once per 0.5 s. A frame that matches what the worker itself wrote isn't
-  reported.
+  frame read, and [frequent changes are read less often](performance.md#no-refresh-and-no-echoes). A
+  frame that matches what the worker itself wrote isn't reported.
 - **Watching placements.** When a window leaves its place and then keeps still for 0.5 s with the mouse
   button up, the worker reads its frame again and posts `windowStrayed`. See [Failures](#failures).
 - **Applying.** The worker's inbox keeps one pending placement per window, and a newer one replaces
@@ -204,6 +203,19 @@ reconnected.
 
 `NSScreen` uses Cocoa coordinates, with the origin at the bottom left. Core uses AX coordinates, with
 the origin at the top left of the main display. Only Platform converts between them.
+
+## Focus
+
+The focus can also be in places the layout doesn't know about:
+
+- **Popups.** Hitagi doesn't manage menus and other popups, but they can take the focus. When one
+  closes, macOS may focus a window on a hidden workspace. If that is the window the popup took the focus
+  from, Core stays on the current workspace; otherwise it switches to the window's workspace.
+- **Sheets.** AX reports a focused sheet as a separate window. The worker reports the window it belongs
+  to instead.
+- **Outside the layout.** After a click on the desktop or on an unmanaged panel, Core leaves the focus
+  there. The next `focus`, `focus-monitor` or `workspace` command takes it back, even if it leads to the
+  current window or workspace.
 
 ## Layouts
 
@@ -321,27 +333,11 @@ workspaces.
 - **AX loses a window that is still open.** If a window's element becomes invalid while the window list
   still shows it on screen, the window keeps its workspace and the worker re-reads the app later.
 - **A window that moves by itself.** An app or macOS can move or resize a tile, or bring a hidden window
-  back on screen. Core puts such a window back; a floating window on a visible workspace stays where it
-  is. A new size at the same position within 1 s of a placement is the app's answer, such as a minimum
-  size or a terminal's grid, and is kept. An app that goes straight back to the same frame keeps it, and
-  a window that keeps leaving is returned at most three times until it stays put for 5 s or gets
-  another place.
-- **A popup closes.** Hitagi doesn't manage menus, reminders and other popups, but they can take the
-  focus. When one closes, macOS gives the focus back to the app's main window, which may be on a hidden
-  workspace. Core remembers the window a popup took the focus from. If the focus returns to that window
-  and it is hidden, Core stays on the current workspace and focuses its window again. If the focus goes
-  to another window, such as one picked in the popup, Core switches to its workspace.
-- **A sheet has the focus.** AX reports a sheet, such as a save panel or an alert attached to a window, as
-  the focused window with its own number. The worker reports the window the sheet belongs to instead, so
-  switching to an app with an open sheet shows its workspace and commands act on that window. The owner
-  comes from the sheet's `AXParent`: the app's main window can be a different one.
-- **The focus is outside the layout.** After a click on the desktop or on a panel Hitagi doesn't manage,
-  Core leaves the focus there, so popups can take input. A `focus`, `focus-monitor` or `workspace`
-  command takes it back, even if it leads to the window or workspace Core already considers focused.
-  Events and other commands don't ask for the focus again while the focused window stays the same.
-- **Missed notifications.** AX doesn't always report a closed window. Hitagi compares its model with the
-  system's window list: 0.25 s after a window opens or closes, every 5 s while events keep arriving,
-  and every 30 s when nothing happens or only titles change. If the list can't be read, the check is skipped. A window
+  back on screen. Core puts it back, but not endlessly: an app that insists on its frame keeps it. A new
+  size right after a placement is the app's answer, such as a minimum size, and is also kept. Floating
+  windows on a visible workspace stay where they are.
+- **Missed notifications.** AX doesn't always report a closed window, so Hitagi compares its model with
+  the system's window list after windows open or close and [periodically](performance.md#idle). A window
   missing from the list is removed; a window no worker has reported, or one that left the screen while
   its app kept another on it, makes its app re-read its windows. The list gives window numbers, owners,
   levels and bounds, so this check needs no Screen Recording permission.

@@ -277,5 +277,5 @@ macOS can merge their wakeups:
   in the menu bar and to register the `ctrl` copies of hotkeys.
 - **The Accessibility permission, every 2 s, on `hitagi.ax`.**
 - **The window list, every 5 s, on the main thread.** The list itself is read only when it is due:
-  every 5 s while events keep arriving and every 30 s when nothing happens. Title changes don't count
-  as events here.
+  every 5 s while events keep arriving and every 30 s when nothing happens or only titles change. It is
+  also read 0.25 s after a window opens or closes.
