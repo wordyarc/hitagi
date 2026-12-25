@@ -8,6 +8,14 @@ let mainMonitor = Monitor(
   isMain: true
 )
 
+let leftMonitor = Monitor(
+  id: MonitorID(rawValue: "left"),
+  name: "Left",
+  frame: Rect(x: -1000, y: 0, width: 1000, height: 600),
+  visibleFrame: Rect(x: -1000, y: 0, width: 1000, height: 600),
+  isMain: false
+)
+
 let rightMonitor = Monitor(
   id: MonitorID(rawValue: "right"),
   name: "External",

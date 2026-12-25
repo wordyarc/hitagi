@@ -176,14 +176,23 @@ extension Point {
 
 extension Rect {
   func hiddenOrigin(on monitor: Monitor, among monitors: [Monitor]) -> Point {
-    let bottom = monitor.frame.maxY - 1
-    let right = Point(x: monitor.frame.maxX - 1, y: bottom)
-    let left = Point(x: monitor.frame.minX - width + 1, y: bottom)
-    func isClear(_ origin: Point) -> Bool {
+    let others = monitors.filter { $0.id != monitor.id }
+    return clearCorner(of: monitor, among: monitors)
+      ?? others.lazy.compactMap { clearCorner(of: $0, among: monitors) }.first
+      ?? bottomCorners(of: monitor)[0]
+  }
+
+  private func clearCorner(of monitor: Monitor, among monitors: [Monitor]) -> Point? {
+    bottomCorners(of: monitor).first { origin in
       let rect = Rect(origin: origin, size: size)
       return !monitors.contains { $0.id != monitor.id && rect.intersects($0.frame) }
     }
-    return isClear(right) || !isClear(left) ? right : left
+  }
+
+  private func bottomCorners(of monitor: Monitor) -> [Point] {
+    [monitor.frame.maxX - 1, monitor.frame.minX - width + 1].map {
+      Point(x: $0, y: monitor.frame.maxY - 1)
+    }
   }
 
   func squaredDistance(to point: Point) -> Double {

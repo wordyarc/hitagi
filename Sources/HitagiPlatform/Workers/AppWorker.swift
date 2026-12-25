@@ -94,6 +94,11 @@ actor AppWorker {
     AX.fullScreenAttribute,
     kAXModalAttribute,
     kAXFullScreenButtonAttribute,
+    kAXCloseButtonAttribute,
+    kAXMinimizeButtonAttribute,
+    kAXZoomButtonAttribute,
+    kAXDefaultButtonAttribute,
+    kAXCancelButtonAttribute,
   ]
   private static let frameAttributes = [
     kAXPositionAttribute, kAXSizeAttribute, AX.fullScreenAttribute,
@@ -810,7 +815,8 @@ actor AppWorker {
       isMinimized: AX.bool(values[5]) ?? false,
       isFullscreen: AX.bool(values[6]) ?? false,
       isModal: AX.bool(values[7]) ?? false,
-      isFullscreenButtonEnabled: isFullscreenButtonEnabled
+      isFullscreenButtonEnabled: isFullscreenButtonEnabled,
+      hasButtons: values[8...].contains { AX.element($0) != nil }
     )
   }
 

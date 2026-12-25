@@ -14,13 +14,14 @@ struct ClassificationTests {
 
   func reported(
     role: String = "AXWindow", subrole: String = "AXStandardWindow", isMinimized: Bool = false,
-    isFullscreen: Bool = false, isModal: Bool = false, isFullscreenButtonEnabled: Bool = true
+    isFullscreen: Bool = false, isModal: Bool = false, isFullscreenButtonEnabled: Bool = true,
+    hasButtons: Bool = true
   ) -> WindowInfo {
     WindowInfo(
       id: window(1), pid: pid, role: role, subrole: subrole,
       frame: Rect(x: 0, y: 0, width: 300, height: 200), isMinimized: isMinimized,
       isFullscreen: isFullscreen, isModal: isModal,
-      isFullscreenButtonEnabled: isFullscreenButtonEnabled)
+      isFullscreenButtonEnabled: isFullscreenButtonEnabled, hasButtons: hasButtons)
   }
 
   @Test func windowsThatCanGoFullscreenTile() {
@@ -38,6 +39,23 @@ struct ClassificationTests {
   @Test(arguments: ["AXDialog", "AXSystemDialog", "AXFloatingWindow"])
   func dialogsAndPanelsFloat(_ subrole: String) {
     #expect(kind(of: reported(subrole: subrole)) == .floating)
+  }
+
+  @Test(arguments: ["AXDialog", "AXSystemDialog", "AXFloatingWindow"])
+  func panelsWithoutButtonsAreNotManaged(_ subrole: String) {
+    #expect(kind(of: reported(subrole: subrole, hasButtons: false)) == nil)
+    #expect(kind(of: reported(subrole: subrole, isModal: true, hasButtons: false)) == .floating)
+  }
+
+  @Test func standardWindowsWithoutButtonsFloat() {
+    #expect(
+      kind(of: reported(isFullscreenButtonEnabled: false, hasButtons: false)) == .floating)
+  }
+
+  @Test(arguments: [(WindowRule.Action.tile, WindowKind.tiling), (.float, .floating)])
+  func rulesManagePanelsWithoutButtons(_ action: WindowRule.Action, _ expected: WindowKind) {
+    let rules = [WindowRule(subrole: "AXDialog", actions: [action])]
+    #expect(kind(of: reported(subrole: "AXDialog", hasButtons: false), rules: rules) == expected)
   }
 
   @Test(arguments: [("AXSheet", "AXStandardWindow"), ("AXWindow", "AXUnknown")])

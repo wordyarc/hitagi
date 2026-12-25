@@ -66,20 +66,60 @@ struct LayoutTests {
     }
   }
 
-  @Test func withoutAFreeCornerWindowsHideAtTheBottomRight() {
+  @Test func windowsHideOnAnotherMonitorWhenBothCornersAreTaken() {
     let size = Rect(x: 0, y: 0, width: 300, height: 200)
     let below = Monitor(
       id: MonitorID(rawValue: "below"), name: "Below",
       frame: Rect(x: 0, y: 600, width: 1000, height: 600),
       visibleFrame: Rect(x: 0, y: 600, width: 1000, height: 600), isMain: false)
-    let left = Monitor(
-      id: MonitorID(rawValue: "left"), name: "Left",
-      frame: Rect(x: -1000, y: 0, width: 1000, height: 600),
-      visibleFrame: Rect(x: -1000, y: 0, width: 1000, height: 600), isMain: false)
     #expect(
-      size.hiddenOrigin(on: mainMonitor, among: [mainMonitor, below]) == Point(x: 999, y: 599))
+      size.hiddenOrigin(on: mainMonitor, among: [mainMonitor, below]) == Point(x: 999, y: 1199))
     #expect(
-      size.hiddenOrigin(on: mainMonitor, among: [left, mainMonitor, rightMonitor])
-        == Point(x: 999, y: 599))
+      size.hiddenOrigin(on: mainMonitor, among: [leftMonitor, mainMonitor, rightMonitor])
+        == Point(x: -1299, y: 599))
+  }
+
+  @Test(arguments: [
+    [Rect(x: 0, y: 0, width: 1920, height: 1080)],
+    [
+      Rect(x: -2560, y: -180, width: 2560, height: 1440),
+      Rect(x: 0, y: 0, width: 1920, height: 1080),
+      Rect(x: 1920, y: -180, width: 2560, height: 1440),
+    ],
+    [
+      Rect(x: 0, y: 0, width: 1920, height: 1080), Rect(x: 0, y: 1080, width: 1920, height: 1080),
+      Rect(x: 1920, y: 540, width: 1080, height: 1920),
+    ],
+    [
+      Rect(x: 0, y: 0, width: 1512, height: 982), Rect(x: -524, y: 982, width: 2560, height: 1440),
+    ],
+  ])
+  func onlyTheCornerOfAHiddenWindowShows(_ frames: [Rect]) {
+    let monitors = frames.enumerated().map { index, frame in
+      Monitor(
+        id: MonitorID(rawValue: "\(index)"), name: "\(index)", frame: frame, visibleFrame: frame,
+        isMain: index == 0)
+    }
+    for monitor in monitors {
+      for size in [Size(width: 300, height: 200), Size(width: 1900, height: 1400)] {
+        let window = Rect(origin: monitor.frame.origin, size: size)
+        let hidden = Rect(
+          origin: window.hiddenOrigin(on: monitor, among: monitors), size: size)
+        #expect(monitors.reduce(0) { $0 + $1.frame.overlap(with: hidden) } == 1)
+      }
+    }
+  }
+
+  @Test func aWindowHiddenOnAnotherMonitorReturnsToItsOwn() throws {
+    var state = CoreState.make(
+      monitors: [leftMonitor, mainMonitor, rightMonitor], windows: [1])
+    let shown = state.windows[window(1)]?.frame
+    try state.run("workspace 9")
+    #expect(
+      state.ledger.placement(of: window(1)) == .hidden(Point(x: -1999, y: 599)))
+    try state.run("workspace-back-and-forth")
+    #expect(state.windows[window(1)]?.frame == shown)
+    #expect(
+      state.monitor(of: try #require(state.windows[window(1)]?.workspace))?.id == mainMonitor.id)
   }
 }

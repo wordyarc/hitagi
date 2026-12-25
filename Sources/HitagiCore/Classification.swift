@@ -7,8 +7,10 @@ extension CoreState {
       case "AXStandardWindow"
       where !info.isModal && (info.isFullscreen || info.isFullscreenButtonEnabled):
         kind = .tiling
-      case "AXStandardWindow", "AXDialog", "AXSystemDialog", "AXFloatingWindow":
+      case "AXStandardWindow":
         kind = .floating
+      case "AXDialog", "AXSystemDialog", "AXFloatingWindow":
+        kind = info.isModal || info.hasButtons ? .floating : nil
       default:
         kind = nil
       }

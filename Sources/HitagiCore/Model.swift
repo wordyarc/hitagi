@@ -45,6 +45,7 @@ public struct WindowInfo: Hashable, Sendable, Codable {
   public var isFullscreen: Bool
   public var isModal: Bool
   public var isFullscreenButtonEnabled: Bool
+  public var hasButtons: Bool
 
   public init(
     id: WindowID,
@@ -57,7 +58,8 @@ public struct WindowInfo: Hashable, Sendable, Codable {
     isMinimized: Bool = false,
     isFullscreen: Bool = false,
     isModal: Bool = false,
-    isFullscreenButtonEnabled: Bool = true
+    isFullscreenButtonEnabled: Bool = true,
+    hasButtons: Bool = true
   ) {
     self.id = id
     self.pid = pid
@@ -70,6 +72,7 @@ public struct WindowInfo: Hashable, Sendable, Codable {
     self.isFullscreen = isFullscreen
     self.isModal = isModal
     self.isFullscreenButtonEnabled = isFullscreenButtonEnabled
+    self.hasButtons = hasButtons
   }
 }
 

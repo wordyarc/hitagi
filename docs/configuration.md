@@ -251,6 +251,9 @@ A rule matches a window when all of its keys except `action` match, so a rule wi
 every window. Matching is case-sensitive; start a `title` pattern with `(?i)` to ignore case. All
 matching rules apply in order, and when their actions conflict, the last one wins.
 
+Hitagi ignores panels that aren't modal and have no buttons, such as completion popups. `float` or `tile`
+makes it manage such a panel, for example the window of an app that hides its title bar.
+
 Rules apply once, when Hitagi first sees a window. Many apps open a window before they set its title, so
 a `title` rule may not match.
 

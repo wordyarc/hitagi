@@ -19,6 +19,7 @@ struct SessionFuzzer {
       visibleFrame: Rect(x: 1200, y: 0, width: 800, height: 600), isMain: false)
     return [
       [mainMonitor], [mainMonitor, rightMonitor], [rightMonitor], [], [wide], [wide, shifted],
+      [leftMonitor, mainMonitor, rightMonitor],
     ]
   }()
 
@@ -311,17 +312,23 @@ private func checkTiles(
   #expect(covered == area.width * area.height, "tiles leave a hole: \(comment)")
 }
 
+extension Rect {
+  func overlap(with other: Rect) -> Double {
+    let width = min(maxX, other.maxX) - max(minX, other.minX)
+    let height = min(maxY, other.maxY) - max(minY, other.minY)
+    return max(width, 0) * max(height, 0)
+  }
+}
+
 private func checkHiddenWindows(in state: CoreState, comment: Comment) {
   guard state.readiness.canManageWindows else { return }
   for window in state.windows.values where state.isLaidOut(window) {
     guard case .hidden(let origin)? = state.ledger.placement(of: window.id),
-      let monitor = state.monitor(of: window.workspace)
+      state.monitor(of: window.workspace) != nil
     else { continue }
     let hidden = Rect(origin: origin, size: window.frame.size)
-    #expect(hidden.intersects(monitor.frame), "a hidden window left its monitor: \(comment)")
-    #expect(
-      !state.monitors.contains { $0.id != monitor.id && $0.frame.intersects(hidden) },
-      "a hidden window shows on another monitor: \(comment)")
+    let shown = state.monitors.map { $0.frame.overlap(with: hidden) }.filter { $0 > 0 }
+    #expect(shown == [1], "a hidden window shows more than its corner: \(comment)")
   }
 }
 
