@@ -111,9 +111,7 @@ final class EventLoop {
     let effects = reduce(&state, admitted)
     log(removals)
     log(strays, returnedBy: effects)
-    if !admitted.isEmpty {
-      windowList.noteActivity()
-    }
+    windowList.noteActivity(admitted)
     recorder?.record(batch: batchCount, events: admitted)
     snapshot.publish(state)
     persistence?.scheduleSave { [weak self] in self?.sessionToSave }

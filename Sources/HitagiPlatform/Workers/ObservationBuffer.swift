@@ -36,25 +36,28 @@ struct ObservationBuffer<Element> {
   }
 }
 
-struct FrameReadThrottle {
+struct ReadThrottle {
   struct Split: Equatable {
     var due: [WindowID]
     var deferred: Set<WindowID>
     var deadline: UInt64?
   }
 
-  static let interval: UInt64 = 8_000_000
-
+  let interval: UInt64
   private var lastRead: [WindowID: UInt64] = [:]
+
+  init(interval: UInt64) {
+    self.interval = interval
+  }
 
   func split(_ windows: Set<WindowID>, at now: UInt64) -> Split {
     var split = Split(due: [], deferred: [], deadline: nil)
     for id in windows.sorted() {
-      guard let last = lastRead[id], last + Self.interval > now else {
+      guard let last = lastRead[id], last + interval > now else {
         split.due.append(id)
         continue
       }
-      let due = last + Self.interval
+      let due = last + interval
       split.deferred.insert(id)
       split.deadline = min(split.deadline ?? due, due)
     }

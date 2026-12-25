@@ -131,8 +131,9 @@ even in another app, so several quick `focus` commands don't make apps fight ove
 
 - **Observing.** An AX notification only marks a window as changed. Just before its run loop sleeps,
   the worker reads what changed and posts the events. Moves and resizes of one window turn into one
-  frame read, at most once per 8 ms while a window is dragged. A frame that matches what the worker
-  itself wrote isn't reported.
+  frame read, at most once per 8 ms while a window is dragged. The first change of a title is read at
+  once, the next ones at most once per 0.5 s. A frame that matches what the worker itself wrote isn't
+  reported.
 - **Watching placements.** When a window leaves its place and then keeps still for 0.5 s with the mouse
   button up, the worker reads its frame again and posts `windowStrayed`. See [Failures](#failures).
 - **Applying.** The worker's inbox keeps one pending placement per window, and a newer one replaces
@@ -340,7 +341,7 @@ workspaces.
   Events and other commands don't ask for the focus again while the focused window stays the same.
 - **Missed notifications.** AX doesn't always report a closed window. Hitagi compares its model with the
   system's window list: 0.25 s after a window opens or closes, every 5 s while events keep arriving,
-  and every 30 s when nothing happens. If the list can't be read, the check is skipped. A window
+  and every 30 s when nothing happens or only titles change. If the list can't be read, the check is skipped. A window
   missing from the list is removed; a window no worker has reported, or one that left the screen while
   its app kept another on it, makes its app re-read its windows. The list gives window numbers, owners,
   levels and bounds, so this check needs no Screen Recording permission.

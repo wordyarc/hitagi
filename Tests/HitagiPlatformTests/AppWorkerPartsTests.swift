@@ -119,25 +119,25 @@ struct AXFailureTests {
   }
 }
 
-struct FrameReadThrottleTests {
+struct ReadThrottleTests {
   private let first = WindowID(rawValue: 1)
   private let second = WindowID(rawValue: 2)
 
   @Test func unreadWindowsAreDue() {
-    let split = FrameReadThrottle().split([first, second], at: 5)
-    #expect(split == FrameReadThrottle.Split(due: [first, second], deferred: [], deadline: nil))
+    let split = ReadThrottle(interval: 8_000_000).split([first, second], at: 5)
+    #expect(split == ReadThrottle.Split(due: [first, second], deferred: [], deadline: nil))
   }
 
   @Test func recentReadsWaitForTheInterval() {
-    var throttle = FrameReadThrottle()
+    var throttle = ReadThrottle(interval: 8_000_000)
     throttle.noteRead(first, at: 1_000_000)
     throttle.noteRead(second, at: 3_000_000)
     #expect(
       throttle.split([first, second], at: 5_000_000)
-        == FrameReadThrottle.Split(due: [], deferred: [first, second], deadline: 9_000_000))
+        == ReadThrottle.Split(due: [], deferred: [first, second], deadline: 9_000_000))
     #expect(
       throttle.split([first, second], at: 9_000_000)
-        == FrameReadThrottle.Split(due: [first], deferred: [second], deadline: 11_000_000))
+        == ReadThrottle.Split(due: [first], deferred: [second], deadline: 11_000_000))
     throttle.forget(second)
     #expect(throttle.split([second], at: 9_000_000).due == [second])
   }

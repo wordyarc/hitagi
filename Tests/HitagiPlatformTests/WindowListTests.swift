@@ -21,10 +21,29 @@ struct WindowListScheduleTests {
   @Test func activityMakesTheNextTickDue() {
     var schedule = WindowListSchedule()
     schedule.noteRequest(at: 100 * second)
-    schedule.noteActivity()
+    schedule.note([
+      .windowTitleChanged(WindowID(rawValue: 1), "a"), .appTerminated(ProcessID(rawValue: 7)),
+    ])
     #expect(schedule.isDue(at: 105 * second))
     schedule.noteRequest(at: 105 * second)
     #expect(!schedule.isDue(at: 110 * second))
+  }
+
+  @Test func titleChangesAreNotActivity() {
+    var schedule = WindowListSchedule()
+    schedule.noteRequest(at: 100 * second)
+    schedule.note([.windowTitleChanged(WindowID(rawValue: 1), "a")])
+    schedule.note([])
+    #expect(!schedule.isDue(at: 105 * second))
+    #expect(schedule.isDue(at: 130 * second))
+  }
+
+  @Test func titleChangesKeepEarlierActivity() {
+    var schedule = WindowListSchedule()
+    schedule.noteRequest(at: 100 * second)
+    schedule.note([.appTerminated(ProcessID(rawValue: 7))])
+    schedule.note([.windowTitleChanged(WindowID(rawValue: 1), "a")])
+    #expect(schedule.isDue(at: 105 * second))
   }
 }
 

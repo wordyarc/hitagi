@@ -47,7 +47,8 @@ windows.
 ### No refresh and no echoes
 
 - An AX notification only marks a window as changed. Before its run loop sleeps, the worker reads
-  only what changed; a dragged window is read at most once per 8 ms.
+  only what changed; a dragged window is read at most once per 8 ms, and a title that keeps changing,
+  such as a spinner in a terminal, at most once per 0.5 s.
 - A switch never makes Hitagi re-read windows. All windows of an app are read only when:
   - its worker starts;
   - the app answers again after a hang;
@@ -276,4 +277,5 @@ macOS can merge their wakeups:
   in the menu bar and to register the `ctrl` copies of hotkeys.
 - **The Accessibility permission, every 2 s, on `hitagi.ax`.**
 - **The window list, every 5 s, on the main thread.** The list itself is read only when it is due:
-  every 5 s while events keep arriving and every 30 s when nothing happens.
+  every 5 s while events keep arriving and every 30 s when nothing happens. Title changes don't count
+  as events here.

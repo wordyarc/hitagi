@@ -56,8 +56,12 @@ struct WindowListSchedule {
     return now >= lastRequest + Self.idleInterval
   }
 
-  mutating func noteActivity() {
-    isActive = true
+  mutating func note(_ events: [Event]) {
+    isActive =
+      isActive
+      || events.contains { event in
+        if case .windowTitleChanged = event { false } else { true }
+      }
   }
 
   mutating func noteRequest(at now: UInt64) {

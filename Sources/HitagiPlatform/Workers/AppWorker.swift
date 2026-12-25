@@ -70,6 +70,12 @@ actor AppWorker {
     case unsupported
   }
 
+  private enum DeferredWork {
+    case discovery
+    case frames
+    case titles
+  }
+
   private static let applicationNotifications = [
     kAXWindowCreatedNotification,
     kAXFocusedWindowChangedNotification,
@@ -106,6 +112,8 @@ actor AppWorker {
   private static let maximumSubscriptionAttempts = 10
   private static let mouseDownRecheckDelay = 0.05
   private static let dragSettleDelay = 0.25
+  private static let frameReadInterval: UInt64 = 8_000_000
+  private static let titleReadInterval: UInt64 = 500_000_000
   private static let displayChangeDelays = [0.025, 0.1, 0.4]
 
   nonisolated let pid: ProcessID
@@ -124,14 +132,15 @@ actor AppWorker {
   private var backgroundTabs: [WindowID: AXUIElement] = [:]
   private var windowIDs: [AXUIElement: WindowID] = [:]
   private var observations = ObservationBuffer<AXUIElement>()
-  private var frameReads = FrameReadThrottle()
+  private var frameReads = ReadThrottle(interval: frameReadInterval)
+  private var titleReads = ReadThrottle(interval: titleReadInterval)
   private var lastFocused: WindowID?
   private var activation: Revision?
   private var appliedFocus = Revision.initial
   private var responsiveness = Responsiveness()
   private var isSubscribed = false
   private var subscriptionAttempts = 0
-  private var isFlushTimerArmed = false
+  private var armedFlushes: Set<DeferredWork> = []
   private var unsettled: [WindowID: UInt64] = [:]
   private var isSettleTimerArmed = false
   private var isRereadArmed = false
@@ -232,6 +241,7 @@ actor AppWorker {
     windowIDs = [:]
     observations = ObservationBuffer()
     frameReads.reset()
+    titleReads.reset()
     unsettled = [:]
     lastFocused = nil
     activation = nil
@@ -302,7 +312,7 @@ actor AppWorker {
       if let delay = discoveryDelay(afterDrag: pending.createdDuringDrag) {
         observations.created = pending.created
         observations.createdDuringDrag = true
-        scheduleFlush(after: delay)
+        scheduleFlush(for: .discovery, after: delay)
       } else {
         let created = pending.created.compactMap { window in window.windowID.map { (window, $0) } }
         let entries = WindowList.entries(of: created.map(\.1).filter { windows[$0] == nil })
@@ -328,11 +338,17 @@ actor AppWorker {
     }
     observations.frames.formUnion(frames.deferred)
     if let deadline = frames.deadline {
-      scheduleFlush(after: Double(deadline - now) / 1_000_000_000)
+      scheduleFlush(for: .frames, after: Double(deadline - now) / 1_000_000_000)
     }
 
-    for id in pending.titles.sorted() {
+    let titles = titleReads.split(pending.titles.filter { windows[$0] != nil }, at: now)
+    observations.titles.formUnion(titles.deferred)
+    if let deadline = titles.deadline {
+      scheduleFlush(for: .titles, after: Double(deadline - now) / 1_000_000_000)
+    }
+    for id in titles.due {
       guard let window = windows[id] else { continue }
+      titleReads.noteRead(id, at: uptimeNanoseconds())
       do {
         if let title = AX.string(try window.element.value(of: kAXTitleAttribute)) {
           output.append(.windowTitleChanged(id, title))
@@ -358,11 +374,10 @@ actor AppWorker {
     return released < Self.dragSettleDelay ? Self.dragSettleDelay - released : nil
   }
 
-  private func scheduleFlush(after delay: Double) {
-    guard !isFlushTimerArmed else { return }
-    isFlushTimerArmed = true
+  private func scheduleFlush(for work: DeferredWork, after delay: Double) {
+    guard armedFlushes.insert(work).inserted else { return }
     after(delay) { worker in
-      worker.isFlushTimerArmed = false
+      worker.armedFlushes.remove(work)
       worker.flush()
     }
   }
@@ -855,6 +870,7 @@ actor AppWorker {
     guard let window = windows.removeValue(forKey: id) else { return }
     backgroundTabs[id] = window.element
     frameReads.forget(id)
+    titleReads.forget(id)
     unsettled[id] = nil
     inbox.withLock { $0.discard(id) }
   }
@@ -866,6 +882,7 @@ actor AppWorker {
     else { return }
     windowIDs[element] = nil
     frameReads.forget(id)
+    titleReads.forget(id)
     unsettled[id] = nil
     unsubscribe(element)
     inbox.withLock { $0.discard(id) }

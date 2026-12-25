@@ -62,8 +62,8 @@ final class WindowListSync {
     }
   }
 
-  func noteActivity() {
-    schedule.noteActivity()
+  func noteActivity(_ events: [Event]) {
+    schedule.note(events)
   }
 
   func changes(known: Set<WindowID>, shown: Set<WindowID>, entries: [WindowListEntry])
