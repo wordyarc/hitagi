@@ -11,6 +11,7 @@ final class WorkerPool {
   private let axQueue: DispatchSerialQueue
   private let isReadOnly: Bool
   private var workers: [ProcessID: AppWorker] = [:]
+  private var exitWatches: [ProcessID: ExitWatch] = [:]
   private var adoptsSystemFocus = true
   private var isClosed = false
   private(set) var isRunning = false
@@ -52,6 +53,7 @@ final class WorkerPool {
       worker.stop()
     }
     workers = [:]
+    exitWatches = [:]
   }
 
   func close(then completion: @escaping @MainActor @Sendable () -> Void) {
@@ -73,6 +75,7 @@ final class WorkerPool {
       mailbox.post(.appLaunched(App(app)))
       startWorker(for: app)
     case .terminated(let pid):
+      exitWatches[pid] = nil
       workers.removeValue(forKey: pid)?.stop()
       mailbox.post(.appTerminated(pid))
     case .activated(let pid):
@@ -163,6 +166,9 @@ final class WorkerPool {
     )
     workers[pid] = worker
     worker.start()
+    exitWatches[pid] = ExitWatch(pid) { [weak self] in
+      self?.handle(.terminated(pid))
+    }
   }
 }
 

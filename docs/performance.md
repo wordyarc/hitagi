@@ -189,8 +189,9 @@ subscriber that falls behind is disconnected rather than waited for.
 - Subscribing to AX notifications can fail while an app is still starting. The worker retries with
   pauses that grow from 0.5 s to 8 s and gives up after 10 attempts. An app that refuses AX
   notifications is logged and left without them.
-- A worker stops when its app quits or when the Accessibility permission is revoked. When Hitagi
-  quits, it waits up to 1 s for the workers to finish their batches.
+- A worker stops when its app quits or when the Accessibility permission is revoked. Each worker comes
+  with a kernel process source that reports the exit, because macOS posts no termination notification
+  for accessory apps. When Hitagi quits, it waits up to 1 s for the workers to finish their batches.
 
 ## Rules for Accessibility code
 
