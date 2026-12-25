@@ -19,6 +19,15 @@ actor AppWorker {
     var isMinimized: Bool
     var isFullscreen: Bool
     var hiddenAt: Point?
+    var watch: PlacementWatch?
+
+    mutating func notePlaced(_ frame: Rect, hiddenAt origin: Point? = nil) {
+      let target = Rect(origin: origin ?? frame.origin, size: frame.size)
+      let placed = PlacementWatch(target, isHidden: origin != nil, at: uptimeNanoseconds())
+      self.frame = frame
+      hiddenAt = origin
+      watch = watch?.replaced(by: placed) ?? placed
+    }
 
     func isHidden(at origin: Point) -> Bool {
       frame.origin.isClose(to: origin)
@@ -118,6 +127,8 @@ actor AppWorker {
   private var isSubscribed = false
   private var subscriptionAttempts = 0
   private var isFlushTimerArmed = false
+  private var unsettled: [WindowID: UInt64] = [:]
+  private var isSettleTimerArmed = false
   private var isRereadArmed = false
   private var rereadAttempts = 0
   private var isStopped = false
@@ -216,6 +227,7 @@ actor AppWorker {
     windowIDs = [:]
     observations = ObservationBuffer()
     frameReads.reset()
+    unsettled = [:]
     lastFocused = nil
     activation = nil
   }
@@ -367,13 +379,61 @@ actor AppWorker {
     if let origin = AX.point(values[0]), let size = AX.size(values[1]) {
       let frame = Rect(origin: Point(origin), size: Size(size))
       if !frame.isClose(to: window.frame) {
-        windows[id]?.frame = frame
+        noteFrame(frame, of: id)
         if !window.isClampedWhileHidden(frame) {
           output.append(.windowFrameObserved(id, frame, afterRevision: window.revision))
         }
       }
     }
     return output
+  }
+
+  private func noteFrame(_ frame: Rect, of id: WindowID) {
+    let now = uptimeNanoseconds()
+    windows[id]?.frame = frame
+    windows[id]?.watch?.noteObserved(frame, at: now)
+    guard windows[id]?.watch?.isAway(frame) == true else {
+      unsettled[id] = nil
+      return
+    }
+    unsettled[id] = now
+    scheduleSettleCheck(after: PlacementWatch.settleTime)
+  }
+
+  private func scheduleSettleCheck(after delay: UInt64) {
+    guard !isSettleTimerArmed else { return }
+    isSettleTimerArmed = true
+    after(Double(delay) / 1_000_000_000) { worker in
+      worker.isSettleTimerArmed = false
+      worker.returnStrays()
+    }
+  }
+
+  private func returnStrays() {
+    guard !isStopped else { return }
+    let now = uptimeNanoseconds()
+    let settled = unsettled.filter { now >= $0.value + PlacementWatch.settleTime }.keys.sorted()
+    if !settled.isEmpty, CGEventSource.buttonState(.combinedSessionState, button: .left) {
+      for id in settled {
+        unsettled[id] = now
+      }
+    } else {
+      events.post(contentsOf: settled.flatMap { returnStray($0) })
+    }
+    if let movedAt = unsettled.values.min() {
+      let deadline = movedAt + PlacementWatch.settleTime
+      scheduleSettleCheck(after: deadline > now ? deadline - now : 0)
+    }
+  }
+
+  private func returnStray(_ id: WindowID) -> [Event] {
+    unsettled[id] = nil
+    guard responsiveness.isResponsive, windows[id]?.isMinimized == false else { return [] }
+    let changes = readFrame(of: id)
+    guard changes.isEmpty, let window = windows[id], !window.isFullscreen,
+      windows[id]?.watch?.takeReturn(from: window.frame, at: uptimeNanoseconds()) == true
+    else { return changes }
+    return [.windowStrayed(id, afterRevision: window.revision)]
   }
 
   private func observeFocus() -> [Event] {
@@ -508,9 +568,9 @@ actor AppWorker {
       guard let listed, listed != window.element else { return nil }
       return try rebind(id, to: listed, level: level)
     }
-    windows[id]?.frame = info.frame
     windows[id]?.isMinimized = info.isMinimized
     windows[id]?.isFullscreen = info.isFullscreen
+    noteFrame(info.frame, of: id)
     return info
   }
 
@@ -751,9 +811,11 @@ actor AppWorker {
       revision: previous?.revision ?? .initial,
       isMinimized: info.isMinimized,
       isFullscreen: info.isFullscreen,
-      hiddenAt: previous?.hiddenAt
+      hiddenAt: previous?.hiddenAt,
+      watch: previous?.watch
     )
     windowIDs[window] = info.id
+    noteFrame(info.frame, of: info.id)
     if !isSubscribed {
       subscribe(window)
     }
@@ -774,6 +836,7 @@ actor AppWorker {
     guard let window = windows.removeValue(forKey: id) else { return }
     backgroundTabs[id] = window.element
     frameReads.forget(id)
+    unsettled[id] = nil
     inbox.withLock { $0.discard(id) }
   }
 
@@ -784,6 +847,7 @@ actor AppWorker {
     else { return }
     windowIDs[element] = nil
     frameReads.forget(id)
+    unsettled[id] = nil
     unsubscribe(element)
     inbox.withLock { $0.discard(id) }
   }
@@ -881,19 +945,20 @@ actor AppWorker {
       switch pending.placement {
       case .frame(let target):
         let written = try write(target, to: window.element, from: window.frame)
-        windows[pending.window]?.frame = written.frame
-        windows[pending.window]?.hiddenAt = nil
+        windows[pending.window]?.notePlaced(written.frame)
         if written.awaitsDisplayChange {
           resizeAfterDisplayChange(pending, attempt: 0)
         }
       case .hidden(let origin):
+        var frame = window.frame
         if !window.isHidden(at: origin) {
           try window.element.set(kAXPositionAttribute, to: AX.value(origin))
-          windows[pending.window]?.frame = Rect(origin: origin, size: window.frame.size)
+          frame = Rect(origin: origin, size: frame.size)
         }
-        windows[pending.window]?.hiddenAt = origin
+        windows[pending.window]?.notePlaced(frame, hiddenAt: origin)
       }
       windows[pending.window]?.revision = pending.revision
+      unsettled[pending.window] = nil
       return true
     } catch {
       events.post(contentsOf: handle(error, of: pending.window))

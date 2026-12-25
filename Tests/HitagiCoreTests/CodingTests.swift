@@ -6,6 +6,7 @@ struct CodingTests {
   @Test(arguments: [
     Event.windowFrameObserved(
       window(1), Rect(x: 1, y: 2, width: 3, height: 4), afterRevision: Revision(rawValue: 7)),
+    .windowStrayed(window(1), afterRevision: Revision(rawValue: 7)),
     .appSnapshot(pid, [info(1), info(2, subrole: "AXDialog")], unreadable: [window(3)]),
     .focusObserved(pid, nil, afterRevision: .initial),
     .monitorsChanged([mainMonitor, rightMonitor]),

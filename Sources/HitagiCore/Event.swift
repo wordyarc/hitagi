@@ -8,6 +8,7 @@ public enum Event: Hashable, Sendable, Codable {
   case windowDestroyed(WindowID)
   case windowReplaced(WindowID, by: WindowInfo)
   case windowFrameObserved(WindowID, Rect, afterRevision: Revision)
+  case windowStrayed(WindowID, afterRevision: Revision)
   case windowMinimizedChanged(WindowID, isMinimized: Bool)
   case windowNativeFullscreenChanged(WindowID, isFullscreen: Bool)
   case windowTitleChanged(WindowID, String)
@@ -35,7 +36,7 @@ extension Event {
 
   var readsRequests: Bool {
     switch self {
-    case .windowFrameObserved, .focusObserved, .mouseButtonChanged: true
+    case .windowFrameObserved, .windowStrayed, .focusObserved, .mouseButtonChanged: true
     default: false
     }
   }

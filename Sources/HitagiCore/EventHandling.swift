@@ -48,6 +48,8 @@ extension CoreState {
       replaceWindow(id, with: info)
     case .windowFrameObserved(let id, let frame, let revision):
       observe(frame, of: id, after: revision)
+    case .windowStrayed(let id, let revision):
+      returnStray(id, after: revision)
     case .windowMinimizedChanged(let id, let isMinimized):
       setMinimized(id, isMinimized)
     case .windowNativeFullscreenChanged(let id, let isFullscreen):
@@ -238,6 +240,18 @@ extension CoreState {
       if readiness.canManageWindows, isMouseDown, ledger.placement(of: id) != .frame(frame) {
         ledger.noteDisplaced(id, from: window.frame)
       }
+    }
+  }
+
+  mutating func returnStray(_ id: WindowID, after revision: Revision) {
+    guard readiness.canManageWindows, !isMouseDown, let window = windows[id],
+      revision >= ledger.revision(of: id)
+    else { return }
+    let isFree =
+      window.kind == .floating && isVisible(window.workspace)
+      && workspaces[window.workspace]?.fullscreenWindow != id
+    if !isFree {
+      ledger.forget(id)
     }
   }
 

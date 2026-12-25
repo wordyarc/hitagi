@@ -133,6 +133,8 @@ even in another app, so several quick `focus` commands don't make apps fight ove
   the worker reads what changed and posts the events. Moves and resizes of one window turn into one
   frame read, at most once per 8 ms while a window is dragged. A frame that matches what the worker
   itself wrote isn't reported.
+- **Watching placements.** When a window leaves its place and then keeps still for 0.5 s with the mouse
+  button up, the worker reads its frame again and posts `windowStrayed`. See [Failures](#failures).
 - **Applying.** The worker's inbox keeps one pending placement per window, and a newer one replaces
   it, so a worker that was stuck in a slow call applies only the latest placements. Writes are planned
   from the known frame: a window that only moved or was only resized gets one write, and a window
@@ -314,6 +316,12 @@ workspaces.
   is asked for its windows and the layout is applied again.
 - **AX loses a window that is still open.** If a window's element becomes invalid while the window list
   still shows it on screen, the window keeps its workspace and the worker re-reads the app later.
+- **A window that moves by itself.** An app or macOS can move or resize a tile, or bring a hidden window
+  back on screen. Core puts such a window back; a floating window on a visible workspace stays where it
+  is. A new size at the same position within 1 s of a placement is the app's answer, such as a minimum
+  size or a terminal's grid, and is kept. An app that goes straight back to the same frame keeps it, and
+  a window that keeps leaving is returned at most three times until it stays put for 5 s or gets
+  another place.
 - **Missed notifications.** AX doesn't always report a closed window. Hitagi compares its model with the
   system's window list: 0.25 s after a window opens or closes, every 5 s while events keep arriving,
   and every 30 s when nothing happens. If the list can't be read, the check is skipped. A window

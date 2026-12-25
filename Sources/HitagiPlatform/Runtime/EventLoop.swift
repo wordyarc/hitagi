@@ -97,15 +97,20 @@ final class EventLoop {
       "reduce", id: signposter.makeSignpostID(), "\(messages.count) messages")
     var admitted: [Event] = []
     var removals: [WindowID: String] = [:]
+    var strays: [WindowID: Rect] = [:]
     for message in messages {
       for event in events(for: message) where isAdmitted(event) {
         react(to: event)
         removals.merge(self.removals(by: event, from: message)) { first, _ in first }
+        if case .windowStrayed(let id, _) = event {
+          strays[id] = state.windows[id]?.frame
+        }
         admitted.append(event)
       }
     }
     let effects = reduce(&state, admitted)
     log(removals)
+    log(strays, returnedBy: effects)
     if !admitted.isEmpty {
       windowList.noteActivity()
     }
@@ -162,6 +167,16 @@ final class EventLoop {
     for (id, reason) in removals.sorted(by: { $0.key < $1.key }) where state.windows[id] == nil {
       Diagnostics.driver.notice(
         "Removed window \(id.rawValue): \(reason, privacy: .public)")
+    }
+  }
+
+  private func log(_ strays: [WindowID: Rect], returnedBy effects: [Effect]) {
+    guard !strays.isEmpty else { return }
+    for case .app(_, .place(let id, _, _)) in effects {
+      guard let frame = strays[id] else { continue }
+      Diagnostics.driver.notice(
+        "Returned window \(id.rawValue) from \(frame.x), \(frame.y), \(frame.width)×\(frame.height)"
+      )
     }
   }
 

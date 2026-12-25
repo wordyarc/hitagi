@@ -171,6 +171,8 @@ struct SessionFuzzer {
             frame: replaced.frame, isMinimized: replaced.isMinimized,
             isFullscreen: replaced.isNativeFullscreen))
       ]
+    case 19:
+      return id.map { [.windowStrayed($0, afterRevision: stamp(in: state))] }
     default:
       return nil
     }
