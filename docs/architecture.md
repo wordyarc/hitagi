@@ -322,6 +322,11 @@ workspaces.
   size or a terminal's grid, and is kept. An app that goes straight back to the same frame keeps it, and
   a window that keeps leaving is returned at most three times until it stays put for 5 s or gets
   another place.
+- **A popup closes.** Hitagi doesn't manage menus, reminders and other popups, but they can take the
+  focus. When one closes, macOS gives the focus back to the app's main window, which may be on a hidden
+  workspace. Core remembers the window a popup took the focus from. If the focus returns to that window
+  and it is hidden, Core stays on the current workspace and focuses its window again. If the focus goes
+  to another window, such as one picked in the popup, Core switches to its workspace.
 - **Missed notifications.** AX doesn't always report a closed window. Hitagi compares its model with the
   system's window list: 0.25 s after a window opens or closes, every 5 s while events keep arriving,
   and every 30 s when nothing happens. If the list can't be read, the check is skipped. A window

@@ -182,7 +182,7 @@ final class EventLoop {
 
   private func isAdmitted(_ event: Event) -> Bool {
     switch event {
-    case .appSnapshot(let pid, _, _), .focusObserved(let pid, _, _),
+    case .appSnapshot(let pid, _, _), .focusObserved(let pid, _, _, _),
       .appResponsivenessChanged(let pid, _):
       pool.contains(pid)
     case .windowCreated(let info), .windowReplaced(_, let info):

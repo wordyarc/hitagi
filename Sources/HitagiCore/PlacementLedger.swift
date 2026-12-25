@@ -1,6 +1,8 @@
 struct FocusTracking: Hashable, Sendable {
   private var requested: WindowID?
   private(set) var target: WindowID?
+  private(set) var recent: [WindowID] = []
+  private(set) var popupOpener: WindowID?
   private var pendingRevision = Revision.initial
 
   func needsRequest(for window: WindowID) -> Bool {
@@ -13,6 +15,7 @@ struct FocusTracking: Hashable, Sendable {
 
   mutating func noteRequest(at revision: Revision) {
     pendingRevision = revision
+    popupOpener = nil
   }
 
   mutating func noteTarget(_ window: WindowID) {
@@ -22,6 +25,25 @@ struct FocusTracking: Hashable, Sendable {
 
   mutating func noteObserved(_ window: WindowID) {
     requested = window
+    popupOpener = nil
+    recent.removeAll { $0 == window }
+    recent.append(window)
+  }
+
+  mutating func notePopup(openedFrom window: WindowID?) {
+    popupOpener = window
+  }
+
+  mutating func forgetPopup() {
+    popupOpener = nil
+  }
+
+  mutating func remove(_ window: WindowID) {
+    forgetRequest(for: window)
+    recent.removeAll { $0 == window }
+    if popupOpener == window {
+      popupOpener = nil
+    }
   }
 
   mutating func forgetTarget() {
@@ -35,6 +57,10 @@ struct FocusTracking: Hashable, Sendable {
     if target == window {
       target = replacement
     }
+    if popupOpener == window {
+      popupOpener = replacement
+    }
+    recent = recent.map { $0 == window ? replacement : $0 }
   }
 
   mutating func forgetRequest(for window: WindowID? = nil) {
@@ -92,7 +118,7 @@ struct PlacementLedger: Hashable, Sendable {
   mutating func remove(_ window: WindowID) {
     requests[window] = nil
     displaced[window] = nil
-    focus.forgetRequest(for: window)
+    focus.remove(window)
   }
 
   mutating func replace(_ window: WindowID, with replacement: WindowID) {

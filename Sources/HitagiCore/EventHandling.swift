@@ -58,13 +58,8 @@ extension CoreState {
       ledger.forget(id)
     case .windowTitleChanged(let id, let title):
       windows[id]?.title = title
-    case .focusObserved(_, let id, let revision):
-      guard ledger.focus.accepts(observedAfter: revision), let id, windows[id] != nil else {
-        return
-      }
-      setMinimized(id, false)
-      ledger.focus.noteObserved(id)
-      focus(id)
+    case .focusObserved(let pid, let id, let main, let revision):
+      observeFocus(on: id, main: main, of: pid, after: revision)
     case .monitorsChanged(let monitors):
       updateMonitors(monitors)
     case .sessionChanged(let isActive):
@@ -241,6 +236,33 @@ extension CoreState {
         ledger.noteDisplaced(id, from: window.frame)
       }
     }
+  }
+
+  mutating func observeFocus(
+    on id: WindowID?, main: WindowID?, of pid: ProcessID, after revision: Revision
+  ) {
+    guard ledger.focus.accepts(observedAfter: revision) else { return }
+    guard let id else {
+      if let opener = ledger.focus.popupOpener, windows[opener]?.pid != pid {
+        ledger.focus.forgetPopup()
+      }
+      return
+    }
+    guard let window = windows[id] else {
+      let main = main.flatMap { windows[$0]?.id }
+      ledger.focus.notePopup(
+        openedFrom: main ?? ledger.focus.recent.last { windows[$0]?.pid == pid })
+      return
+    }
+    if ledger.focus.popupOpener == id, readiness.canManageWindows, !window.isMinimized,
+      !isVisible(window.workspace)
+    {
+      ledger.focus.noteTarget(id)
+      return
+    }
+    setMinimized(id, false)
+    ledger.focus.noteObserved(id)
+    focus(id)
   }
 
   mutating func returnStray(_ id: WindowID, after revision: Revision) {

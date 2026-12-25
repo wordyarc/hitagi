@@ -173,6 +173,15 @@ struct SessionFuzzer {
       ]
     case 19:
       return id.map { [.windowStrayed($0, afterRevision: stamp(in: state))] }
+    case 20:
+      guard let id, let owner = state.windows[id]?.pid else { return nil }
+      let returned = Bool.random(using: &generator) ? id : known.randomElement(using: &generator)!
+      let popup = window(1_000_000)
+      return [
+        .focusObserved(owner, popup, main: id, afterRevision: stamp(in: state)),
+        .focusObserved(
+          state.windows[returned]!.pid, returned, main: returned, afterRevision: stamp(in: state)),
+      ]
     default:
       return nil
     }
@@ -253,6 +262,8 @@ func checkInvariants(_ state: CoreState, effects: [Effect], context: String) {
       #expect(state.frames(of: state.focusedWorkspace)[focused] != nil, comment)
     }
   }
+  #expect(state.ledger.focus.recent.allSatisfy { state.windows[$0] != nil }, comment)
+  #expect(state.ledger.focus.popupOpener.map { state.windows[$0] != nil } ?? true, comment)
   for monitor in state.monitors {
     let name = state.visibleWorkspaces[monitor.id]
     #expect(name.flatMap { state.workspaces[$0]?.monitor } == monitor.id, comment)

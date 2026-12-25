@@ -469,7 +469,8 @@ actor AppWorker {
       output += checkExistence(of: previous)
     }
     lastFocused = focused
-    output.append(.focusObserved(pid, focused, afterRevision: stamp))
+    let main = AX.element(values[2]).flatMap { windowIDs[$0] ?? $0.windowID }
+    output.append(.focusObserved(pid, focused, main: main, afterRevision: stamp))
     return output
   }
 
