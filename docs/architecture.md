@@ -312,12 +312,18 @@ workspaces.
 - **Sleep, a locked screen, switching users.** While the session is inactive, Core produces no window
   effects and doesn't remove windows that seem to have disappeared. When the session returns, every app
   is asked for its windows and the layout is applied again.
+- **AX loses a window that is still open.** An app can report a window's element as invalid while the
+  window is still on screen. When a read or a write fails this way, the worker checks the system's
+  window list. If the window is on screen, it keeps its workspace, and the worker re-reads the app
+  after 0.5, 1, 2, 4 and 8 s. When focus moves to another window, the previous one is removed without
+  this check: a window being closed stays on screen for about 10 ms after its element dies, and Core
+  has to remove it before it sees the new focus.
 - **Missed notifications.** AX doesn't always report a closed window. Hitagi compares its model with the
   system's window list: 0.25 s after a window opens or closes, every 5 s while events keep arriving,
-  and every 30 s when nothing happens. A window missing from the list is removed; a window no worker
-  has reported, or one that left the screen while its app kept another on it, makes its app re-read
-  its windows. The list gives window numbers, owners, levels and bounds, so this check needs no Screen
-  Recording permission.
+  and every 30 s when nothing happens. If the list can't be read, the check is skipped. A window
+  missing from the list is removed; a window no worker has reported, or one that left the screen while
+  its app kept another on it, makes its app re-read its windows. The list gives window numbers, owners,
+  levels and bounds, so this check needs no Screen Recording permission.
 - **Quitting and pausing.** Hitagi puts every hidden window back on screen. When quitting, it waits up
   to 1 s for the workers to finish.
 - **A crash.** At launch, Hitagi starts a copy of itself with `--recover-windows` and keeps a pipe to
@@ -349,7 +355,8 @@ that the client runs as the same user.
 
 - **Logs** go to the unified log under the app's bundle ID, in the categories `driver`, `worker`,
   `ipc`, `hotkeys` and `config`: `log stream --predicate 'subsystem BEGINSWITH "ashen.hitagi"'`.
-  Each `reduce` and each worker batch is also a signpost interval for Instruments.
+  Every removed window is logged with the reason. Each `reduce` and each worker batch is also a
+  signpost interval for Instruments.
 - **`hitagi-cli debug latency`** prints percentiles for each stage of a hotkey: the delay before its
   handler runs, `reduce`, the wait in a worker's inbox, applying the batch, and the total until the
   last worker is done. `--reset` clears the samples. How to measure without misleading numbers is in

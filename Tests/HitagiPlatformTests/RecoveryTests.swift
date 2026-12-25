@@ -48,8 +48,8 @@ struct SessionStoreTests {
   let directory = FileManager.default.temporaryDirectory.appending(
     path: "hitagi-tests-\(UUID().uuidString)", directoryHint: .isDirectory)
 
-  func store(bootTime: Int64) -> SessionStore {
-    SessionStore(url: directory.appending(path: SessionStore.fileName), bootTime: bootTime)
+  func store(bootSession: String) -> SessionStore {
+    SessionStore(url: directory.appending(path: SessionStore.fileName), bootSession: bootSession)
   }
 
   func layout() throws -> SavedSession {
@@ -69,28 +69,28 @@ struct SessionStoreTests {
   @Test func layoutsSurviveOnlyWithinOneBoot() throws {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
-    #expect(store(bootTime: 1).load() == nil)
+    #expect(store(bootSession: "first").load() == nil)
     let layout = try layout()
-    store(bootTime: 1).save(layout)
-    #expect(store(bootTime: 1).load() == layout)
-    #expect(store(bootTime: 2).load() == nil)
-    try Data("{".utf8).write(to: store(bootTime: 1).url)
-    #expect(store(bootTime: 1).load() == nil)
+    store(bootSession: "first").save(layout)
+    #expect(store(bootSession: "first").load() == layout)
+    #expect(store(bootSession: "second").load() == nil)
+    try Data("{".utf8).write(to: store(bootSession: "first").url)
+    #expect(store(bootSession: "first").load() == nil)
   }
 
-  @Test func bootTimeIsKnown() {
-    #expect(SessionStore.systemBootTime() > 0)
+  @Test func bootSessionIsKnown() {
+    #expect(UUID(uuidString: SessionStore.systemBootSession()) != nil)
   }
 
   @Test @MainActor func quittingSavesTheLastSessionAtOnce() throws {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
     let queue = DispatchSerialQueue(label: "hitagi.tests.session")
-    let persistence = SessionPersistence(store: store(bootTime: 1), queue: queue)
+    let persistence = SessionPersistence(store: store(bootSession: "first"), queue: queue)
     let layout = try layout()
     persistence.scheduleSave { nil }
     persistence.close(saving: layout)
     queue.sync {}
-    #expect(store(bootTime: 1).load() == layout)
+    #expect(store(bootSession: "first").load() == layout)
   }
 }

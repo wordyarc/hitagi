@@ -42,7 +42,7 @@ final class WindowListSync {
 
   func note(_ event: Event) {
     switch event {
-    case .appSnapshot(_, let infos):
+    case .appSnapshot(_, let infos, _):
       reconciler.noteReported(infos.map(\.id))
     case .windowCreated(let info):
       reconciler.noteReported([info.id])
@@ -93,7 +93,11 @@ final class WindowListSync {
     schedule.noteRequest(at: uptimeNanoseconds())
     let mailbox = mailbox
     queue.async {
-      mailbox.post(.windowList(known: known, entries: WindowList.entries()))
+      guard let entries = WindowList.entries() else {
+        Diagnostics.driver.notice("Cannot read the window list")
+        return
+      }
+      mailbox.post(.windowList(known: known, entries: entries))
     }
   }
 }

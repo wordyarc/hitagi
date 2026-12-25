@@ -3,7 +3,7 @@ public enum Event: Hashable, Sendable, Codable {
   case appTerminated(ProcessID)
   case appHiddenChanged(ProcessID, isHidden: Bool)
   case appResponsivenessChanged(ProcessID, isResponsive: Bool)
-  case appSnapshot(ProcessID, [WindowInfo])
+  case appSnapshot(ProcessID, [WindowInfo], unreadable: [WindowID] = [])
   case windowCreated(WindowInfo)
   case windowDestroyed(WindowID)
   case windowReplaced(WindowID, by: WindowInfo)

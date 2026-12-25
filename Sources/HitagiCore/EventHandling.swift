@@ -16,7 +16,7 @@ extension CoreState {
       }
     case .appResponsivenessChanged(let pid, let isResponsive):
       apps[pid]?.isResponsive = isResponsive
-    case .appSnapshot(let pid, let infos):
+    case .appSnapshot(let pid, let infos, let unreadable):
       if apps[pid] == nil {
         apps[pid] = App(pid: pid, bundleID: nil, name: "")
       }
@@ -28,7 +28,7 @@ extension CoreState {
         }
       }
       if readiness.isSessionActive {
-        let present = Set(infos.map(\.id))
+        let present = Set(infos.map(\.id)).union(unreadable)
         for id in windows.keys.sorted() where windows[id]?.pid == pid && !present.contains(id) {
           removeWindow(id)
         }

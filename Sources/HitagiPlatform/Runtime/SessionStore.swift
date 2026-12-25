@@ -4,20 +4,20 @@ import HitagiIPC
 
 struct SessionStore: Sendable {
   private struct Contents: Codable {
-    var bootTime: Int64
+    var bootSession: String
     var session: SavedSession
   }
 
   static let fileName = "hitagi-session.json"
 
   let url: URL
-  let bootTime: Int64
+  let bootSession: String
 
   static func standard() -> SessionStore {
     SessionStore(
       url: URL(filePath: IPC.userTemporaryDirectory(), directoryHint: .isDirectory)
         .appending(path: fileName, directoryHint: .notDirectory),
-      bootTime: systemBootTime())
+      bootSession: systemBootSession())
   }
 
   func load() -> SavedSession? {
@@ -32,7 +32,7 @@ struct SessionStore: Sendable {
     }
     do {
       let contents = try JSONDecoder().decode(Contents.self, from: data)
-      return contents.bootTime == bootTime ? contents.session : nil
+      return contents.bootSession == bootSession ? contents.session : nil
     } catch {
       Diagnostics.driver.notice("Ignoring the saved session: \(error, privacy: .public)")
       return nil
@@ -41,17 +41,19 @@ struct SessionStore: Sendable {
 
   func save(_ session: SavedSession) {
     do {
-      let data = try JSONEncoder().encode(Contents(bootTime: bootTime, session: session))
+      let data = try JSONEncoder().encode(Contents(bootSession: bootSession, session: session))
       try data.write(to: url, options: .atomic)
     } catch {
       Diagnostics.driver.error("Cannot save the session: \(error, privacy: .public)")
     }
   }
 
-  static func systemBootTime() -> Int64 {
-    var time = timeval()
-    var size = MemoryLayout<timeval>.size
-    guard sysctlbyname("kern.boottime", &time, &size, nil, 0) == 0 else { return 0 }
-    return Int64(time.tv_sec) * 1_000_000 + Int64(time.tv_usec)
+  static func systemBootSession() -> String {
+    let name = "kern.bootsessionuuid"
+    var size = 0
+    guard sysctlbyname(name, nil, &size, nil, 0) == 0 else { return "" }
+    var bytes = [UInt8](repeating: 0, count: size)
+    guard sysctlbyname(name, &bytes, &size, nil, 0) == 0 else { return "" }
+    return String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
   }
 }

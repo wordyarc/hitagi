@@ -76,6 +76,17 @@ struct WindowLifecycleTests {
     #expect(state.windows.keys.sorted() == [window(1)])
   }
 
+  @Test func unreadableWindowsKeepTheirWorkspaces() throws {
+    var state = CoreState.make(windows: [1, 2])
+    try state.run("workspace 2")
+    state.open(3)
+    state.send(.appSnapshot(pid, [info(3)], unreadable: [window(1)]))
+    #expect(state.windows.keys.sorted() == [window(1), window(3)])
+    state.send(.appSnapshot(pid, [info(1), info(3)]))
+    #expect(state.windows[window(1)]?.workspace == "1")
+    #expect(state.windows[window(3)]?.workspace == "2")
+  }
+
   @Test(arguments: [
     (
       Event.windowNativeFullscreenChanged(window(2), isFullscreen: true),

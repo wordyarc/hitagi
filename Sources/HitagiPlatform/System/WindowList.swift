@@ -10,11 +10,11 @@ struct WindowListEntry: Hashable, Sendable {
 }
 
 enum WindowList {
-  static func entries() -> [WindowListEntry] {
+  static func entries() -> [WindowListEntry]? {
     let options: CGWindowListOption = [.optionAll, .excludeDesktopElements]
-    guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
-      return []
-    }
+    guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]],
+      !list.isEmpty
+    else { return nil }
     return list.compactMap(entry)
   }
 

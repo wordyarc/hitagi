@@ -118,6 +118,8 @@ actor AppWorker {
   private var isSubscribed = false
   private var subscriptionAttempts = 0
   private var isFlushTimerArmed = false
+  private var isRereadArmed = false
+  private var rereadAttempts = 0
   private var isStopped = false
   private var probeTimer: CFRunLoopTimer?
 
@@ -417,7 +419,7 @@ actor AppWorker {
       _ = try window.element.value(of: kAXRoleAttribute)
       return []
     } catch {
-      return handle(error, of: id)
+      return error.isGone ? [remove(id)] : handle(error, of: id)
     }
   }
 
@@ -452,10 +454,15 @@ actor AppWorker {
       }
     }
     output += retireMergedTabs(windows.keys.filter { shown[$0] == nil }, shown: listed)
+    var unreadable: [WindowID] = []
     do {
       for id in windows.keys.sorted() where infos[id] == nil {
-        if let info = try refresh(id, level: entries[id]?.layer ?? 0) {
+        if let info = try refresh(id, level: entries[id]?.layer ?? 0, listedAs: shown[id]) {
           infos[id] = info
+        } else if entries[id]?.isOnScreen == true {
+          unreadable.append(id)
+        } else {
+          forget(id)
         }
       }
     } catch {
@@ -464,23 +471,62 @@ actor AppWorker {
       return
     }
     if responsiveness.isResponsive {
-      output.append(.appSnapshot(pid, infos.keys.sorted().compactMap { infos[$0] }))
+      output.append(
+        .appSnapshot(
+          pid, infos.keys.sorted().compactMap { infos[$0] }, unreadable: unreadable))
     }
     events.post(contentsOf: output)
+    if unreadable.isEmpty {
+      rereadAttempts = 0
+    } else {
+      rereadLater(unreadable)
+    }
   }
 
-  private func refresh(_ id: WindowID, level: Int) throws(AXFailure) -> WindowInfo? {
+  private func rereadLater(_ ids: [WindowID]) {
+    guard !isRereadArmed, rereadAttempts < Backoff.delays.count else { return }
+    let list = ids.map { String($0.rawValue) }.joined(separator: ", ")
+    Diagnostics.worker.notice(
+      "Pid \(self.pid.rawValue) lost AX elements of on-screen windows \(list, privacy: .public)")
+    isRereadArmed = true
+    after(Backoff.delay(forAttempt: rereadAttempts)) { worker in
+      worker.isRereadArmed = false
+      worker.snapshot()
+      worker.drain()
+    }
+    rereadAttempts += 1
+  }
+
+  private func refresh(_ id: WindowID, level: Int, listedAs listed: AXUIElement?)
+    throws(AXFailure) -> WindowInfo?
+  {
     guard let window = windows[id] else { return nil }
     let info: WindowInfo
     do {
       info = try readInfo(of: window.element, id: id, level: level)
     } catch  where error.isGone {
-      forget(id)
-      return nil
+      guard let listed, listed != window.element else { return nil }
+      return try rebind(id, to: listed, level: level)
     }
     windows[id]?.frame = info.frame
     windows[id]?.isMinimized = info.isMinimized
     windows[id]?.isFullscreen = info.isFullscreen
+    return info
+  }
+
+  private func rebind(_ id: WindowID, to element: AXUIElement, level: Int) throws(AXFailure)
+    -> WindowInfo?
+  {
+    guard let window = windows[id] else { return nil }
+    let info: WindowInfo
+    do {
+      info = try readInfo(of: element, id: id, level: level)
+    } catch  where error.isGone {
+      return nil
+    }
+    windowIDs[window.element] = nil
+    unsubscribe(window.element)
+    track(element, info: info, inheriting: window)
     return info
   }
 
@@ -608,8 +654,7 @@ actor AppWorker {
       }
       return .windowReplaced(id, by: info)
     }
-    forget(id)
-    return .windowDestroyed(id)
+    return remove(id)
   }
 
   private func nextTab(after id: WindowID) -> (AXUIElement, WindowInfo)? {
@@ -739,12 +784,15 @@ actor AppWorker {
     else { return }
     windowIDs[element] = nil
     frameReads.forget(id)
-    if let observer {
-      for notification in Self.windowNotifications {
-        AXObserverRemoveNotification(observer, element, notification as CFString)
-      }
-    }
+    unsubscribe(element)
     inbox.withLock { $0.discard(id) }
+  }
+
+  private func unsubscribe(_ window: AXUIElement) {
+    guard let observer else { return }
+    for notification in Self.windowNotifications {
+      AXObserverRemoveNotification(observer, window, notification as CFString)
+    }
   }
 
   private func drain() {
@@ -849,7 +897,7 @@ actor AppWorker {
       return true
     } catch {
       events.post(contentsOf: handle(error, of: pending.window))
-      return !error.isTimeout
+      return error.isGone ? windows[pending.window] == nil : !error.isTimeout
     }
   }
 
@@ -944,8 +992,16 @@ actor AppWorker {
       return []
     }
     guard windows[id] != nil else { return [] }
+    guard WindowList.entries(of: [id])[id]?.isOnScreen != true else {
+      rereadLater([id])
+      return []
+    }
+    return [remove(id)]
+  }
+
+  private func remove(_ id: WindowID) -> Event {
     forget(id)
-    return [.windowDestroyed(id)]
+    return .windowDestroyed(id)
   }
 
   private func note(_ failure: AXFailure) {

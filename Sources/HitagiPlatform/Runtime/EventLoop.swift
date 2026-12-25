@@ -96,13 +96,16 @@ final class EventLoop {
     let interval = signposter.beginInterval(
       "reduce", id: signposter.makeSignpostID(), "\(messages.count) messages")
     var admitted: [Event] = []
+    var removals: [WindowID: String] = [:]
     for message in messages {
       for event in events(for: message) where isAdmitted(event) {
         react(to: event)
+        removals.merge(self.removals(by: event, from: message)) { first, _ in first }
         admitted.append(event)
       }
     }
     let effects = reduce(&state, admitted)
+    log(removals)
     if !admitted.isEmpty {
       windowList.noteActivity()
     }
@@ -130,9 +133,41 @@ final class EventLoop {
     }
   }
 
+  private func removals(by event: Event, from message: DriverMessage) -> [WindowID: String] {
+    let windows: [WindowID]
+    let reason: String
+    switch event {
+    case .windowDestroyed(let id):
+      windows = [id]
+      if case .windowList = message {
+        reason = "missing from the window list"
+      } else {
+        reason = "reported destroyed"
+      }
+    case .appSnapshot(let pid, let infos, let unreadable):
+      let present = Set(infos.map(\.id)).union(unreadable)
+      windows = state.windows.values.filter { $0.pid == pid && !present.contains($0.id) }.map(\.id)
+      reason = "missing from the app snapshot"
+    case .appTerminated(let pid):
+      windows = state.windows.values.filter { $0.pid == pid }.map(\.id)
+      reason = "app terminated"
+    default:
+      return [:]
+    }
+    return Dictionary(uniqueKeysWithValues: windows.map { ($0, reason) })
+      .filter { state.windows[$0.key] != nil }
+  }
+
+  private func log(_ removals: [WindowID: String]) {
+    for (id, reason) in removals.sorted(by: { $0.key < $1.key }) where state.windows[id] == nil {
+      Diagnostics.driver.notice(
+        "Removed window \(id.rawValue): \(reason, privacy: .public)")
+    }
+  }
+
   private func isAdmitted(_ event: Event) -> Bool {
     switch event {
-    case .appSnapshot(let pid, _), .focusObserved(let pid, _, _),
+    case .appSnapshot(let pid, _, _), .focusObserved(let pid, _, _),
       .appResponsivenessChanged(let pid, _):
       pool.contains(pid)
     case .windowCreated(let info), .windowReplaced(_, let info):
