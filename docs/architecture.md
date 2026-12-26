@@ -139,8 +139,9 @@ even in another app, so several quick `focus` commands don't make apps fight ove
   it, so a worker that was stuck in a slow call applies only the latest placements. Writes are planned
   from the known frame: a window that only moved or was only resized gets one write, and a window
   that moves to another monitor is resized before and after the move, so macOS doesn't clamp its size
-  to the old display. If the app has `AXEnhancedUserInterface` on, the worker turns it off for the
-  batch to avoid animations and turns it back on afterwards.
+  to the old display. To avoid animations, the worker temporarily turns off `AXEnhancedUserInterface`
+  unless VoiceOver or Switch Control is active. If the app stops responding, the worker retries
+  restoration when the app responds again.
 - **Discovering.** A new window is read with one multi-attribute AX call, plus its level from the
   window list. Core then classifies it. A standard, non-modal window with an enabled full screen
   button is tiled. Other standard windows, dialogs and floating panels float. Anything else is

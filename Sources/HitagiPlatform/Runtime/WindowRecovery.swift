@@ -39,12 +39,13 @@ public enum WindowRecovery {
     signal(SIGHUP, SIG_IGN)
     _ = try? FileHandle.standardInput.readToEnd()
     let monitors = Screens.monitors()
+    let assistiveTechnologyActive = NSWorkspace.shared.usesAssistiveTechnology
     let pids = NSWorkspace.shared.runningApplications
       .filter { $0.activationPolicy != .prohibited && $0.processIdentifier != getpid() }
       .map(\.processIdentifier)
     let done = DispatchSemaphore(value: 0)
     Thread {
-      recover(windowsOf: pids, on: monitors)
+      recover(windowsOf: pids, on: monitors, assistiveTechnologyActive: assistiveTechnologyActive)
       done.signal()
     }.start()
     if done.wait(timeout: .now() + deadline) == .timedOut {
@@ -66,13 +67,15 @@ public enum WindowRecovery {
       width: min(frame.width, area.width - x), height: min(frame.height, area.height - y))
   }
 
-  private static func recover(windowsOf pids: [pid_t], on monitors: [Monitor]) {
+  private static func recover(
+    windowsOf pids: [pid_t], on monitors: [Monitor], assistiveTechnologyActive: Bool
+  ) {
     var index = 0
     for pid in pids {
       let application = AXUIElementCreateApplication(pid)
       AXUIElementSetMessagingTimeout(application, AX.messagingTimeout)
       guard let listed = try? application.value(of: kAXWindowsAttribute) else { continue }
-      var restoresEnhancedInterface: Bool?
+      var enhancedUI = EnhancedUI(assistiveTechnologyActive: assistiveTechnologyActive)
       for window in AX.elements(listed) {
         guard
           let values = try? window.values(of: [
@@ -85,24 +88,18 @@ public enum WindowRecovery {
           let target = recoveryFrame(
             for: Rect(origin: Point(origin), size: Size(size)), on: monitors, index: index)
         else { continue }
-        if restoresEnhancedInterface == nil {
-          restoresEnhancedInterface = disableEnhancedUserInterface(of: application)
-        }
+        try? enhancedUI.prepare(application, at: uptimeNanoseconds())
         try? window.set(kAXSizeAttribute, to: AX.value(target.size))
         if (try? window.set(kAXPositionAttribute, to: AX.value(target.origin))) != nil {
           index += 1
         }
       }
-      if restoresEnhancedInterface == true {
-        try? application.set(AX.enhancedUserInterfaceAttribute, to: true as CFBoolean)
+      do {
+        try enhancedUI.restore(application)
+      } catch {
+        try? enhancedUI.restore(application)
       }
     }
-  }
-
-  private static func disableEnhancedUserInterface(of application: AXUIElement) -> Bool {
-    guard (try? application.value(of: AX.enhancedUserInterfaceAttribute)).flatMap(AX.bool) == true
-    else { return false }
-    return (try? application.set(AX.enhancedUserInterfaceAttribute, to: false as CFBoolean)) != nil
   }
 
   private static func isVisible(_ frame: Rect, on screen: Rect) -> Bool {

@@ -83,12 +83,15 @@ extension AXUIElement {
     return WindowID(rawValue: id)
   }
 
-  func value(of attribute: String) throws(AXFailure) -> CFTypeRef? {
+  func value(of attribute: String, reportingUnsupported: Bool = false) throws(AXFailure)
+    -> CFTypeRef?
+  {
     var value: CFTypeRef?
     let code = AXUIElementCopyAttributeValue(self, attribute as CFString, &value)
     switch code {
     case .success: return value
-    case .noValue, .attributeUnsupported: return nil
+    case .noValue: return nil
+    case .attributeUnsupported where !reportingUnsupported: return nil
     default: throw AXFailure(code: code)
     }
   }
@@ -122,5 +125,15 @@ extension AXUIElement {
   func perform(_ action: String) throws(AXFailure) {
     let code = AXUIElementPerformAction(self, action as CFString)
     guard code == .success else { throw AXFailure(code: code) }
+  }
+}
+
+extension AXUIElement: EnhancedUITarget {
+  func readEnhancedUI() throws(AXFailure) -> Bool? {
+    AX.bool(try value(of: AX.enhancedUserInterfaceAttribute, reportingUnsupported: true))
+  }
+
+  func setEnhancedUI(_ enabled: Bool) throws(AXFailure) {
+    try set(AX.enhancedUserInterfaceAttribute, to: enabled as CFBoolean)
   }
 }

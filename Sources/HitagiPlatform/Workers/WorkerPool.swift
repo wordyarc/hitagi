@@ -12,6 +12,8 @@ final class WorkerPool {
   private let isReadOnly: Bool
   private var workers: [ProcessID: AppWorker] = [:]
   private var exitWatches: [ProcessID: ExitWatch] = [:]
+  private var accessibilityObservations: [NSKeyValueObservation] = []
+  private var assistiveTechnologyActive = false
   private var adoptsSystemFocus = true
   private var isClosed = false
   private(set) var isRunning = false
@@ -34,6 +36,15 @@ final class WorkerPool {
   func start() {
     guard !isRunning, !isClosed else { return }
     isRunning = true
+    if !isReadOnly {
+      let keys = [\NSWorkspace.isVoiceOverEnabled, \.isSwitchControlEnabled]
+      accessibilityObservations = keys.map { key in
+        NSWorkspace.shared.observe(key) { @Sendable [weak self] _, _ in
+          DispatchQueue.main.async { self?.updateAssistiveTechnology() }
+        }
+      }
+      updateAssistiveTechnology()
+    }
     for app in NSWorkspace.shared.runningApplications where app.isManagedAtLaunch {
       startWorker(for: app)
     }
@@ -47,10 +58,21 @@ final class WorkerPool {
     }
   }
 
-  func stop() {
-    isRunning = false
+  private func updateAssistiveTechnology() {
+    let active = NSWorkspace.shared.usesAssistiveTechnology
+    guard active != assistiveTechnologyActive else { return }
+    assistiveTechnologyActive = active
     for worker in workers.values {
-      worker.stop()
+      worker.setAssistiveTechnologyActive(active)
+    }
+  }
+
+  func stop(waitingWith group: DispatchGroup? = nil) {
+    isRunning = false
+    accessibilityObservations = []
+    for worker in workers.values {
+      group?.enter()
+      worker.stop { group?.leave() }
     }
     workers = [:]
     exitWatches = [:]
@@ -59,10 +81,7 @@ final class WorkerPool {
   func close(then completion: @escaping @MainActor @Sendable () -> Void) {
     isClosed = true
     let group = DispatchGroup()
-    for worker in workers.values {
-      group.enter()
-      worker.barrier { group.leave() }
-    }
+    stop(waitingWith: group)
     group.notify(queue: .main) {
       MainActor.assumeIsolated { completion() }
     }
@@ -162,13 +181,20 @@ final class WorkerPool {
       events: mailbox,
       focusRevisions: focusRevisions,
       latency: latency,
-      isReadOnly: isReadOnly
+      isReadOnly: isReadOnly,
+      assistiveTechnologyActive: assistiveTechnologyActive
     )
     workers[pid] = worker
     worker.start()
     exitWatches[pid] = ExitWatch(pid) { [weak self] in
       self?.handle(.terminated(pid))
     }
+  }
+}
+
+extension NSWorkspace {
+  var usesAssistiveTechnology: Bool {
+    isVoiceOverEnabled || isSwitchControlEnabled
   }
 }
 

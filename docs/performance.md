@@ -100,8 +100,8 @@ and the main thread are never affected. See [Failures](architecture.md#failures)
   windows created together come from one window server call.
 - A window created while the mouse button is held, for example by dragging a tab out of a window, is
   read after the drag ends, so it is placed once.
-- If an app has `AXEnhancedUserInterface` on, the worker turns it off for the batch, so the app doesn't
-  animate each write.
+- The worker caches `AXEnhancedUserInterface` when it's off or unsupported. During rapid moves or
+  resizes, it schedules restoration after 150 ms of inactivity or 500 ms total, whichever comes first.
 - Covers over the parked `scroll` columns make macOS report them as occluded, so their apps can stop
   drawing them.
 

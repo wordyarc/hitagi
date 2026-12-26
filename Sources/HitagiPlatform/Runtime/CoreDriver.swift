@@ -180,7 +180,6 @@ public final class CoreDriver {
   private func finishTermination() {
     guard let handler = terminationHandler else { return }
     terminationHandler = nil
-    pool.stop()
     utility.sync {}
     recovery?.process.terminate()
     handler()

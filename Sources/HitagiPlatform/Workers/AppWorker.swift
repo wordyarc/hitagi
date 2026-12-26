@@ -138,6 +138,8 @@ actor AppWorker {
   private var activation: Revision?
   private var appliedFocus = Revision.initial
   private var responsiveness = Responsiveness()
+  private var enhancedUI: EnhancedUI
+  private var restoreTimer: CFRunLoopTimer?
   private var isSubscribed = false
   private var subscriptionAttempts = 0
   private var armedFlushes: Set<DeferredWork> = []
@@ -161,7 +163,8 @@ actor AppWorker {
     events: MainMailbox,
     focusRevisions: FocusRevisions,
     latency: LatencyMonitor,
-    isReadOnly: Bool
+    isReadOnly: Bool,
+    assistiveTechnologyActive: Bool
   ) {
     pid = ProcessID(rawValue: application.processIdentifier)
     executor = RunLoopExecutor(name: "hitagi.worker.\(application.processIdentifier)")
@@ -172,6 +175,7 @@ actor AppWorker {
     self.focusRevisions = focusRevisions
     self.latency = latency
     self.isReadOnly = isReadOnly
+    enhancedUI = EnhancedUI(assistiveTechnologyActive: assistiveTechnologyActive)
   }
 
   nonisolated func start() {
@@ -200,12 +204,22 @@ actor AppWorker {
     }
   }
 
-  nonisolated func barrier(_ body: @escaping @Sendable () -> Void) {
-    executor.perform(body)
+  nonisolated func setAssistiveTechnologyActive(_ active: Bool) {
+    executor.perform { [self] in
+      assumeIsolated { worker in
+        worker.enhancedUI.assistiveTechnologyActive = active
+        if active, worker.responsiveness.isResponsive {
+          worker.restoreEnhancedUI()
+        }
+      }
+    }
   }
 
-  nonisolated func stop() {
-    executor.perform { [self] in assumeIsolated { $0.tearDown() } }
+  nonisolated func stop(then completion: @escaping @Sendable () -> Void = {}) {
+    executor.perform { [self] in
+      assumeIsolated { $0.tearDown() }
+      completion()
+    }
     executor.stop()
   }
 
@@ -227,6 +241,7 @@ actor AppWorker {
 
   private func tearDown() {
     isStopped = true
+    restoreEnhancedUI()
     if let runLoopObserver {
       CFRunLoopObserverInvalidate(runLoopObserver)
     }
@@ -838,6 +853,7 @@ actor AppWorker {
   private func track(
     _ window: AXUIElement, info: WindowInfo, inheriting previous: TrackedWindow? = nil
   ) {
+    enhancedUI.invalidateCache()
     let isSubscribed = backgroundTabs.removeValue(forKey: info.id) != nil
     windows[info.id] = TrackedWindow(
       element: window,
@@ -939,8 +955,6 @@ actor AppWorker {
     defer { Diagnostics.axSignposts.endInterval("apply", signpost) }
 
     var unapplied: [PendingPlacement] = []
-    let restoresEnhancedInterface =
-      batch.shown.isEmpty && batch.hidden.isEmpty ? false : disableEnhancedUserInterface()
     for placement in batch.shown where !place(placement) {
       unapplied.append(placement)
     }
@@ -950,9 +964,7 @@ actor AppWorker {
     if let focus = batch.focus {
       focusWindow(focus)
     }
-    if restoresEnhancedInterface, responsiveness.isResponsive {
-      try? element.set(AX.enhancedUserInterfaceAttribute, to: true as CFBoolean)
-    }
+    finishFrameWrites()
     for id in batch.closes where responsiveness.isResponsive {
       close(id)
     }
@@ -961,16 +973,46 @@ actor AppWorker {
     }
   }
 
-  private func disableEnhancedUserInterface() -> Bool {
+  private func prepareFrameWrite() throws(AXFailure) {
     do {
-      guard AX.bool(try element.value(of: AX.enhancedUserInterfaceAttribute)) == true else {
-        return false
-      }
-      try element.set(AX.enhancedUserInterfaceAttribute, to: false as CFBoolean)
-      return true
+      try enhancedUI.prepare(element, at: uptimeNanoseconds())
     } catch {
+      if error.isTimeout { throw error }
+    }
+  }
+
+  private func finishFrameWrites() {
+    guard let delay = enhancedUI.finishBatch(at: uptimeNanoseconds()), responsiveness.isResponsive
+    else { return }
+    if delay == 0 {
+      restoreEnhancedUI()
+    } else {
+      let seconds = Double(delay) / 1_000_000_000
+      if let restoreTimer {
+        CFRunLoopTimerSetNextFireDate(restoreTimer, CFAbsoluteTimeGetCurrent() + seconds)
+      } else {
+        restoreTimer = after(seconds) { $0.restoreEnhancedUI() }
+      }
+    }
+  }
+
+  private func restoreEnhancedUI() {
+    if let restoreTimer {
+      CFRunLoopTimerInvalidate(restoreTimer)
+      self.restoreTimer = nil
+    }
+    guard enhancedUI.needsRestore, isStopped || responsiveness.isResponsive else { return }
+    do {
+      try enhancedUI.restore(element)
+    } catch {
+      Diagnostics.worker.notice(
+        "Cannot restore AXEnhancedUserInterface for pid \(self.pid.rawValue): \(error.code.rawValue)"
+      )
+      guard !isStopped else { return }
       note(error)
-      return false
+      if enhancedUI.shouldRetryRestore, !error.isTimeout {
+        restoreTimer = after(Backoff.delay(forAttempt: 0)) { $0.restoreEnhancedUI() }
+      }
     }
   }
 
@@ -988,6 +1030,7 @@ actor AppWorker {
       case .hidden(let origin):
         var frame = window.frame
         if !window.isHidden(at: origin) {
+          try prepareFrameWrite()
           try window.element.set(kAXPositionAttribute, to: AX.value(origin))
           frame = Rect(origin: origin, size: frame.size)
         }
@@ -1007,7 +1050,9 @@ actor AppWorker {
   {
     var frame = known
     var awaitsDisplayChange = false
-    for write in FrameWrite.plan(from: known, to: target, display: Displays.display(containing:)) {
+    let plan = FrameWrite.plan(from: known, to: target, display: Displays.display(containing:))
+    if !plan.isEmpty { try prepareFrameWrite() }
+    for write in plan {
       switch write {
       case .position(let origin):
         try window.set(kAXPositionAttribute, to: AX.value(origin))
@@ -1042,13 +1087,9 @@ actor AppWorker {
       let size = AX.size(try? window.element.value(of: kAXSizeAttribute)).map(Size.init),
       !size.isClose(to: target.size)
     else { return }
-    let restoresEnhancedInterface = disableEnhancedUserInterface()
-    defer {
-      if restoresEnhancedInterface, responsiveness.isResponsive {
-        try? element.set(AX.enhancedUserInterfaceAttribute, to: true as CFBoolean)
-      }
-    }
+    defer { finishFrameWrites() }
     do {
+      try prepareFrameWrite()
       try window.element.set(kAXSizeAttribute, to: AX.value(target.size))
     } catch {
       events.post(contentsOf: handle(error, of: pending.window))
@@ -1059,7 +1100,9 @@ actor AppWorker {
 
   private func focusWindow(_ focus: PendingFocus) {
     defer { focusRevisions.markApplied(focus.revision) }
-    guard !focusRevisions.isSuperseded(focus.revision), let window = windows[focus.window] else {
+    guard responsiveness.isResponsive, !focusRevisions.isSuperseded(focus.revision),
+      let window = windows[focus.window]
+    else {
       return
     }
     do {
@@ -1138,6 +1181,10 @@ actor AppWorker {
     }
     Diagnostics.worker.notice("Pid \(self.pid.rawValue) responds to AX requests again")
     responsiveness.noteResponded()
+    if enhancedUI.shouldRetryRestore {
+      restoreEnhancedUI()
+      guard responsiveness.isResponsive else { return }
+    }
     observations.focusChanged = true
     events.post(.appResponsivenessChanged(pid, isResponsive: true))
     if isSubscribed {
