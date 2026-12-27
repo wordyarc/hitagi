@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import HitagiConfig
 import HitagiCore
 import Synchronization
@@ -33,7 +34,7 @@ private final class TestTap: EventTap, Sendable {
   }
 }
 
-private func settle(_ input: isolated HotkeyInput) {
+private func settle(_ input: isolated InputMonitor) {
   input.preconditionIsolated()
 }
 
@@ -50,20 +51,152 @@ private final class TapFactory: Sendable {
 
 @MainActor
 @Suite(.timeLimit(.minutes(1)))
+struct MouseInputTests {
+  private let inbox = EventInbox()
+  private let factory = TapFactory()
+  private let tap = TestTap()
+  private let down = Point(x: -300.5, y: 44.25)
+  private let up = Point(x: 90, y: -205)
+
+  private func observeOnly() -> InputMonitor {
+    InputMonitor(
+      inbox: inbox, carbon: nil, latency: LatencyMonitor(),
+      makeMouseTap: { [factory] _, _ in factory.makeTap() },
+      makeTap: { _, _ in
+        Issue.record("Unexpected keyboard tap in observe-only mode")
+        return nil
+      })
+  }
+
+  private func stop(_ input: InputMonitor) async {
+    await withCheckedContinuation { continuation in
+      input.stop { continuation.resume() }
+    }
+  }
+
+  private func expectClick() {
+    let messages = inbox.take()
+    #expect(messages.count == 2)
+    guard case .event(.mouseButtonChanged(true, let start)) = messages.first,
+      case .event(.mouseButtonChanged(false, let end)) = messages.last
+    else {
+      Issue.record("Expected a press and a release")
+      return
+    }
+    #expect(start == down)
+    #expect(end == up)
+  }
+
+  @Test func observationUsesEventCoordinatesAndIgnoresLocalClicks() async {
+    factory.next.withLock { $0 = tap }
+    let input = observeOnly()
+    input.startMouse { _ in Issue.record("Unexpected fallback") }
+    input.configure(useTap: true)
+    input.check()
+    await settle(input)
+    #expect(tap.isEnabled)
+    let ownPID = Int64(getpid())
+    await input.mouseFromTap(.leftMouseDown, location: down, target: ownPID)
+    await input.mouseFromTap(.leftMouseUp, location: up, target: ownPID)
+    await input.mouseFromTap(.rightMouseDown, location: down, target: 0)
+    await input.mouseFromTap(.leftMouseDown, location: down, target: 0)
+    await input.mouseFromTap(.leftMouseDragged, location: down, target: 0)
+    await input.mouseFromTap(.leftMouseUp, location: up, target: 0)
+    expectClick()
+    await stop(input)
+    #expect(!tap.isEnabled)
+  }
+
+  @Test func mouseSurvivesSwitchingTheKeyboardToCarbon() async {
+    let keyboard = TestTap()
+    let input = InputMonitor(
+      inbox: inbox, carbon: HotkeyCenter(), latency: LatencyMonitor(),
+      makeMouseTap: { [tap] _, _ in tap }, makeTap: { _, _ in keyboard })
+    input.configure(useTap: true)
+    input.startMouse { _ in Issue.record("Unexpected fallback") }
+    await settle(input)
+    #expect(keyboard.isEnabled && tap.isEnabled)
+    await input.mouseFromTap(.leftMouseDown, location: down, target: 0)
+    input.configure(useTap: false)
+    await input.mouseFromTap(.leftMouseUp, location: up, target: 0)
+    #expect(!keyboard.isEnabled && tap.isEnabled)
+    expectClick()
+    await stop(input)
+  }
+
+  @Test func fallbackHandsOffAnOngoingDragWithoutDuplicateEvents() async {
+    let input = observeOnly()
+    var changes: [Bool] = []
+    input.startMouse { changes.append($0) }
+    await settle(input)
+    await input.mouseFromTap(.leftMouseDown, location: up, target: 0)
+    input.mouseFromAppKit(isPressed: true, location: down)
+    await settle(input)
+    factory.next.withLock { $0 = tap }
+    await input.checkMouse { nil }
+    input.mouseFromAppKit(isPressed: false, location: down)
+    await input.mouseFromTap(.leftMouseUp, location: up, target: 0)
+    expectClick()
+    await stop(input)
+    #expect(changes == [true, false])
+  }
+
+  @Test func aMissingReleaseIsRecoveredOnlyOnce() async {
+    factory.next.withLock { $0 = tap }
+    let input = observeOnly()
+    input.startMouse { _ in Issue.record("Unexpected fallback") }
+    await input.mouseFromTap(.leftMouseDown, location: down, target: 0)
+    tap.state.withLock { $0.enabled = false }
+    await input.checkMouse { [up] in up }
+    #expect(tap.isEnabled)
+    await input.mouseFromTap(.leftMouseUp, location: down, target: 0)
+    expectClick()
+    await stop(input)
+  }
+
+  @Test func lostPortFallsBackUntilAnotherCanBeCreated() async {
+    factory.next.withLock { $0 = tap }
+    let input = observeOnly()
+    var changes: [Bool] = []
+    input.startMouse { changes.append($0) }
+    await input.mouseFromTap(.leftMouseDown, location: down, target: 0)
+    tap.state.withLock {
+      $0.enabled = false
+      $0.canEnable = false
+    }
+    await input.checkMouse { nil }
+    #expect(tap.state.withLock { $0.invalidations } == 1)
+    input.mouseFromAppKit(isPressed: false, location: up)
+    await settle(input)
+    expectClick()
+    let replacement = TestTap()
+    factory.next.withLock { $0 = replacement }
+    input.check()
+    await settle(input)
+    #expect(replacement.isEnabled)
+    await stop(input)
+    #expect(changes == [true, false])
+  }
+}
+
+@MainActor
+@Suite(.timeLimit(.minutes(1)))
 struct EventTapTests {
   private let inbox = EventInbox()
   private let latency = LatencyMonitor()
   private let first = TestTap()
   private let factory = TapFactory()
-  private let input: HotkeyInput
+  private let input: InputMonitor
 
   init() async {
     var state = CoreState(config: .default)
     _ = reduce(&state, .configLoaded(.default))
     inbox.install(InputBindings(state), completing: 0)
-    input = HotkeyInput(inbox: inbox, carbon: HotkeyCenter(), latency: latency) { [factory] _, _ in
-      factory.makeTap()
-    }
+    input = InputMonitor(
+      inbox: inbox, carbon: HotkeyCenter(), latency: latency,
+      makeTap: { [factory] _, _ in
+        factory.makeTap()
+      })
     factory.next.withLock { $0 = first }
     input.configure(useTap: true)
     await settle(input)

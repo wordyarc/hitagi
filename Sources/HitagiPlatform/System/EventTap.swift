@@ -8,14 +8,27 @@ protocol EventTap {
 }
 
 struct SessionEventTap: EventTap {
+  enum Input {
+    case keyboard
+    case mouse
+
+    var mask: CGEventMask {
+      switch self {
+      case .keyboard: (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue)
+      case .mouse:
+        (1 << CGEventType.leftMouseDown.rawValue) | (1 << CGEventType.leftMouseUp.rawValue)
+      }
+    }
+  }
+
   private let port: CFMachPort
   private let source: CFRunLoopSource
 
-  init?(callback: @escaping CGEventTapCallBack, context: UnsafeMutableRawPointer) {
-    let mask: CGEventMask = (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue)
+  init?(_ input: Input, callback: @escaping CGEventTapCallBack, context: UnsafeMutableRawPointer) {
     let port = CGEvent.tapCreate(
-      tap: .cgSessionEventTap, place: .tailAppendEventTap, options: .defaultTap,
-      eventsOfInterest: mask, callback: callback, userInfo: context)
+      tap: input == .mouse ? .cgAnnotatedSessionEventTap : .cgSessionEventTap,
+      place: .tailAppendEventTap, options: input == .mouse ? .listenOnly : .defaultTap,
+      eventsOfInterest: input.mask, callback: callback, userInfo: context)
     self.init(port: port)
   }
 

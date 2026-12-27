@@ -90,10 +90,21 @@ struct WorkerInboxTests {
     var inbox = WorkerInbox()
     inbox.add(.place(first, .frame(frame), Revision(rawValue: 3)))
     inbox.add(.focus(first, Revision(rawValue: 3)))
-    #expect(inbox.takeFocus() == PendingFocus(window: first, revision: Revision(rawValue: 3)))
+    #expect(inbox.skipFocus().focus == PendingFocus(window: first, revision: Revision(rawValue: 3)))
     let batch = inbox.take()
     #expect(batch.focus == nil)
     #expect(batch.shown.count == 1)
+  }
+
+  @Test func skippedFocusAloneCannotBeTimedAgainstALaterPlacement() {
+    var inbox = WorkerInbox()
+    let trace = LatencyTrace(id: 1, start: 10)
+    inbox.add([.focus(first, Revision(rawValue: 1))], trace: trace, at: 20)
+    #expect(inbox.skipFocus().cancelled == [trace])
+    inbox.add([.place(first, .frame(frame), Revision(rawValue: 2))], trace: nil, at: 100)
+    let batch = inbox.take()
+    #expect(batch.traces.isEmpty)
+    #expect(batch.submittedAt == 100)
   }
 }
 

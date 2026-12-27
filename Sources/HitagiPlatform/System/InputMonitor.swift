@@ -23,7 +23,7 @@ struct KeyCapture {
   }
 }
 
-actor HotkeyInput {
+actor InputMonitor {
   typealias MakeTap =
     @Sendable (@escaping CGEventTapCallBack, UnsafeMutableRawPointer) -> (any EventTap)?
 
@@ -31,7 +31,7 @@ actor HotkeyInput {
 
   private nonisolated let executor = RunLoopExecutor(name: "hitagi.input")
   private let inbox: EventInbox
-  private let carbon: HotkeyCenter
+  private let carbon: HotkeyCenter?
   private let latency: LatencyMonitor
   private let makeTap: MakeTap
   private var tap: (any EventTap)?
@@ -41,19 +41,26 @@ actor HotkeyInput {
   private var wantsTap = false
   private var sourceInUse: HotkeySource?
   private var isStopped = false
+  private let makeMouseTap: MakeTap
+  private var mouseTap: (any EventTap)?
+  private var mouseFallback: (@MainActor @Sendable (Bool) -> Void)?
+  private var usesMouseFallback = false
+  private var isMouseDown = false
 
   nonisolated var unownedExecutor: UnownedSerialExecutor {
     executor.asUnownedSerialExecutor()
   }
 
   init(
-    inbox: EventInbox, carbon: HotkeyCenter, latency: LatencyMonitor,
-    makeTap: @escaping MakeTap = { SessionEventTap(callback: $0, context: $1) }
+    inbox: EventInbox, carbon: HotkeyCenter?, latency: LatencyMonitor,
+    makeMouseTap: @escaping MakeTap = { SessionEventTap(.mouse, callback: $0, context: $1) },
+    makeTap: @escaping MakeTap = { SessionEventTap(.keyboard, callback: $0, context: $1) }
   ) {
     self.inbox = inbox
     self.carbon = carbon
     self.latency = latency
     self.makeTap = makeTap
+    self.makeMouseTap = makeMouseTap
   }
 
   nonisolated func configure(useTap: Bool) {
@@ -66,7 +73,12 @@ actor HotkeyInput {
   }
 
   nonisolated func check() {
-    executor.perform { [weak self] in self?.assumeIsolated { $0.reconcile(keysChanged: false) } }
+    executor.perform { [weak self] in
+      self?.assumeIsolated { input in
+        input.reconcile(keysChanged: false)
+        input.checkMouse()
+      }
+    }
   }
 
   func tapDisabled(by reason: CGEventType) {
@@ -91,6 +103,9 @@ actor HotkeyInput {
       assumeIsolated { input in
         input.isStopped = true
         input.removeTap()
+        input.mouseTap?.invalidate()
+        input.mouseTap = nil
+        input.mouseFallback = nil
       }
       completion()
     }
@@ -98,7 +113,7 @@ actor HotkeyInput {
   }
 
   private func reconcile(keysChanged: Bool, disabled: CGEventType? = nil) {
-    guard !isStopped else { return }
+    guard !isStopped, let carbon else { return }
     if wantsTap {
       ensureTap(disabled: disabled)
     } else {
@@ -141,7 +156,7 @@ actor HotkeyInput {
       tap = makeTap(
         { _, type, event, context in
           guard let context else { return Unmanaged.passUnretained(event) }
-          let input = Unmanaged<HotkeyInput>.fromOpaque(context).takeUnretainedValue()
+          let input = Unmanaged<InputMonitor>.fromOpaque(context).takeUnretainedValue()
           return input.consume(type, event) ? nil : Unmanaged.passUnretained(event)
         }, Unmanaged.passUnretained(self).toOpaque())
       tap?.enable()
@@ -188,5 +203,90 @@ actor HotkeyInput {
         return inbox.press(key, from: .tap, delay: delay, received: now)
       }
     }
+  }
+}
+
+extension InputMonitor {
+  nonisolated func startMouse(fallback: @escaping @MainActor @Sendable (Bool) -> Void) {
+    executor.perform { [self] in
+      assumeIsolated { input in
+        input.mouseFallback = fallback
+        input.checkMouse()
+      }
+    }
+  }
+
+  nonisolated func mouseFromAppKit(isPressed: Bool, location: Point) {
+    executor.perform { [weak self] in
+      self?.assumeIsolated { input in
+        guard input.usesMouseFallback else { return }
+        input.mouseButtonChanged(isPressed: isPressed, location: location)
+      }
+    }
+  }
+
+  func checkMouse(
+    releasedAt: @Sendable () -> Point? = {
+      guard !CGEventSource.buttonState(.combinedSessionState, button: .left) else { return nil }
+      return CGEvent(source: nil).map { Point($0.location) }
+    }
+  ) {
+    guard !isStopped, let mouseFallback else { return }
+    if let mouseTap {
+      guard !mouseTap.isEnabled else { return }
+      mouseTap.enable()
+      if !mouseTap.isEnabled {
+        mouseTap.invalidate()
+        self.mouseTap = nil
+      }
+    }
+    if mouseTap == nil {
+      mouseTap = makeMouseTap(
+        { _, type, event, context in
+          if let context {
+            let input = Unmanaged<InputMonitor>.fromOpaque(context).takeUnretainedValue()
+            input.observe(type, event)
+          }
+          return Unmanaged.passUnretained(event)
+        }, Unmanaged.passUnretained(self).toOpaque())
+      mouseTap?.enable()
+      if mouseTap?.isEnabled == false {
+        mouseTap?.invalidate()
+        mouseTap = nil
+      }
+    }
+    let fallback = mouseTap == nil
+    if fallback != usesMouseFallback {
+      usesMouseFallback = fallback
+      DispatchQueue.main.async { mouseFallback(fallback) }
+    }
+    if isMouseDown, let location = releasedAt() {
+      mouseButtonChanged(isPressed: false, location: location)
+    }
+  }
+
+  private nonisolated func observe(_ type: CGEventType, _ event: CGEvent) {
+    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+      assumeIsolated { $0.checkMouse() }
+      return
+    }
+    let target = event.getIntegerValueField(.eventTargetUnixProcessID)
+    let location = Point(event.location)
+    assumeIsolated { input in
+      input.mouseFromTap(type, location: location, target: target)
+    }
+  }
+
+  func mouseFromTap(_ type: CGEventType, location: Point, target: Int64) {
+    guard mouseTap != nil, type == .leftMouseDown || type == .leftMouseUp,
+      target != Int64(getpid()) || isMouseDown
+    else { return }
+    mouseButtonChanged(isPressed: type == .leftMouseDown, location: location)
+  }
+
+  private func mouseButtonChanged(isPressed: Bool, location: Point) {
+    guard !isStopped, isMouseDown != isPressed else { return }
+    isMouseDown = isPressed
+    inbox.post(.mouseButtonChanged(isPressed: isPressed, location: location))
   }
 }

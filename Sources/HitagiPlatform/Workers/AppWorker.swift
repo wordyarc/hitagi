@@ -243,6 +243,7 @@ actor AppWorker {
 
   private func tearDown() {
     isStopped = true
+    latency.cancel(inbox.withLock { $0.takeTraces() })
     restoreEnhancedUI()
     if let runLoopObserver {
       CFRunLoopObserverInvalidate(runLoopObserver)
@@ -917,9 +918,11 @@ actor AppWorker {
     guard !isStopped else { return }
     inbox.withLock { $0.isDrainScheduled = false }
     guard isReadOnly || responsiveness.isResponsive else {
-      if let focus = inbox.withLock({ $0.takeFocus() }) {
+      let skipped = inbox.withLock { $0.skipFocus() }
+      if let focus = skipped.focus {
         focusRevisions.markApplied(focus.revision)
       }
+      latency.cancel(skipped.cancelled)
       return
     }
     let batch = inbox.withLock { $0.take() }
@@ -935,7 +938,11 @@ actor AppWorker {
         latency.record(.apply, since: start)
       }
     }
-    latency.finish(batch.traces)
+    if batch.isEmpty {
+      latency.cancel(batch.traces)
+    } else {
+      latency.finish(batch.traces)
+    }
     if batch.wantsSnapshot {
       snapshot()
     }
@@ -1052,9 +1059,11 @@ actor AppWorker {
   {
     var frame = known
     var awaitsDisplayChange = false
-    let plan = FrameWrite.plan(from: known, to: target, display: Displays.display(containing:))
+    let plan = FrameWrite.plan(
+      from: known, to: target, display: Displays.display(containing:),
+      bounds: { Rect(CGDisplayBounds($0)) })
     if !plan.isEmpty { try prepareFrameWrite() }
-    for write in plan {
+    try FrameWrite.apply(plan) { write throws(AXFailure) in
       switch write {
       case .position(let origin):
         try window.set(kAXPositionAttribute, to: AX.value(origin))

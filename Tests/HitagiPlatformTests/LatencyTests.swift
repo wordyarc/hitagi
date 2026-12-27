@@ -32,11 +32,11 @@ struct LatencyTests {
     let trace = LatencyTrace(id: 1, start: 1_000)
     log.begin(trace, workers: 2, at: 1_500)
     log.finish([trace], at: 4_000)
-    #expect(log.summaries.isEmpty)
+    #expect(log.summaries(at: 4_000).isEmpty)
     log.finish([trace], at: 9_000)
     log.finish([trace], at: 12_000)
     #expect(
-      log.summaries == [
+      log.summaries(at: 12_000) == [
         LatencySummary(stage: .total, count: 1, p50: 8_000, p95: 8_000, p99: 8_000, max: 8_000)
       ])
   }
@@ -49,7 +49,80 @@ struct LatencyTests {
       LatencyTrace(id: 2, start: LatencyLog.traceLifetime), workers: 1, at: LatencyLog.traceLifetime
     )
     log.finish([abandoned], at: LatencyLog.traceLifetime + 1)
-    #expect(log.summaries.isEmpty)
+    #expect(
+      log.summaries(at: LatencyLog.traceLifetime + 1) == [LatencySummary(stage: .expired, count: 1)]
+    )
+  }
+
+  @Test func lateResultsExpireOnceEvenWithoutNewHotkeys() {
+    var log = LatencyLog()
+    let trace = LatencyTrace(id: 1, start: 20)
+    let deadline = trace.start + LatencyLog.traceLifetime
+    log.begin(trace, workers: 2, at: 30)
+    log.finish([trace], at: deadline - 1)
+    #expect(log.summaries(at: deadline - 1).isEmpty)
+    let result = [LatencySummary(stage: .expired, count: 1)]
+    #expect(log.summaries(at: deadline) == result)
+    log.finish([trace], at: deadline)
+    log.cancel(trace, at: deadline + 1)
+    #expect(log.summaries(at: deadline + 1) == result)
+  }
+
+  @Test func stalledWorkersKeepTheLatestMeasurementsAndPlacement() throws {
+    var log = LatencyLog()
+    var inbox = WorkerInbox()
+    let window = WindowID(rawValue: 1)
+    let submissions = LatencyLog.sampleCapacity * 3 + 7
+    for i in 1...submissions {
+      let time = UInt64(i)
+      let trace = LatencyTrace(id: time * 2, start: time)
+      let revision = Revision(rawValue: time)
+      log.begin(trace, workers: 2, at: time)
+      log.finish([trace], at: time)
+      inbox.add(
+        [.place(window, .hidden(Point(x: 1, y: 2)), revision), .focus(window, revision)],
+        trace: trace, at: time)
+      _ = inbox.skipFocus()
+    }
+    let batch = inbox.take()
+    #expect(batch.submittedAt == 1)
+    #expect(batch.hidden.map(\.revision.rawValue) == [UInt64(submissions)])
+    #expect(batch.traces.count == LatencyLog.sampleCapacity)
+    let now = UInt64(submissions + 1)
+    log.finish(batch.traces, at: now)
+    let summaries = log.summaries(at: now)
+    let total = try #require(summaries.first { $0.stage == .total })
+    #expect(total.count == LatencyLog.sampleCapacity)
+    #expect(total.max == UInt64(LatencyLog.sampleCapacity))
+    #expect(summaries.last == LatencySummary(stage: .dropped, count: submissions - total.count))
+    #expect(inbox.take().traces.isEmpty)
+  }
+
+  @Test func retiringTwoWorkersCancelsTheirSharedTraceOnce() {
+    let monitor = LatencyMonitor()
+    let trace = LatencyTrace(id: 1, start: uptimeNanoseconds())
+    monitor.begin(trace, workers: 3)
+    monitor.cancel([trace])
+    monitor.cancel([trace])
+    monitor.finish([trace])
+    #expect(monitor.summaries(resetting: true) == [LatencySummary(stage: .dropped, count: 1)])
+    monitor.finish([trace])
+    #expect(monitor.summaries(resetting: false).isEmpty)
+  }
+
+  @Test func lostMeasurementsAreCountsWithoutPercentiles() throws {
+    let summaries = [
+      LatencySummary(stage: .expired, count: 5), LatencySummary(stage: .dropped, count: 3),
+    ]
+    let rows = try table(in: QueryRenderer.render(summaries, json: false))
+    #expect(
+      rows.suffix(2) == [
+        ["expired", "5", "-", "-", "-", "-"], ["dropped", "3", "-", "-", "-", "-"],
+      ])
+    let json = QueryRenderer.render(summaries, json: true)
+    let stages = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]]
+    #expect(stages?.first?["count"] as? Int == 5)
+    #expect(stages?.last?["p95Ms"] == nil)
   }
 
   @Test func monitorResetsOnRequest() {

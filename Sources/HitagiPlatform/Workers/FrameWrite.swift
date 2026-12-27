@@ -8,11 +8,12 @@ enum FrameWrite: Hashable, Sendable {
   case resizeAfterDisplayChange(Size)
 
   static func plan(
-    from known: Rect, to target: Rect, display: (Point) -> CGDirectDisplayID?
+    from known: Rect, to target: Rect, display: (Point) -> CGDirectDisplayID?,
+    bounds: (CGDirectDisplayID) -> Rect
   ) -> [FrameWrite] {
     let moves = !known.origin.isClose(to: target.origin)
     let resizes = !known.size.isClose(to: target.size)
-    guard display(Point(x: target.minX, y: target.center.y)) != nil else {
+    guard let leading = display(Point(x: target.minX, y: target.center.y)) else {
       if resizes {
         return [.size(target.size), .alignRight(edge: target.maxX, top: target.minY)]
       }
@@ -28,11 +29,45 @@ enum FrameWrite: Hashable, Sendable {
       return [.size(target.size)]
     case (true, true):
       let source = display(known.center)
-      if source == display(target.center) {
+      let sameDisplay: Bool
+      if source == leading, target.width <= known.width, target.height <= known.height {
+        let screen = bounds(leading)
+        sameDisplay = screen.contains(target.center)
+        if sameDisplay, wouldClamp(known.size, at: target, within: screen) {
+          return [.size(target.size), .position(target.origin)]
+        }
+      } else {
+        sameDisplay = source == display(target.center)
+      }
+      if sameDisplay {
         return [.position(target.origin), .size(target.size)]
       }
       let writes = [FrameWrite.size(target.size), .position(target.origin), .size(target.size)]
       return source == nil ? writes : writes + [.resizeAfterDisplayChange(target.size)]
+    }
+  }
+
+  private static func wouldClamp(_ size: Size, at target: Rect, within screen: Rect) -> Bool {
+    guard target.minX >= screen.minX, target.minY >= screen.minY,
+      target.maxX <= screen.maxX, target.maxY <= screen.maxY
+    else { return false }
+    return target.x + size.width > screen.maxX || target.y + size.height > screen.maxY
+  }
+
+  static func apply(_ plan: [FrameWrite], write: (FrameWrite) throws(AXFailure) -> Void)
+    throws(AXFailure)
+  {
+    for (index, step) in plan.enumerated() {
+      do {
+        try write(step)
+      } catch {
+        if index == 0, plan.count == 2, case .size = step, case .position = plan[1],
+          !error.isTimeout, !error.isGone
+        {
+          try write(plan[1])
+        }
+        throw error
+      }
     }
   }
 }

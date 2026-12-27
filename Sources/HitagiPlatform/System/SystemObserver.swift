@@ -23,6 +23,7 @@ final class SystemObserver: NSObject {
   private var suspensions: Set<Suspension> = []
   private var pendingScreenChange: DispatchWorkItem?
   private var mouseMonitor: Any?
+  private var isRunning = false
 
   init(inbox: EventInbox, onAppChange: @escaping (AppChange) -> Void) {
     self.inbox = inbox
@@ -30,6 +31,7 @@ final class SystemObserver: NSObject {
   }
 
   func start() {
+    isRunning = true
     let workspace = NSWorkspace.shared.notificationCenter
     let observations: [(Selector, Notification.Name)] = [
       (#selector(applicationLaunched), NSWorkspace.didLaunchApplicationNotification),
@@ -57,22 +59,27 @@ final class SystemObserver: NSObject {
     distributed.addObserver(
       self, selector: #selector(screenUnlocked),
       name: Notification.Name("com.apple.screenIsUnlocked"), object: nil)
+  }
+
+  func setMouseFallback(_ input: InputMonitor?) {
+    if let mouseMonitor {
+      NSEvent.removeMonitor(mouseMonitor)
+      self.mouseMonitor = nil
+    }
+    guard isRunning, let input else { return }
     mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) {
-      [inbox] event in
-      inbox.post(
-        .mouseButtonChanged(
-          isPressed: event.type == .leftMouseDown, location: Screens.mouseLocation()))
+      [weak input] event in
+      let location = event.cgEvent.map { Point($0.location) } ?? Screens.mouseLocation()
+      input?.mouseFromAppKit(isPressed: event.type == .leftMouseDown, location: location)
     }
   }
 
   func stop() {
+    isRunning = false
+    setMouseFallback(nil)
     NSWorkspace.shared.notificationCenter.removeObserver(self)
     NotificationCenter.default.removeObserver(self)
     DistributedNotificationCenter.default().removeObserver(self)
-    if let mouseMonitor {
-      NSEvent.removeMonitor(mouseMonitor)
-    }
-    mouseMonitor = nil
     pendingScreenChange?.cancel()
   }
 

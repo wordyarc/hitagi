@@ -13,42 +13,55 @@ enum LatencyStage: String, CaseIterable, Sendable {
   case tap
   case carbon
   case recover
+  case expired
+  case dropped
 }
 
 struct LatencyTrace: Hashable, Sendable {
   let id: UInt64
   let start: UInt64
+
+  fileprivate func hasExpired(at now: UInt64) -> Bool {
+    now - min(start, now) >= LatencyLog.traceLifetime
+  }
 }
 
 struct LatencySummary: Hashable, Sendable {
   let stage: LatencyStage
   let count: Int
-  let p50: UInt64
-  let p95: UInt64
-  let p99: UInt64
-  let max: UInt64
+  var p50: UInt64?
+  var p95: UInt64?
+  var p99: UInt64?
+  var max: UInt64?
 }
 
-struct LatencySamples: Sendable {
+struct LatencyBuffer<Element: Sendable>: Sendable {
   let capacity: Int
   private(set) var count = 0
-  private var values: [UInt64] = []
-  private var next = 0
+  private(set) var values: [Element] = []
 
   init(capacity: Int) {
+    precondition(capacity > 0)
     self.capacity = capacity
   }
 
-  mutating func record(_ value: UInt64) {
+  @discardableResult
+  mutating func record(_ value: Element) -> Element? {
+    defer { count += 1 }
     if values.count < capacity {
       values.append(value)
-    } else {
-      values[next] = value
+      return nil
     }
-    next = (next + 1) % capacity
-    count += 1
+    let next = count % capacity
+    let evicted = values[next]
+    values[next] = value
+    return evicted
   }
+}
 
+typealias LatencySamples = LatencyBuffer<UInt64>
+
+extension LatencyBuffer where Element == UInt64 {
   func summary(of stage: LatencyStage) -> LatencySummary? {
     guard !values.isEmpty else { return nil }
     let sorted = values.sorted()
@@ -65,16 +78,18 @@ struct LatencyLog: Sendable {
   static let sampleCapacity = 4096
   static let traceLifetime: UInt64 = 10_000_000_000
 
-  private struct PendingTrace: Sendable {
-    let start: UInt64
-    var remaining: Int
-  }
-
   private var samples: [LatencyStage: LatencySamples] = [:]
-  private var pending: [UInt64: PendingTrace] = [:]
+  private var recent = LatencyBuffer<LatencyTrace>(capacity: sampleCapacity)
+  private var pending: [LatencyTrace: Int] = [:]
+  private var expired = 0
+  private var dropped = 0
 
-  var summaries: [LatencySummary] {
-    LatencyStage.allCases.compactMap { samples[$0]?.summary(of: $0) }
+  func summaries(at now: UInt64) -> [LatencySummary] {
+    var result = LatencyStage.allCases.compactMap { samples[$0]?.summary(of: $0) }
+    let timedOut = expired + pending.keys.count { $0.hasExpired(at: now) }
+    if timedOut > 0 { result.append(LatencySummary(stage: .expired, count: timedOut)) }
+    if dropped > 0 { result.append(LatencySummary(stage: .dropped, count: dropped)) }
+    return result
   }
 
   mutating func record(_ stage: LatencyStage, _ duration: UInt64) {
@@ -82,18 +97,31 @@ struct LatencyLog: Sendable {
   }
 
   mutating func begin(_ trace: LatencyTrace, workers: Int, at now: UInt64) {
-    pending = pending.filter { $0.value.start + Self.traceLifetime > now }
-    pending[trace.id] = PendingTrace(start: trace.start, remaining: workers)
+    if let oldest = recent.record(trace) {
+      cancel(oldest, at: now)
+    }
+    pending[trace] = workers
+  }
+
+  mutating func cancel(_ trace: LatencyTrace, at now: UInt64) {
+    guard pending.removeValue(forKey: trace) != nil else { return }
+    if trace.hasExpired(at: now) {
+      expired += 1
+    } else {
+      dropped += 1
+    }
   }
 
   mutating func finish(_ traces: [LatencyTrace], at now: UInt64) {
     for trace in traces {
-      guard var entry = pending.removeValue(forKey: trace.id) else { continue }
-      entry.remaining -= 1
-      if entry.remaining > 0 {
-        pending[trace.id] = entry
+      guard let remaining = pending[trace] else { continue }
+      if trace.hasExpired(at: now) {
+        cancel(trace, at: now)
+      } else if remaining > 1 {
+        pending[trace] = remaining - 1
       } else {
-        record(.total, now - min(entry.start, now))
+        pending[trace] = nil
+        record(.total, now - min(trace.start, now))
       }
     }
   }
@@ -130,11 +158,19 @@ final class LatencyMonitor: Sendable {
     log.withLock { $0.finish(traces, at: now) }
   }
 
+  func cancel(_ traces: [LatencyTrace]) {
+    guard !traces.isEmpty else { return }
+    let now = uptimeNanoseconds()
+    log.withLock { log in
+      for trace in traces { log.cancel(trace, at: now) }
+    }
+  }
+
   func summaries(resetting: Bool) -> [LatencySummary] {
     let current = log.withLock { log in
       defer { if resetting { log = LatencyLog() } }
       return log
     }
-    return current.summaries
+    return current.summaries(at: uptimeNanoseconds())
   }
 }

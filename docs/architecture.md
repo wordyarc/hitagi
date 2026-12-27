@@ -79,7 +79,7 @@ Switching from workspace 1 (Mail, Safari window A) to workspace 2 (Safari window
 
 ```mermaid
 sequenceDiagram
-  participant H as HotkeyInput (hitagi.input)
+  participant H as InputMonitor (hitagi.input)
   participant R as EventLoop (hitagi.model)
   participant S as AppWorker (Safari)
   participant M as AppWorker (Mail)
@@ -115,7 +115,7 @@ over parked `scroll` columns. `EventLoop` compares consecutive batches for `hita
 
 ### Hotkeys
 
-`HotkeyInput` runs an active session event tap on its own run loop. It passes unbound keys through
+`InputMonitor` runs an active session event tap on its own run loop. It passes unbound keys through
 and consumes a matched press, its repeats and its release. Only matched hotkeys enter the inbox.
 The model prepares a lookup table for each mode and pause state. Accepting a press advances the
 table immediately, so a second key can use the new mode while the model handles the first.
@@ -124,9 +124,15 @@ External changes to bindings temporarily suspend matching until the model instal
 table. During Secure Input or when the tap is unavailable, Carbon handles hotkeys on the main
 thread. The inbox accepts one source at a time. `--observe-only` starts neither source.
 
-`HotkeyInput` checks the tap on a disable notification and every two seconds. It tries to enable
+`InputMonitor` checks the tap on a disable notification and every two seconds. It tries to enable
 the port, then replaces it if necessary. If creation fails, Carbon stays active until a retry
 succeeds. Events from before recovery or at least 0.5 s old pass through without running a command.
+
+### Mouse
+
+A separate listen-only tap on `hitagi.input` observes left button presses and releases, including
+in `--observe-only`. Dragging uses the coordinates from each event. If the tap fails, a global
+`NSEvent` monitor takes over until the tap recovers.
 
 ### Revisions
 
@@ -169,7 +175,7 @@ request, even in another app. An AX call already in progress can still finish.
 | Thread | QoS | Runs | Never |
 | --- | --- | --- | --- |
 | main | user-interactive | menu bar, overlays, `NSWorkspace`, displays, worker lifecycle, Secure Input checks, Carbon fallback | AX calls, waiting for a worker |
-| `hitagi.input` | user-interactive | session event tap, hotkey matching, tap recovery | AX calls, AppKit, waiting for the model |
+| `hitagi.input` | user-interactive | hotkey matching, left mouse button events, tap recovery | AX calls, AppKit, waiting for the model |
 | `hitagi.model` | user-interactive | `EventLoop`, `CoreState`, `reduce`, snapshots and effect routing | AX calls, AppKit, waiting for a worker |
 | one per app (`AppWorker`) | user-interactive | every AX call and AX notification of that app, on its own `CFRunLoop` | reading or changing Core's state |
 | `hitagi.ipc` | user-initiated | the socket; queries answered from the published snapshot | AX calls, changing state |

@@ -40,7 +40,7 @@ actor EventLoop {
   private let server: IPCServer
   private let snapshot: StateSnapshot
   private var persistence: SessionPersistence?
-  private let hotkeys: HotkeyInput?
+  private let hotkeys: InputMonitor?
   private let windowList: WindowListSync
   private let presenter: Presenter?
   private let recorder: EventRecorder?
@@ -56,7 +56,7 @@ actor EventLoop {
   init(
     inbox: EventInbox, latency: LatencyMonitor, utility: DispatchSerialQueue,
     pool: WorkerPool, configWatcher: ConfigWatcher, server: IPCServer, snapshot: StateSnapshot,
-    persistence: SessionPersistence?, hotkeys: HotkeyInput?,
+    persistence: SessionPersistence?, hotkeys: InputMonitor?,
     presenter: Presenter?, recorder: EventRecorder?
   ) {
     self.inbox = inbox

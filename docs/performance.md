@@ -36,7 +36,8 @@ or asking the active app for its focus. The Carbon fallback depends on the main 
   effects.
 - In the worker, `FrameWrite.plan` compares the target with the frame the worker knows. A window that
   only moved gets one position write, a window that was only resized gets one size write, and a
-  window that is already in its corner gets none.
+  window that is already in its corner gets none. When a window shrinks and moves within one
+  display, the worker writes the size first if only the new size fits at the destination.
 - A hidden window keeps its size. If its tile hasn't changed, hiding and showing it take one position
   write each, and the app doesn't lay out its content again, which is the expensive part of a resize
   in a large app.
@@ -241,7 +242,9 @@ every test passes.
   - `present`: time spent updating the menu and overlays on the main thread;
   - `queue`: the wait in a worker's inbox;
   - `apply`: applying the batch;
-  - `total`: from the key event until the last worker finishes, for hotkeys with worker batches.
+  - `total`: from the key event until the last worker finishes, for hotkeys with worker batches;
+  - `expired` and `dropped`: counts of unfinished totals that reached 10 s or were cancelled
+    earlier. The log and each worker keep at most 4096 traces. Eviction counts once per hotkey.
   These measurements overlap and have different sample counts. Compare percentiles per stage.
 - **Instruments:**
   - Points of Interest shows `hotkey` events and `reduce` intervals.
@@ -280,7 +283,7 @@ layout and diff that follow it.
 When nothing happens, Hitagi rarely wakes up. Three timers run, all with a 250 ms leeway so that
 macOS can merge their wakeups:
 
-- **Input, every 2 s.** One timer schedules a tap check on `hitagi.input` and a Secure Input check
+- **Input, every 2 s.** One timer checks both taps on `hitagi.input` and schedules a Secure Input check
   on the main thread independently. macOS sends no notification when Secure Event Input
   turns on, and Option hotkeys don't arrive while it is on. Polling is the only way to show this state
   in the menu bar and to register the `ctrl` copies of hotkeys.

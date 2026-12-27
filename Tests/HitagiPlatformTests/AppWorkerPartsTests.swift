@@ -15,7 +15,96 @@ struct FrameWriteTests {
   }
 
   private func plan(from known: Rect, to target: Rect) -> [FrameWrite] {
-    FrameWrite.plan(from: known, to: target, display: display)
+    FrameWrite.plan(from: known, to: target, display: display) { id in
+      Rect(x: id == 1 ? 0 : 1000, y: 0, width: 1000, height: 800)
+    }
+  }
+
+  @Test(arguments: [
+    Rect(x: 0, y: 400, width: 1000, height: 400),
+    Rect(x: 500, y: 0, width: 500, height: 800),
+    Rect(x: 500, y: 400, width: 500, height: 400),
+  ])
+  func shrinkBeforeMovingWhenTheOldSizeWouldBeClamped(target: Rect) throws {
+    let known = Rect(x: 0, y: 0, width: 1000, height: 800)
+    let writes = plan(from: known, to: target)
+    #expect(writes == [.size(target.size), .position(target.origin)])
+    var frame = known
+    try FrameWrite.apply(writes) { step in
+      switch step {
+      case .size(let size): frame = Rect(origin: frame.origin, size: size)
+      case .position(let point):
+        frame.x = min(point.x, known.maxX - frame.width)
+        frame.y = min(point.y, known.maxY - frame.height)
+      default: Issue.record("Unexpected write")
+      }
+    }
+    #expect(frame == target)
+  }
+
+  @Test func shrinkingOnANegativeDisplayUsesItsOwnEdges() {
+    let known = Rect(x: -1200, y: -800, width: 1200, height: 800)
+    let target = Rect(x: -600, y: -400, width: 600, height: 400)
+    let steps = FrameWrite.plan(
+      from: known, to: target, display: { _ in 3 }, bounds: { _ in known })
+    #expect(steps == [.size(target.size), .position(target.origin)])
+  }
+
+  @Test func shrinkingUsesTheSameNumberOfDisplayQueries() {
+    let known = Rect(x: 0, y: 0, width: 1000, height: 800)
+    let target = Rect(x: 500, y: 0, width: 500, height: 800)
+    var lookups = 0
+    let writes = FrameWrite.plan(
+      from: known, to: target,
+      display: { point in
+        lookups += 1
+        return display(point)
+      },
+      bounds: { _ in
+        lookups += 1
+        return known
+      })
+    #expect(lookups == 3)
+    #expect(writes.count == 2)
+  }
+
+  @Test func crossingTheSeamWhileShrinkingUsesTheDestinationCenter() {
+    let known = Rect(x: 0, y: 0, width: 1000, height: 800)
+    let target = Rect(x: 800, y: 0, width: 400, height: 400)
+    #expect(
+      plan(from: known, to: target) == [
+        .size(target.size), .position(target.origin), .size(target.size),
+        .resizeAfterDisplayChange(target.size),
+      ])
+  }
+
+  @Test(arguments: [
+    Rect(x: 500, y: 400, width: 300, height: 300),
+    Rect(x: 800, y: 50, width: 350, height: 300),
+    Rect(x: 100, y: 420, width: 550, height: 300),
+    Rect(x: 510, y: 50, width: 300, height: 450),
+    Rect(x: 100, y: 100, width: 600, height: 500),
+  ])
+  func keepPositionFirstWhenTheOldSizeFitsTheTargetIsClippedOrAnAxisGrows(target: Rect) {
+    let known = Rect(x: 0, y: 0, width: 500, height: 400)
+    #expect(plan(from: known, to: target) == [.position(target.origin), .size(target.size)])
+  }
+
+  @Test(arguments: [AXError.attributeUnsupported, .cannotComplete, .invalidUIElement])
+  func rejectedShrinkStillMovesAResponsiveWindow(code: AXError) {
+    let known = Rect(x: 0, y: 0, width: 1000, height: 800)
+    let target = Rect(x: 500, y: 0, width: 500, height: 800)
+    var attempted: [FrameWrite] = []
+    #expect(throws: AXFailure(code: code)) {
+      try FrameWrite.apply(plan(from: known, to: target)) { step throws(AXFailure) in
+        attempted.append(step)
+        if case .size = step { throw AXFailure(code: code) }
+      }
+    }
+    let expected: [FrameWrite] =
+      code == .attributeUnsupported
+      ? [.size(target.size), .position(target.origin)] : [.size(target.size)]
+    #expect(attempted == expected)
   }
 
   @Test func nothingIsWrittenWithinAPoint() {

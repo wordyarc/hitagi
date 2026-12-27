@@ -35,7 +35,7 @@ struct WorkerInbox: Sendable {
   private var focus: PendingFocus?
   private var closes: [WindowID] = []
   private var wantsSnapshot = false
-  private var traces: [LatencyTrace] = []
+  private var traces = LatencyBuffer<LatencyTrace>(capacity: LatencyLog.sampleCapacity)
   private var submittedAt: UInt64?
 
   mutating func add(_ effects: [AppEffect], trace: LatencyTrace?, at time: UInt64) {
@@ -43,7 +43,7 @@ struct WorkerInbox: Sendable {
       add(effect)
     }
     if let trace {
-      traces.append(trace)
+      traces.record(trace)
     }
     submittedAt = submittedAt ?? time
   }
@@ -76,14 +76,21 @@ struct WorkerInbox: Sendable {
     }
   }
 
-  mutating func takeFocus() -> PendingFocus? {
+  mutating func skipFocus() -> (focus: PendingFocus?, cancelled: [LatencyTrace]) {
     defer { focus = nil }
-    return focus
+    guard placements.isEmpty, closes.isEmpty, !wantsSnapshot else { return (focus, []) }
+    submittedAt = nil
+    return (focus, takeTraces())
+  }
+
+  mutating func takeTraces() -> [LatencyTrace] {
+    defer { traces = LatencyBuffer(capacity: LatencyLog.sampleCapacity) }
+    return traces.values
   }
 
   mutating func take() -> WorkerBatch {
     var batch = WorkerBatch(
-      focus: focus, closes: closes, wantsSnapshot: wantsSnapshot, traces: traces,
+      focus: focus, closes: closes, wantsSnapshot: wantsSnapshot, traces: takeTraces(),
       submittedAt: submittedAt)
     for placement in placements.values.sorted(by: { $0.window < $1.window }) {
       if case .frame = placement.placement {
@@ -96,7 +103,6 @@ struct WorkerInbox: Sendable {
     focus = nil
     closes = []
     wantsSnapshot = false
-    traces = []
     submittedAt = nil
     return batch
   }

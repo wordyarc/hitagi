@@ -46,7 +46,7 @@ public final class CoreDriver {
   private let server: IPCServer
   private let system: SystemObserver
   private let hotkeys: HotkeyCenter?
-  private let input: HotkeyInput?
+  private let input: InputMonitor
   private let presenter: Presenter
   private let overlays: Overlays?
   private let loop: EventLoop
@@ -73,9 +73,7 @@ public final class CoreDriver {
       inbox: inbox, configFile: file)
     system = SystemObserver(inbox: inbox) { [pool] in pool.handle($0) }
     hotkeys = options.observesOnly ? nil : HotkeyCenter()
-    input = hotkeys.map { [inbox, latency] in
-      HotkeyInput(inbox: inbox, carbon: $0, latency: latency)
-    }
+    input = InputMonitor(inbox: inbox, carbon: hotkeys, latency: latency)
     overlays =
       if options.observesOnly {
         nil
@@ -88,7 +86,7 @@ public final class CoreDriver {
     loop = EventLoop(
       inbox: inbox, latency: latency, utility: utility, pool: pool,
       configWatcher: configWatcher, server: server, snapshot: snapshot, persistence: persistence,
-      hotkeys: input, presenter: presenter,
+      hotkeys: options.observesOnly ? nil : input, presenter: presenter,
       recorder: Self.recorder(at: options.recordingURL))
   }
 
@@ -106,6 +104,9 @@ public final class CoreDriver {
       self?.checkSecureInput()
     }
     system.start()
+    input.startMouse { [system, weak input] enabled in
+      system.setMouseFallback(enabled ? input : nil)
+    }
     inbox.post(.monitorsChanged(Screens.monitors()))
     configWatcher.start()
     for app in NSWorkspace.shared.runningApplications where app.isManagedAtLaunch {
@@ -123,7 +124,7 @@ public final class CoreDriver {
     checkSecureInput()
     schedule(every: Self.secureInputPollInterval, on: .global(qos: .utility)) {
       [weak self, input] in
-      input?.check()
+      input.check()
       DispatchQueue.main.async { [weak self] in self?.checkSecureInput() }
     }
     loop.start()
@@ -149,10 +150,8 @@ public final class CoreDriver {
     timers = []
     loop.finish { [weak self, utility, pool, input] in
       let group = DispatchGroup()
-      if let input {
-        group.enter()
-        input.stop { group.leave() }
-      }
+      group.enter()
+      input.stop { group.leave() }
       group.enter()
       utility.async { group.leave() }
       DispatchQueue.main.async { [weak self] in

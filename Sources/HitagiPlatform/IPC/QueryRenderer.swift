@@ -78,18 +78,18 @@ enum QueryRenderer {
   private struct LatencyView: Encodable {
     let stage: String
     let count: Int
-    let p50Ms: Double
-    let p95Ms: Double
-    let p99Ms: Double
-    let maxMs: Double
+    let p50Ms: Double?
+    let p95Ms: Double?
+    let p99Ms: Double?
+    let maxMs: Double?
 
     init(_ summary: LatencySummary) {
       stage = summary.stage.rawValue
       count = summary.count
-      p50Ms = milliseconds(summary.p50)
-      p95Ms = milliseconds(summary.p95)
-      p99Ms = milliseconds(summary.p99)
-      maxMs = milliseconds(summary.max)
+      p50Ms = summary.p50.map(milliseconds)
+      p95Ms = summary.p95.map(milliseconds)
+      p99Ms = summary.p99.map(milliseconds)
+      maxMs = summary.max.map(milliseconds)
     }
   }
 
@@ -183,7 +183,7 @@ enum QueryRenderer {
       }
       return [stage.rawValue, String(summary.count)]
         + [summary.p50, summary.p95, summary.p99, summary.max].map {
-          String(format: "%.2f", milliseconds($0))
+          $0.map { String(format: "%.2f", milliseconds($0)) } ?? "-"
         }
     }
     let table = ([["stage", "count", "p50", "p95", "p99", "max"]] + rows).map { row in
@@ -214,6 +214,8 @@ enum QueryRenderer {
     case .tap: "hotkey delivery through the session event tap"
     case .carbon: "hotkey delivery through Carbon"
     case .recover: "detected tap failure until the tap is enabled again"
+    case .expired: "unfinished totals that reached the 10 s deadline"
+    case .dropped: "unfinished totals cancelled or evicted before the deadline"
     }
   }
 
