@@ -164,7 +164,7 @@ actor AppWorker {
 
   init(
     application: NSRunningApplication,
-    events: EventMailbox,
+    eventInbox: EventInbox,
     focusRevisions: FocusRevisions,
     latency: LatencyMonitor,
     isReadOnly: Bool,
@@ -173,7 +173,7 @@ actor AppWorker {
     pid = ProcessID(rawValue: application.processIdentifier)
     executor = RunLoopExecutor(name: "hitagi.worker.\(application.processIdentifier)")
     self.application = application
-    self.events = WorkerEvents(pid: pid, mailbox: events)
+    events = WorkerEvents(pid: pid, inbox: eventInbox)
     self.focusRevisions = focusRevisions
     self.latency = latency
     self.isReadOnly = isReadOnly

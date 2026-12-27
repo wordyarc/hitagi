@@ -5,7 +5,7 @@ import Testing
 @testable import HitagiPlatform
 
 struct HotkeyInputTests {
-  private let mailbox = EventMailbox()
+  private let inbox = EventInbox()
   private let prefix = Hotkey([.option, .shift], .semicolon)
   private let f = Hotkey([], .f)
   private let workspace = Hotkey(.option, .digit2)
@@ -13,68 +13,68 @@ struct HotkeyInputTests {
   private func configured() -> CoreState {
     var state = CoreState(config: .default)
     _ = reduce(&state, .configLoaded(.default))
-    mailbox.install(InputBindings(state), completing: 0)
+    inbox.install(InputBindings(state), completing: 0)
     return state
   }
 
   @Test(arguments: [HotkeySource.carbon, .tap])
   func aFastModeSequenceDoesNotLeakTheFirstFOrSwallowTheSecond(source: HotkeySource) {
     var state = configured()
-    mailbox.use(source)
-    #expect(mailbox.press(prefix, from: source, delay: 0))
-    #expect(mailbox.carbonKeys.contains(f) == (source == .carbon))
-    #expect(mailbox.press(f, from: source, delay: 0))
-    #expect(!mailbox.press(f, from: source, delay: 0))
-    let messages = mailbox.take()
+    inbox.use(source)
+    #expect(inbox.press(prefix, from: source, delay: 0))
+    #expect(inbox.carbonKeys.contains(f) == (source == .carbon))
+    #expect(inbox.press(f, from: source, delay: 0))
+    #expect(!inbox.press(f, from: source, delay: 0))
+    let messages = inbox.take()
     #expect(messages.count == 2)
     for case .press(let press) in messages {
       _ = reduce(&state, .hotkeyPressed(press.hotkey))
     }
     #expect(state.mode == .main)
-    #expect(!mailbox.carbonKeys.contains(f))
+    #expect(!inbox.carbonKeys.contains(f))
   }
 
   @Test func onlyTheActiveSourceCanConsumeKeys() {
     _ = configured()
-    #expect(!mailbox.press(workspace, from: .tap, delay: 0))
-    mailbox.use(.tap)
-    #expect(mailbox.carbonKeys.isEmpty)
-    #expect(!mailbox.press(workspace, from: .carbon, delay: 0))
-    #expect(mailbox.press(workspace, from: .tap, delay: 0))
-    mailbox.use(.carbon)
-    #expect(mailbox.carbonKeys.contains(workspace))
-    #expect(mailbox.press(workspace, from: .carbon, delay: 0))
-    mailbox.close()
-    #expect(!mailbox.press(workspace, from: .carbon, delay: 0))
-    mailbox.post(.terminationRequested)
-    #expect(mailbox.take().count == 2)
+    #expect(!inbox.press(workspace, from: .tap, delay: 0))
+    inbox.use(.tap)
+    #expect(inbox.carbonKeys.isEmpty)
+    #expect(!inbox.press(workspace, from: .carbon, delay: 0))
+    #expect(inbox.press(workspace, from: .tap, delay: 0))
+    inbox.use(.carbon)
+    #expect(inbox.carbonKeys.contains(workspace))
+    #expect(inbox.press(workspace, from: .carbon, delay: 0))
+    inbox.close()
+    #expect(!inbox.press(workspace, from: .carbon, delay: 0))
+    inbox.post(.terminationRequested)
+    #expect(inbox.take().count == 2)
   }
 
   @Test func noInputUntilConfigIsLoadedOrWhileSessionIsSuspended() {
     var state = CoreState(config: .default)
-    mailbox.install(InputBindings(state), completing: 0)
-    #expect(mailbox.carbonKeys.isEmpty)
+    inbox.install(InputBindings(state), completing: 0)
+    #expect(inbox.carbonKeys.isEmpty)
     _ = reduce(&state, [.configLoaded(.default), .sessionChanged(isActive: false)])
-    mailbox.install(InputBindings(state), completing: 0)
-    #expect(!mailbox.press(workspace, from: .carbon, delay: 0))
+    inbox.install(InputBindings(state), completing: 0)
+    #expect(!inbox.press(workspace, from: .carbon, delay: 0))
   }
 
   @Test func externalChangesAreBarriersEvenWhenTheModelHasTakenTheFirstBatch() {
     var state = configured()
     let mode = Event.command(CommandRequest(commands: [.mode("service")]))
-    mailbox.post(mode)
-    _ = mailbox.take()
-    #expect(!mailbox.press(workspace, from: .carbon, delay: 0))
+    inbox.post(mode)
+    _ = inbox.take()
+    #expect(!inbox.press(workspace, from: .carbon, delay: 0))
     let secure = Event.secureInputChanged(isEnabled: true)
-    mailbox.post(secure)
+    inbox.post(secure)
     _ = reduce(&state, mode)
-    mailbox.install(InputBindings(state), completing: 1)
-    #expect(!mailbox.press(f, from: .carbon, delay: 0))
-    _ = mailbox.take()
+    inbox.install(InputBindings(state), completing: 1)
+    #expect(!inbox.press(f, from: .carbon, delay: 0))
+    _ = inbox.take()
     _ = reduce(&state, secure)
-    mailbox.install(InputBindings(state), completing: 1)
-    #expect(mailbox.press(Hotkey(.control, .f), from: .carbon, delay: 0))
-    #expect(mailbox.press(Hotkey([.control, .option], .digit2), from: .carbon, delay: 0))
+    inbox.install(InputBindings(state), completing: 1)
+    #expect(inbox.press(Hotkey(.control, .f), from: .carbon, delay: 0))
+    #expect(inbox.press(Hotkey([.control, .option], .digit2), from: .carbon, delay: 0))
   }
 
   @Test func carbonRefreshesOnlyWhenTheActiveTableChanges() {
@@ -89,11 +89,11 @@ struct HotkeyInputTests {
     ]
     var state = CoreState(config: config)
     _ = reduce(&state, .configLoaded(config))
-    mailbox.install(InputBindings(state), completing: 0)
+    inbox.install(InputBindings(state), completing: 0)
     var changes: [Set<Hotkey>] = []
     func press(_ key: Hotkey) -> Bool {
-      mailbox.press(key, from: .carbon, delay: 0) {
-        changes.append(Set(mailbox.carbonKeys))
+      inbox.press(key, from: .carbon, delay: 0) {
+        changes.append(Set(inbox.carbonKeys))
       }
     }
     #expect(press(workspace))

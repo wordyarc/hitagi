@@ -11,7 +11,7 @@ struct IPCServerTests {
   private let path =
     (IPC.userTemporaryDirectory() as NSString)
     .appendingPathComponent("hitagi-\(UUID().uuidString.prefix(8)).sock")
-  private let mailbox = EventMailbox()
+  private let inbox = EventInbox()
   private let configURL = FileManager.default.temporaryDirectory
     .appending(path: "hitagi-tests-\(UUID().uuidString).toml")
 
@@ -26,7 +26,7 @@ struct IPCServerTests {
           isMain: true)
       ]))
     return IPCServer(
-      path: path, snapshot: StateSnapshot(state), latency: LatencyMonitor(), mailbox: mailbox,
+      path: path, snapshot: StateSnapshot(state), latency: LatencyMonitor(), inbox: inbox,
       configFile: ConfigFile(url: configURL))
   }
 
@@ -45,7 +45,7 @@ struct IPCServerTests {
 
   private func nextCommand() async throws -> CommandRequest {
     for _ in 0..<500 {
-      for case .event(.command(let request)) in mailbox.take() {
+      for case .event(.command(let request)) in inbox.take() {
         return request
       }
       try await Task.sleep(for: .milliseconds(10))
@@ -99,7 +99,7 @@ struct IPCServerTests {
     try client.send(bytes: bytes)
     #expect(try client.receive() == IPCResponse(stderr: message, exitCode: 2))
     #expect(try client.receive() == nil)
-    #expect(mailbox.take().isEmpty)
+    #expect(inbox.take().isEmpty)
     #expect(try monitors()?.contains("Display") == true)
   }
 
@@ -133,7 +133,7 @@ struct IPCServerTests {
     #expect(
       try ask(["config", "preset", "nope"])
         == IPCResponse(stderr: "Unknown preset 'nope'\n", exitCode: 1))
-    #expect(mailbox.take().isEmpty)
+    #expect(inbox.take().isEmpty)
   }
 
   @Test func aClientOfAnotherProtocolIsTurnedAway() async throws {
@@ -144,7 +144,7 @@ struct IPCServerTests {
     let response = try #require(try client.receive())
     #expect(response.exitCode == 2)
     #expect(response.stderr.contains("protocol"))
-    #expect(mailbox.take().isEmpty)
+    #expect(inbox.take().isEmpty)
   }
 
   @Test func subscribersThatLeftDoNotStopTheOthers() async throws {

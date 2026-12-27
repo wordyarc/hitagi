@@ -28,7 +28,7 @@ actor IPCServer {
   private let path: String
   private let snapshot: StateSnapshot
   private let latency: LatencyMonitor
-  private let mailbox: EventMailbox
+  private let inbox: EventInbox
   private let configFile: ConfigFile
   private var listener: (any DispatchSourceRead)?
   private var connections: [UInt64: Connection] = [:]
@@ -42,14 +42,14 @@ actor IPCServer {
   }
 
   init(
-    path: String, snapshot: StateSnapshot, latency: LatencyMonitor, mailbox: EventMailbox,
+    path: String, snapshot: StateSnapshot, latency: LatencyMonitor, inbox: EventInbox,
     configFile: ConfigFile
   ) {
     self.configFile = configFile
     self.path = path
     self.snapshot = snapshot
     self.latency = latency
-    self.mailbox = mailbox
+    self.inbox = inbox
   }
 
   nonisolated func start() {
@@ -212,7 +212,7 @@ actor IPCServer {
       let requestID = RequestID(rawValue: nextRequestID)
       nextRequestID += 1
       pendingReplies[requestID] = id
-      mailbox.post(
+      inbox.post(
         .command(
           CommandRequest(
             id: requestID,

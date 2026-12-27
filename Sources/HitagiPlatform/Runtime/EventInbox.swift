@@ -7,40 +7,13 @@ struct KeyPress: Sendable {
   let delay: UInt64
 }
 
-enum DriverMessage: Sendable {
-  case event(Event)
-  case press(KeyPress)
-  case attach(any WorkerTarget)
-  case detach(WorkerEvents, then: @Sendable () -> Void)
-  case observations(WorkerEvents, [Event])
-  case windowList(known: Set<WindowID>, entries: [WindowListEntry])
-  case checkWindows(force: Bool)
-  case saveSession
-
-  var changesBindings: Bool {
-    switch self {
-    case .event(.configLoaded), .event(.configFailed), .event(.secureInputChanged),
-      .event(.sessionChanged), .event(.accessibilityChanged), .event(.hotkeyPressed):
-      true
-    case .event(.command(let request)):
-      request.commands.contains {
-        switch $0 {
-        case .mode, .enable: true
-        default: false
-        }
-      }
-    default: false
-    }
-  }
-}
-
 final class WorkerEvents: Sendable {
   let pid: ProcessID
-  private let mailbox: EventMailbox
+  private let inbox: EventInbox
 
-  init(pid: ProcessID, mailbox: EventMailbox) {
+  init(pid: ProcessID, inbox: EventInbox) {
     self.pid = pid
-    self.mailbox = mailbox
+    self.inbox = inbox
   }
 
   func post(_ event: Event) {
@@ -48,7 +21,7 @@ final class WorkerEvents: Sendable {
   }
 
   func post(contentsOf events: [Event]) {
-    if !events.isEmpty { mailbox.post(.observations(self, events)) }
+    if !events.isEmpty { inbox.post(.observations(self, events)) }
   }
 }
 
@@ -85,9 +58,9 @@ enum HotkeySource: Sendable {
   case carbon, tap
 }
 
-final class EventMailbox: Sendable {
+final class EventInbox: Sendable {
   private struct State {
-    var messages: [DriverMessage] = []
+    var messages: [EventLoop.Message] = []
     var handler: (@Sendable () -> Void)?
     var isClosed = false
     var source = HotkeySource.carbon
@@ -157,7 +130,7 @@ final class EventMailbox: Sendable {
     post(.event(event))
   }
 
-  func post(_ message: DriverMessage) {
+  func post(_ message: EventLoop.Message) {
     let changesBindings = message.changesBindings
     let wake = state.withLock { state -> (@Sendable () -> Void)? in
       guard !state.isClosed else { return nil }
@@ -169,7 +142,7 @@ final class EventMailbox: Sendable {
     wake?()
   }
 
-  func take() -> [DriverMessage] {
+  func take() -> [EventLoop.Message] {
     state.withLock {
       let messages = $0.messages
       $0.messages = []

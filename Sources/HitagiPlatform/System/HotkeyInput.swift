@@ -25,7 +25,7 @@ struct KeyCapture {
 
 actor HotkeyInput {
   private nonisolated let executor = RunLoopExecutor(name: "hitagi.input")
-  private let mailbox: EventMailbox
+  private let inbox: EventInbox
   private let carbon: HotkeyCenter
   private var tap: CFMachPort?
   private var source: CFRunLoopSource?
@@ -38,8 +38,8 @@ actor HotkeyInput {
     executor.asUnownedSerialExecutor()
   }
 
-  init(mailbox: EventMailbox, carbon: HotkeyCenter) {
-    self.mailbox = mailbox
+  init(inbox: EventInbox, carbon: HotkeyCenter) {
+    self.inbox = inbox
     self.carbon = carbon
   }
 
@@ -84,7 +84,7 @@ actor HotkeyInput {
     let next: HotkeySource = tap == nil ? .carbon : .tap
     if sourceInUse != next {
       sourceInUse = next
-      mailbox.use(next)
+      inbox.use(next)
       if next == .tap {
         Diagnostics.hotkeys.notice("Using the session event tap")
       } else if wantsTap {
@@ -95,7 +95,7 @@ actor HotkeyInput {
     } else if next == .tap || !keysChanged {
       return
     }
-    DispatchQueue.main.async { [carbon, mailbox] in carbon.register(mailbox.carbonKeys) }
+    DispatchQueue.main.async { [carbon, inbox] in carbon.register(inbox.carbonKeys) }
   }
 
   private func installTap() {
@@ -148,11 +148,11 @@ actor HotkeyInput {
     let repeating = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
     let sent = event.timestamp
     return assumeIsolated { input in
-      let mailbox = input.mailbox
+      let inbox = input.inbox
       return input.capture.keyDown(hotkey, repeating: repeating) { key in
         let now = uptimeNanoseconds()
         let delay = sent > 0 && sent < now ? now - sent : 0
-        return mailbox.press(key, from: .tap, delay: delay)
+        return inbox.press(key, from: .tap, delay: delay)
       }
     }
   }

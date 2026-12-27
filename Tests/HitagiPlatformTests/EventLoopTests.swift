@@ -11,8 +11,8 @@ private final class TestWorker: WorkerTarget {
   let events: WorkerEvents
   let submissions = Mutex<[WorkerBatch]>([])
 
-  init(mailbox: EventMailbox) {
-    events = WorkerEvents(pid: ProcessID(rawValue: 42), mailbox: mailbox)
+  init(eventInbox: EventInbox) {
+    events = WorkerEvents(pid: ProcessID(rawValue: 42), inbox: eventInbox)
   }
 
   func submit(_ effects: [AppEffect], trace: LatencyTrace?) {
@@ -31,7 +31,7 @@ struct EventLoopTests {
     .appendingPathComponent("hitagi-\(UUID().uuidString.prefix(8)).sock")
   private let configURL = FileManager.default.temporaryDirectory
     .appending(path: "hitagi-tests-\(UUID().uuidString).toml")
-  private let mailbox = EventMailbox()
+  private let inbox = EventInbox()
   private let snapshot = StateSnapshot(CoreState(config: .default))
   private let latency = LatencyMonitor()
   private let presenter: Presenter
@@ -43,20 +43,20 @@ struct EventLoopTests {
     let file = ConfigFile(url: configURL)
     presenter = Presenter(overlays: nil, latency: latency)
     server = IPCServer(
-      path: path, snapshot: snapshot, latency: latency, mailbox: mailbox, configFile: file)
+      path: path, snapshot: snapshot, latency: latency, inbox: inbox, configFile: file)
     loop = EventLoop(
-      mailbox: mailbox, latency: latency, utility: utility,
+      inbox: inbox, latency: latency, utility: utility,
       pool: WorkerPool(
-        mailbox: mailbox, focusRevisions: FocusRevisions(), latency: latency,
+        inbox: inbox, focusRevisions: FocusRevisions(), latency: latency,
         axQueue: DispatchSerialQueue(label: "hitagi.tests.ax"), isReadOnly: true),
-      configWatcher: ConfigWatcher(file: file, queue: utility) { [mailbox] in mailbox.post($0) },
+      configWatcher: ConfigWatcher(file: file, queue: utility) { [inbox] in inbox.post($0) },
       server: server, snapshot: snapshot, persistence: nil, hotkeys: nil,
       presenter: presenter, recorder: nil)
     loop.start()
     server.start()
     await settle(server)
     let frame = Rect(x: 0, y: 0, width: 1000, height: 600)
-    mailbox.post(
+    inbox.post(
       .monitorsChanged([
         Monitor(
           id: MonitorID(rawValue: "main"), name: "Display", frame: frame, visibleFrame: frame,
@@ -105,17 +105,17 @@ struct EventLoopTests {
 
   @Test func subscribersHearBothModeChangesWhileTheMenuSkipsTheIntermediateMode() async throws {
     defer { finish() }
-    mailbox.post(.configLoaded(.default))
+    inbox.post(.configLoaded(.default))
     _ = try await ask(["workspace", "1"])
     let subscriber = try Client(path: path)
     try await subscribe(subscriber, to: server)
     presenter.displayLatest()
     var modes: [ModeName] = []
     presenter.onStatusChange = { modes.append($0.mode) }
-    mailbox.use(.tap)
-    #expect(mailbox.press(Hotkey([.option, .shift], .semicolon), from: .tap, delay: 0))
-    #expect(mailbox.press(Hotkey([], .f), from: .tap, delay: 0))
-    #expect(!mailbox.press(Hotkey([], .f), from: .tap, delay: 0))
+    inbox.use(.tap)
+    #expect(inbox.press(Hotkey([.option, .shift], .semicolon), from: .tap, delay: 0))
+    #expect(inbox.press(Hotkey([], .f), from: .tap, delay: 0))
+    #expect(!inbox.press(Hotkey([], .f), from: .tap, delay: 0))
     try subscriber.receive(until: "mode>>service\n")
     try subscriber.receive(until: "mode>>main\n")
     presenter.displayLatest()
@@ -150,19 +150,19 @@ struct EventLoopTests {
     let window = WindowInfo(
       id: WindowID(rawValue: 1), pid: stray, title: "Late",
       frame: Rect(x: 10, y: 10, width: 300, height: 200))
-    mailbox.post(.windowCreated(window))
-    mailbox.post(.appSnapshot(stray, [window]))
+    inbox.post(.windowCreated(window))
+    inbox.post(.appSnapshot(stray, [window]))
     #expect(try await ask(["mode", "main"]) == IPCResponse(exitCode: 0))
     #expect(snapshot.current.windows.isEmpty)
   }
 
   @Test func hotkeysAndIPCProgressWhileTheMainThreadIsOccupied() async throws {
     defer { finish() }
-    mailbox.post(.configLoaded(.default))
+    inbox.post(.configLoaded(.default))
     _ = try await ask(["workspace", "1"])
     let client = try Client(path: path)
-    mailbox.use(.tap)
-    #expect(mailbox.press(Hotkey(.option, .digit2), from: .tap, delay: 1_000_000))
+    inbox.use(.tap)
+    #expect(inbox.press(Hotkey(.option, .digit2), from: .tap, delay: 1_000_000))
     try client.send(["mode", "main"])
     #expect(try client.receive()?.exitCode == 0)
     #expect(snapshot.current.focusedWorkspace == "2")
@@ -174,37 +174,37 @@ struct EventLoopTests {
 
   @Test func failedExternalCommandsAndReloadsUseTheResultingBindings() async throws {
     defer { finish() }
-    mailbox.post(.configLoaded(.default))
-    mailbox.use(.tap)
+    inbox.post(.configLoaded(.default))
+    inbox.use(.tap)
     let f = Hotkey([], .f)
     let workspace = Hotkey(.option, .digit2)
-    mailbox.post(.command(CommandRequest(commands: try Command.parse("fullscreen; mode service"))))
+    inbox.post(.command(CommandRequest(commands: try Command.parse("fullscreen; mode service"))))
     _ = try await ask(["workspace", "1"])
     #expect(snapshot.current.mode == .main)
-    #expect(!mailbox.press(f, from: .tap, delay: 0))
-    #expect(mailbox.press(workspace, from: .tap, delay: 0))
+    #expect(!inbox.press(f, from: .tap, delay: 0))
+    #expect(inbox.press(workspace, from: .tap, delay: 0))
     var config = Config.default
     config.modes = [BindingMode(name: .main, bindings: [Keybinding(f, [.mode(.main)])])]
-    mailbox.post(.configLoaded(config))
+    inbox.post(.configLoaded(config))
     _ = try await ask(["close"])
     #expect(snapshot.current.focusedWorkspace == "2")
-    #expect(!mailbox.press(workspace, from: .tap, delay: 0))
-    #expect(mailbox.press(f, from: .tap, delay: 0))
+    #expect(!inbox.press(workspace, from: .tap, delay: 0))
+    #expect(inbox.press(f, from: .tap, delay: 0))
   }
 
   @Test func workerReceivesEachHotkeyWhileMainWaitsAndIgnoresReplacedWorker() async throws {
     defer { finish() }
-    let old = TestWorker(mailbox: mailbox)
-    let current = TestWorker(mailbox: mailbox)
+    let old = TestWorker(eventInbox: inbox)
+    let current = TestWorker(eventInbox: inbox)
     let id = WindowID(rawValue: 7)
     let window = WindowInfo(
       id: id, pid: current.events.pid, title: "Test",
       frame: Rect(x: 0, y: 0, width: 300, height: 200))
-    mailbox.post(.configLoaded(.default))
-    mailbox.post(.attach(old))
-    mailbox.post(.attach(current))
+    inbox.post(.configLoaded(.default))
+    inbox.post(.attach(old))
+    inbox.post(.attach(current))
     let retired = Mutex(false)
-    mailbox.post(.detach(old.events) { retired.withLock { $0 = true } })
+    inbox.post(.detach(old.events) { retired.withLock { $0 = true } })
     current.events.post(.appSnapshot(current.events.pid, [window]))
     old.events.post(.windowDestroyed(id))
     _ = try await ask(["workspace", "1"])
@@ -224,11 +224,11 @@ struct EventLoopTests {
     let input = RunLoopExecutor(name: "test.input")
     defer { input.stop() }
     let posted = DispatchSemaphore(value: 0)
-    mailbox.use(.tap)
-    input.perform { [mailbox] in
+    inbox.use(.tap)
+    input.perform { [inbox] in
       for _ in 0..<50 {
-        #expect(mailbox.press(Hotkey(.option, .digit2), from: .tap, delay: 0))
-        #expect(mailbox.press(Hotkey(.option, .digit1), from: .tap, delay: 0))
+        #expect(inbox.press(Hotkey(.option, .digit2), from: .tap, delay: 0))
+        #expect(inbox.press(Hotkey(.option, .digit1), from: .tap, delay: 0))
       }
       posted.signal()
     }
@@ -240,22 +240,22 @@ struct EventLoopTests {
 
   @Test func shutdownDrainsPendingInputAndRevealsHiddenWindowsBeforeCompletion() async throws {
     defer { server.stop() }
-    let worker = TestWorker(mailbox: mailbox)
+    let worker = TestWorker(eventInbox: inbox)
     let id = WindowID(rawValue: 10)
     let window = WindowInfo(
       id: id, pid: worker.events.pid, title: "Test",
       frame: Rect(x: 0, y: 0, width: 300, height: 200))
-    mailbox.post(.configLoaded(.default))
-    mailbox.post(.attach(worker))
+    inbox.post(.configLoaded(.default))
+    inbox.post(.attach(worker))
     worker.events.post(.appSnapshot(worker.events.pid, [window]))
     _ = try await ask(["workspace", "1"])
-    #expect(mailbox.press(Hotkey(.option, .digit2), from: .carbon, delay: 0))
+    #expect(inbox.press(Hotkey(.option, .digit2), from: .carbon, delay: 0))
     await withCheckedContinuation { continuation in
       loop.finish { continuation.resume() }
     }
     #expect(snapshot.current.readiness.isTerminating)
     #expect(snapshot.current.focusedWorkspace == "2")
-    #expect(!mailbox.press(Hotkey(.option, .digit1), from: .carbon, delay: 0))
+    #expect(!inbox.press(Hotkey(.option, .digit1), from: .carbon, delay: 0))
     let batches = worker.submissions.withLock { $0 }
     #expect(batches.last?.shown.map(\.window) == [id])
     #expect(batches.dropLast().last?.hidden.map(\.window) == [id])

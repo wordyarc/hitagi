@@ -19,11 +19,11 @@ struct SessionPersistence: Sendable {
     store.load()
   }
 
-  mutating func scheduleSave(on mailbox: EventMailbox) {
+  mutating func scheduleSave(on inbox: EventInbox) {
     guard !isClosed, !pending else { return }
     pending = true
     queue.asyncAfter(deadline: .now() + Self.saveDelay) {
-      mailbox.post(.saveSession)
+      inbox.post(.saveSession)
     }
   }
 

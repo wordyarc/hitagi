@@ -34,7 +34,7 @@ public final class CoreDriver {
   }
 
   private let options: Options
-  private let mailbox = EventMailbox()
+  private let inbox = EventInbox()
   private let snapshot = StateSnapshot(CoreState(config: .default))
   private let latency = LatencyMonitor()
   private let utility = DispatchSerialQueue(label: "hitagi.utility", qos: .utility)
@@ -61,31 +61,30 @@ public final class CoreDriver {
     let environment = ProcessInfo.processInfo.environment
     let file = ConfigFile(
       url: (options.configURL ?? ConfigFile.defaultURL(environment: environment)).absoluteURL)
-    configWatcher = ConfigWatcher(file: file, queue: utility) { [mailbox] in mailbox.post($0) }
+    configWatcher = ConfigWatcher(file: file, queue: utility) { [inbox] in inbox.post($0) }
     pool = WorkerPool(
-      mailbox: mailbox, focusRevisions: FocusRevisions(), latency: latency, axQueue: axQueue,
+      inbox: inbox, focusRevisions: FocusRevisions(), latency: latency, axQueue: axQueue,
       isReadOnly: options.observesOnly)
     accessibility = AccessibilityWatcher { [pool] in pool.accessibilityChanged($0) }
     persistence =
       options.observesOnly ? nil : SessionPersistence(store: .standard(), queue: utility)
     server = IPCServer(
       path: IPC.socketPath(environment: environment), snapshot: snapshot, latency: latency,
-      mailbox: mailbox, configFile: file)
-    system = SystemObserver(mailbox: mailbox) { [pool] in pool.handle($0) }
+      inbox: inbox, configFile: file)
+    system = SystemObserver(inbox: inbox) { [pool] in pool.handle($0) }
     hotkeys = options.observesOnly ? nil : HotkeyCenter()
-    let mailbox = mailbox
-    input = hotkeys.map { HotkeyInput(mailbox: mailbox, carbon: $0) }
+    input = hotkeys.map { [inbox] in HotkeyInput(inbox: inbox, carbon: $0) }
     overlays =
       if options.observesOnly {
         nil
       } else {
-        Overlays { [mailbox] in
-          mailbox.post(.command(CommandRequest(commands: [.focusWindow($0)])))
+        Overlays { [inbox] in
+          inbox.post(.command(CommandRequest(commands: [.focusWindow($0)])))
         }
       }
     presenter = Presenter(overlays: overlays, latency: latency)
     loop = EventLoop(
-      mailbox: mailbox, latency: latency, utility: utility, pool: pool,
+      inbox: inbox, latency: latency, utility: utility, pool: pool,
       configWatcher: configWatcher, server: server, snapshot: snapshot, persistence: persistence,
       hotkeys: input, presenter: presenter,
       recorder: Self.recorder(at: options.recordingURL))
@@ -98,20 +97,20 @@ public final class CoreDriver {
       recovery = WindowRecovery.startHelper()
     }
     overlays?.start()
-    hotkeys?.start { [weak self, mailbox] hotkey, delay in
-      mailbox.press(hotkey, from: .carbon, delay: delay) {
-        self?.hotkeys?.register(mailbox.carbonKeys)
+    hotkeys?.start { [weak self, inbox] hotkey, delay in
+      inbox.press(hotkey, from: .carbon, delay: delay) {
+        self?.hotkeys?.register(inbox.carbonKeys)
       }
       self?.checkSecureInput()
     }
     system.start()
-    mailbox.post(.monitorsChanged(Screens.monitors()))
+    inbox.post(.monitorsChanged(Screens.monitors()))
     configWatcher.start()
     for app in NSWorkspace.shared.runningApplications where app.isManagedAtLaunch {
-      mailbox.post(.appLaunched(App(app)))
+      inbox.post(.appLaunched(App(app)))
     }
     if let session = persistence?.load() {
-      mailbox.post(.sessionRestored(session))
+      inbox.post(.sessionRestored(session))
     }
     let accessibility = accessibility
     axQueue.async {
@@ -167,7 +166,7 @@ public final class CoreDriver {
   }
 
   public func send(_ commands: [Command]) {
-    mailbox.post(.command(CommandRequest(commands: commands)))
+    inbox.post(.command(CommandRequest(commands: commands)))
   }
 
   public var monitorStatuses: [MonitorStatus] {
@@ -206,7 +205,7 @@ public final class CoreDriver {
     let isEnabled = IsSecureEventInputEnabled()
     guard isEnabled != secureInputEnabled else { return }
     secureInputEnabled = isEnabled
-    mailbox.post(.secureInputChanged(isEnabled: isEnabled))
+    inbox.post(.secureInputChanged(isEnabled: isEnabled))
   }
 
   private func schedule(

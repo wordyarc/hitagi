@@ -88,7 +88,7 @@ struct SessionStoreTests {
     let queue = DispatchSerialQueue(label: "hitagi.tests.session")
     var persistence = SessionPersistence(store: store(bootSession: "first"), queue: queue)
     let layout = try layout()
-    persistence.scheduleSave(on: EventMailbox())
+    persistence.scheduleSave(on: EventInbox())
     persistence.close(saving: layout)
     queue.sync {}
     #expect(store(bootSession: "first").load() == layout)

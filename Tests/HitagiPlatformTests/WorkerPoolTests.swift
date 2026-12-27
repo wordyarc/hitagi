@@ -9,7 +9,7 @@ struct WorkerPoolTests {
   @Test func focusForAnAppWithoutAWorkerCountsAsApplied() {
     let revisions = FocusRevisions()
     let pool = WorkerPool(
-      mailbox: EventMailbox(), focusRevisions: revisions, latency: LatencyMonitor(),
+      inbox: EventInbox(), focusRevisions: revisions, latency: LatencyMonitor(),
       axQueue: DispatchSerialQueue(label: "hitagi.tests.ax"), isReadOnly: false)
     var router = WorkerRouter(pool: pool)
     router.noteFocusObserved()

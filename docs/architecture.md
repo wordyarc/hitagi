@@ -63,9 +63,9 @@ flowchart LR
   Platform --> UI["menu bar, overlays,<br/>events stream"]
 ```
 
-1. Workers, hotkeys, macOS observers, IPC and the window list post to `EventMailbox`. The first
-   message wakes `EventLoop` on `hitagi.model`. It takes the waiting messages in order. Each
-   accepted hotkey ends a batch.
+1. Workers, hotkeys, macOS observers, IPC and the window list post to `EventInbox`. The first
+   message wakes `EventLoop` on `hitagi.model`. It processes pending `EventLoop.Message` values
+   in order. Each accepted hotkey ends a batch.
 2. `reduce(&state, events)` applies the batch to `CoreState` and returns `Effect`s. Layout and
    diffing run at the end of the batch, and also before a frame, focus or mouse event if earlier
    events changed something. `coalesce` keeps only the last focus request, hotkey registration,
@@ -116,13 +116,13 @@ over parked `scroll` columns. `EventLoop` compares consecutive batches for `hita
 ### Hotkeys
 
 `HotkeyInput` runs an active session event tap on its own run loop. It passes unbound keys through
-and consumes a matched press, its repeats and its release. Only matched hotkeys enter the mailbox.
+and consumes a matched press, its repeats and its release. Only matched hotkeys enter the inbox.
 The model prepares a lookup table for each mode and pause state. Accepting a press advances the
 table immediately, so a second key can use the new mode while the model handles the first.
 
 External changes to bindings temporarily suspend matching until the model installs the updated
 table. During Secure Input or when the tap is unavailable, Carbon handles hotkeys on the main
-thread. The mailbox accepts one source at a time. `--observe-only` starts neither source.
+thread. The inbox accepts one source at a time. `--observe-only` starts neither source.
 
 ### Revisions
 
@@ -372,7 +372,7 @@ that the client runs as the same user.
 - The CLI sends its arguments as they are, and the server parses them with Core's command parser, so
   the CLI and the app can't disagree about commands.
 - The IPC queue answers queries from the snapshot published after each batch. Commands go through
-  `EventMailbox`, and the reply is sent after `reduce`.
+  `EventInbox`, and the reply is sent after `reduce`.
   `reload` replies after the new config is loaded, with its errors.
 - `hitagi-cli events` keeps the connection open and receives a line for each change of the focused
   workspace or window, the mode, the paused state and the config. Each subscriber has a 1 MiB buffer;

@@ -18,14 +18,14 @@ final class SystemObserver: NSObject {
 
   private static let screenSettleDelay = 0.3
 
-  private let mailbox: EventMailbox
+  private let inbox: EventInbox
   private let onAppChange: (AppChange) -> Void
   private var suspensions: Set<Suspension> = []
   private var pendingScreenChange: DispatchWorkItem?
   private var mouseMonitor: Any?
 
-  init(mailbox: EventMailbox, onAppChange: @escaping (AppChange) -> Void) {
-    self.mailbox = mailbox
+  init(inbox: EventInbox, onAppChange: @escaping (AppChange) -> Void) {
+    self.inbox = inbox
     self.onAppChange = onAppChange
   }
 
@@ -58,8 +58,8 @@ final class SystemObserver: NSObject {
       self, selector: #selector(screenUnlocked),
       name: Notification.Name("com.apple.screenIsUnlocked"), object: nil)
     mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) {
-      [mailbox] event in
-      mailbox.post(
+      [inbox] event in
+      inbox.post(
         .mouseButtonChanged(
           isPressed: event.type == .leftMouseDown, location: Screens.mouseLocation()))
     }
@@ -82,7 +82,7 @@ final class SystemObserver: NSObject {
       MainActor.assumeIsolated {
         guard let self else { return }
         self.pendingScreenChange = nil
-        self.mailbox.post(.monitorsChanged(Screens.monitors()))
+        self.inbox.post(.monitorsChanged(Screens.monitors()))
       }
     }
     pendingScreenChange = work
@@ -106,12 +106,12 @@ final class SystemObserver: NSObject {
 
   @objc private func applicationHidden(_ notification: Notification) {
     guard let app = application(in: notification) else { return }
-    mailbox.post(.appHiddenChanged(ProcessID(rawValue: app.processIdentifier), isHidden: true))
+    inbox.post(.appHiddenChanged(ProcessID(rawValue: app.processIdentifier), isHidden: true))
   }
 
   @objc private func applicationUnhidden(_ notification: Notification) {
     guard let app = application(in: notification) else { return }
-    mailbox.post(.appHiddenChanged(ProcessID(rawValue: app.processIdentifier), isHidden: false))
+    inbox.post(.appHiddenChanged(ProcessID(rawValue: app.processIdentifier), isHidden: false))
   }
 
   @objc private func systemWillSleep() { set(.systemAsleep, true) }
@@ -135,7 +135,7 @@ final class SystemObserver: NSObject {
       suspensions.remove(suspension)
     }
     guard wasActive != suspensions.isEmpty else { return }
-    mailbox.post(.sessionChanged(isActive: suspensions.isEmpty))
+    inbox.post(.sessionChanged(isActive: suspensions.isEmpty))
     if suspensions.isEmpty {
       scheduleMonitorRefresh()
     }

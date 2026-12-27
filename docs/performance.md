@@ -140,7 +140,7 @@ flowchart LR
   subgraph workers["one thread per app"]
     worker[AppWorker]
   end
-  worker -->|"Event<br/>EventMailbox"| loop
+  worker -->|"Event<br/>EventInbox"| loop
   loop -->|"AppEffect<br/>WorkerInbox"| worker
   loop -->|"latest Presentation"| main["AppKit<br/>main thread"]
   loop -->|publish| snapshot[("StateSnapshot")]
@@ -148,7 +148,7 @@ flowchart LR
   loop <-.->|FocusRevisions| worker
 ```
 
-- **`EventMailbox`, from input, observers, IPC and workers to the model.**
+- **`EventInbox`, from input, observers, IPC and workers to the model.**
   - A `Mutex` orders binding transitions and messages. The first message schedules a drain on
     `hitagi.model`. Each hotkey ends a batch, even if several arrived before the drain.
   - From `reduce` through publishing the snapshot and submitting effects, the model never suspends.

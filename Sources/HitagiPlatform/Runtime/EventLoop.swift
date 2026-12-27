@@ -2,8 +2,35 @@ import Foundation
 import HitagiCore
 
 actor EventLoop {
+  enum Message: Sendable {
+    case event(Event)
+    case press(KeyPress)
+    case attach(any WorkerTarget)
+    case detach(WorkerEvents, then: @Sendable () -> Void)
+    case observations(WorkerEvents, [Event])
+    case windowList(known: Set<WindowID>, entries: [WindowListEntry])
+    case checkWindows(force: Bool)
+    case saveSession
+
+    var changesBindings: Bool {
+      switch self {
+      case .event(.configLoaded), .event(.configFailed), .event(.secureInputChanged),
+        .event(.sessionChanged), .event(.accessibilityChanged), .event(.hotkeyPressed):
+        true
+      case .event(.command(let request)):
+        request.commands.contains {
+          switch $0 {
+          case .mode, .enable: true
+          default: false
+          }
+        }
+      default: false
+      }
+    }
+  }
+
   private nonisolated let executor = RunLoopExecutor(name: "hitagi.model")
-  private nonisolated let mailbox: EventMailbox
+  private nonisolated let inbox: EventInbox
   private var state: CoreState
 
   private let latency: LatencyMonitor
@@ -27,12 +54,12 @@ actor EventLoop {
   }
 
   init(
-    mailbox: EventMailbox, latency: LatencyMonitor, utility: DispatchSerialQueue,
+    inbox: EventInbox, latency: LatencyMonitor, utility: DispatchSerialQueue,
     pool: WorkerPool, configWatcher: ConfigWatcher, server: IPCServer, snapshot: StateSnapshot,
     persistence: SessionPersistence?, hotkeys: HotkeyInput?,
     presenter: Presenter?, recorder: EventRecorder?
   ) {
-    self.mailbox = mailbox
+    self.inbox = inbox
     self.latency = latency
     self.utility = utility
     router = WorkerRouter(pool: pool)
@@ -41,7 +68,7 @@ actor EventLoop {
     self.snapshot = snapshot
     self.persistence = persistence
     self.hotkeys = hotkeys
-    windowList = WindowListSync(mailbox: mailbox, queue: utility)
+    windowList = WindowListSync(inbox: inbox, queue: utility)
     self.presenter = presenter
     self.recorder = recorder
     state = snapshot.current
@@ -63,7 +90,7 @@ actor EventLoop {
         $0.windowList.start()
       }
     }
-    mailbox.setHandler { [weak self] in
+    inbox.setHandler { [weak self] in
       self?.executor.perform { [weak self] in
         self?.assumeIsolated { $0.drain() }
       }
@@ -71,7 +98,7 @@ actor EventLoop {
   }
 
   nonisolated func finish(then completion: @escaping @Sendable () -> Void = {}) {
-    mailbox.close()
+    inbox.close()
     executor.perform { [self] in
       assumeIsolated { loop in
         loop.drain()
@@ -99,7 +126,7 @@ actor EventLoop {
   }
 
   private func drain() {
-    let messages = mailbox.take()
+    let messages = inbox.take()
     var first = messages.startIndex
     for index in messages.indices {
       guard case .press(let press) = messages[index] else { continue }
@@ -115,7 +142,7 @@ actor EventLoop {
     if first < messages.endIndex { process(messages[first...]) }
   }
 
-  private func process(_ messages: ArraySlice<DriverMessage>, trace: LatencyTrace? = nil) {
+  private func process(_ messages: ArraySlice<Message>, trace: LatencyTrace? = nil) {
     var admitted: [Event] = []
     var removals: [WindowID: String] = [:]
     var strays: [WindowID: Rect] = [:]
@@ -148,7 +175,7 @@ actor EventLoop {
     snapshot.publish(state)
     if bindingChanges > 0 {
       let bindings = InputBindings(state)
-      mailbox.install(bindings, completing: bindingChanges)
+      inbox.install(bindings, completing: bindingChanges)
       if isRunning {
         hotkeys?.configure(
           useTap: router.isRunning && !state.isSecureInputEnabled && !bindings.isEmpty)
@@ -159,12 +186,12 @@ actor EventLoop {
     latency.record(.route, since: routing)
     if let trace { latency.record(.submit, since: trace.start) }
     if isRunning {
-      persistence?.scheduleSave(on: mailbox)
+      persistence?.scheduleSave(on: inbox)
       present(state.presentation)
     }
   }
 
-  private func events(for message: DriverMessage) -> [Event] {
+  private func events(for message: Message) -> [Event] {
     switch message {
     case .event(let event):
       return [event]
@@ -196,7 +223,7 @@ actor EventLoop {
     }
   }
 
-  private func removals(by event: Event, from message: DriverMessage) -> [WindowID: String] {
+  private func removals(by event: Event, from message: Message) -> [WindowID: String] {
     let windows: [WindowID]
     let reason: String
     switch event {

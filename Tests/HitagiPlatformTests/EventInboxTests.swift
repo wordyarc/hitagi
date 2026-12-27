@@ -5,12 +5,12 @@ import Testing
 @testable import HitagiPlatform
 
 @MainActor
-private final class Inbox {
+private final class EventCollector {
   var events: [Event] = []
   var waiter: CheckedContinuation<Void, Never>?
   var expected = 0
 
-  func receive(_ messages: [DriverMessage]) {
+  func receive(_ messages: [EventLoop.Message]) {
     MainActor.assertIsolated()
     for message in messages {
       switch message {
@@ -27,42 +27,42 @@ private final class Inbox {
 }
 
 @Suite(.timeLimit(.minutes(1)))
-struct EventMailboxTests {
+struct EventInboxTests {
   @Test @MainActor func postsFromManyThreadsReachTheConsumerInOrder() async {
     let producers = 8
     let posts = 5_000
-    let mailbox = EventMailbox()
-    let inbox = Inbox()
-    inbox.expected = producers * posts
-    mailbox.setHandler {
-      DispatchQueue.main.async { inbox.receive(mailbox.take()) }
+    let inbox = EventInbox()
+    let collector = EventCollector()
+    collector.expected = producers * posts
+    inbox.setHandler {
+      DispatchQueue.main.async { collector.receive(inbox.take()) }
     }
-    defer { mailbox.close() }
+    defer { inbox.close() }
     await withCheckedContinuation { waiter in
-      inbox.waiter = waiter
+      collector.waiter = waiter
       DispatchQueue.global().async {
         DispatchQueue.concurrentPerform(iterations: producers) { producer in
-          let worker = WorkerEvents(pid: ProcessID(rawValue: Int32(producer)), mailbox: mailbox)
+          let worker = WorkerEvents(pid: ProcessID(rawValue: Int32(producer)), inbox: inbox)
           for index in 0..<posts {
             let event = Event.windowTitleChanged(WindowID(rawValue: UInt32(producer)), "\(index)")
             if index.isMultiple(of: 3) {
               worker.post(contentsOf: [event])
             } else {
-              mailbox.post(event)
+              inbox.post(event)
             }
           }
         }
       }
     }
-    #expect(inbox.events.count == producers * posts)
+    #expect(collector.events.count == producers * posts)
     for producer in 0..<producers {
-      let indices = inbox.events.compactMap { event -> Int? in
+      let indices = collector.events.compactMap { event -> Int? in
         guard case .windowTitleChanged(let id, let title) = event, id.rawValue == producer
         else { return nil }
         return Int(title)
       }
       #expect(indices == Array(0..<posts))
     }
-    #expect(mailbox.take().isEmpty)
+    #expect(inbox.take().isEmpty)
   }
 }

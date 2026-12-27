@@ -3,7 +3,7 @@ import HitagiCore
 
 @MainActor
 final class WorkerPool {
-  private let mailbox: EventMailbox
+  private let inbox: EventInbox
   nonisolated let focusRevisions: FocusRevisions
   nonisolated let latency: LatencyMonitor
   nonisolated let axQueue: DispatchSerialQueue
@@ -17,10 +17,10 @@ final class WorkerPool {
   private(set) var isRunning = false
 
   init(
-    mailbox: EventMailbox, focusRevisions: FocusRevisions, latency: LatencyMonitor,
+    inbox: EventInbox, focusRevisions: FocusRevisions, latency: LatencyMonitor,
     axQueue: DispatchSerialQueue, isReadOnly: Bool
   ) {
-    self.mailbox = mailbox
+    self.inbox = inbox
     self.focusRevisions = focusRevisions
     self.latency = latency
     self.axQueue = axQueue
@@ -30,7 +30,7 @@ final class WorkerPool {
   func accessibilityChanged(_ granted: Bool) {
     guard !isClosed else { return }
     if granted { start() }
-    mailbox.post(.accessibilityChanged(isGranted: granted))
+    inbox.post(.accessibilityChanged(isGranted: granted))
     if !granted { stop() }
   }
 
@@ -72,7 +72,7 @@ final class WorkerPool {
     if isClosed {
       stop()
     } else {
-      mailbox.post(.detach(worker.events, then: stop))
+      inbox.post(.detach(worker.events, then: stop))
     }
   }
 
@@ -104,12 +104,12 @@ final class WorkerPool {
     switch change {
     case .launched(let app):
       guard app.isManagedAtLaunch else { return }
-      mailbox.post(.appLaunched(App(app)))
+      inbox.post(.appLaunched(App(app)))
       startWorker(for: app)
     case .terminated(let pid):
       exitWatches[pid] = nil
       if let worker = workers.removeValue(forKey: pid) { retire(worker) }
-      mailbox.post(.appTerminated(pid))
+      inbox.post(.appTerminated(pid))
     case .activated(let pid):
       if workers[pid] == nil {
         adopt(pid)
@@ -122,7 +122,7 @@ final class WorkerPool {
     guard isRunning, !isClosed, workers[pid] == nil,
       let app = NSRunningApplication(processIdentifier: pid.rawValue), app.isManageable
     else { return }
-    mailbox.post(.appLaunched(App(app)))
+    inbox.post(.appLaunched(App(app)))
     startWorker(for: app)
   }
 
@@ -131,14 +131,14 @@ final class WorkerPool {
     guard isRunning, !isClosed, workers[pid] == nil, !app.isTerminated else { return }
     let worker = AppWorker(
       application: app,
-      events: mailbox,
+      eventInbox: inbox,
       focusRevisions: focusRevisions,
       latency: latency,
       isReadOnly: isReadOnly,
       assistiveTechnologyActive: assistiveTechnologyActive
     )
     workers[pid] = worker
-    mailbox.post(.attach(worker))
+    inbox.post(.attach(worker))
     worker.start()
     exitWatches[pid] = ExitWatch(pid) { [weak self, weak worker] in
       guard let self, let worker, workers[pid] === worker else { return }

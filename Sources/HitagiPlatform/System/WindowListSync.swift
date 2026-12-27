@@ -5,15 +5,15 @@ final class WindowListSync {
   private static let interval = 5.0
   private static let quietPeriod = 0.25
 
-  private let mailbox: EventMailbox
+  private let inbox: EventInbox
   private let queue: DispatchSerialQueue
   private var reconciler = WindowListReconciler()
   private var schedule = WindowListSchedule()
   private var pending: DispatchWorkItem?
   private var timer: (any DispatchSourceTimer)?
 
-  init(mailbox: EventMailbox, queue: DispatchSerialQueue) {
-    self.mailbox = mailbox
+  init(inbox: EventInbox, queue: DispatchSerialQueue) {
+    self.inbox = inbox
     self.queue = queue
   }
 
@@ -22,8 +22,8 @@ final class WindowListSync {
     let timer = DispatchSource.makeTimerSource(queue: queue)
     timer.schedule(
       deadline: .now() + Self.interval, repeating: Self.interval, leeway: .milliseconds(250))
-    timer.setEventHandler { [mailbox] in
-      mailbox.post(.checkWindows(force: false))
+    timer.setEventHandler { [inbox] in
+      inbox.post(.checkWindows(force: false))
     }
     timer.resume()
     self.timer = timer
@@ -71,8 +71,8 @@ final class WindowListSync {
 
   private func requestSoon() {
     pending?.cancel()
-    let work = DispatchWorkItem { [mailbox] in
-      mailbox.post(.checkWindows(force: true))
+    let work = DispatchWorkItem { [inbox] in
+      inbox.post(.checkWindows(force: true))
     }
     pending = work
     queue.asyncAfter(deadline: .now() + Self.quietPeriod, execute: work)
@@ -84,13 +84,12 @@ final class WindowListSync {
       let known = knownWindows()
     else { return }
     schedule.noteRequest(at: uptimeNanoseconds())
-    let mailbox = mailbox
-    queue.async {
+    queue.async { [inbox] in
       guard let entries = WindowList.entries() else {
         Diagnostics.driver.notice("Cannot read the window list")
         return
       }
-      mailbox.post(.windowList(known: known, entries: entries))
+      inbox.post(.windowList(known: known, entries: entries))
     }
   }
 }
