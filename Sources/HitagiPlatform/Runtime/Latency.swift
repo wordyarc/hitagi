@@ -2,7 +2,11 @@ import Synchronization
 
 enum LatencyStage: String, CaseIterable, Sendable {
   case hotkey
+  case model
   case reduce
+  case route
+  case submit
+  case present
   case queue
   case apply
   case total

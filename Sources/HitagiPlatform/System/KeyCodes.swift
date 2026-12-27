@@ -1,9 +1,21 @@
 import Carbon.HIToolbox
+import CoreGraphics
 import HitagiCore
 
 enum KeyCodes {
+  static let byCode = Dictionary(uniqueKeysWithValues: Key.allCases.map { (code(for: $0), $0) })
+
   static func code(for key: Key) -> UInt32 {
     UInt32(virtualKeyCode(for: key))
+  }
+
+  static func modifiers(for flags: CGEventFlags) -> Modifiers {
+    var modifiers: Modifiers = []
+    if flags.contains(.maskCommand) { modifiers.insert(.command) }
+    if flags.contains(.maskAlternate) { modifiers.insert(.option) }
+    if flags.contains(.maskControl) { modifiers.insert(.control) }
+    if flags.contains(.maskShift) { modifiers.insert(.shift) }
+    return modifiers
   }
 
   static func carbonModifiers(_ modifiers: Modifiers) -> UInt32 {

@@ -1,32 +1,29 @@
 import Foundation
 import HitagiCore
 
-@MainActor
 final class WindowListSync {
   private static let interval = 5.0
   private static let quietPeriod = 0.25
 
-  private var knownWindows: (@MainActor () -> Set<WindowID>?)?
-  private let mailbox: MainMailbox
+  private let mailbox: EventMailbox
   private let queue: DispatchSerialQueue
   private var reconciler = WindowListReconciler()
   private var schedule = WindowListSchedule()
   private var pending: DispatchWorkItem?
   private var timer: (any DispatchSourceTimer)?
 
-  init(mailbox: MainMailbox, queue: DispatchSerialQueue) {
+  init(mailbox: EventMailbox, queue: DispatchSerialQueue) {
     self.mailbox = mailbox
     self.queue = queue
   }
 
-  func start(knownWindows: @escaping @MainActor () -> Set<WindowID>?) {
+  func start() {
     guard timer == nil else { return }
-    self.knownWindows = knownWindows
-    let timer = DispatchSource.makeTimerSource(queue: .main)
+    let timer = DispatchSource.makeTimerSource(queue: queue)
     timer.schedule(
       deadline: .now() + Self.interval, repeating: Self.interval, leeway: .milliseconds(250))
-    timer.setEventHandler { [weak self] in
-      MainActor.assumeIsolated { self?.requestIfDue() }
+    timer.setEventHandler { [mailbox] in
+      mailbox.post(.checkWindows(force: false))
     }
     timer.resume()
     self.timer = timer
@@ -35,7 +32,6 @@ final class WindowListSync {
   func stop() {
     timer?.cancel()
     timer = nil
-    knownWindows = nil
     pending?.cancel()
     pending = nil
   }
@@ -75,21 +71,18 @@ final class WindowListSync {
 
   private func requestSoon() {
     pending?.cancel()
-    let work = DispatchWorkItem { [weak self] in
-      MainActor.assumeIsolated { self?.request() }
+    let work = DispatchWorkItem { [mailbox] in
+      mailbox.post(.checkWindows(force: true))
     }
     pending = work
-    DispatchQueue.main.asyncAfter(deadline: .now() + Self.quietPeriod, execute: work)
+    queue.asyncAfter(deadline: .now() + Self.quietPeriod, execute: work)
   }
 
-  private func requestIfDue() {
-    guard schedule.isDue(at: uptimeNanoseconds()) else { return }
-    request()
-  }
-
-  private func request() {
-    pending = nil
-    guard timer != nil, let known = knownWindows?() else { return }
+  func request(force: Bool, knownWindows: @autoclosure () -> Set<WindowID>?) {
+    if force { pending = nil }
+    guard timer != nil, force || schedule.isDue(at: uptimeNanoseconds()),
+      let known = knownWindows()
+    else { return }
     schedule.noteRequest(at: uptimeNanoseconds())
     let mailbox = mailbox
     queue.async {

@@ -1,14 +1,13 @@
 import Foundation
 import HitagiCore
 
-@MainActor
-final class SessionPersistence {
+struct SessionPersistence: Sendable {
   private static let saveDelay = 1.0
 
   private let store: SessionStore
   private let queue: DispatchSerialQueue
   private var saved: SavedSession?
-  private var pending: (@MainActor () -> SavedSession?)?
+  private var pending = false
   private var isClosed = false
 
   init(store: SessionStore, queue: DispatchSerialQueue) {
@@ -20,28 +19,22 @@ final class SessionPersistence {
     store.load()
   }
 
-  func scheduleSave(_ session: @escaping @MainActor () -> SavedSession?) {
-    guard !isClosed else { return }
-    let isScheduled = pending != nil
-    pending = session
-    guard !isScheduled else { return }
-    DispatchQueue.main.asyncAfter(deadline: .now() + Self.saveDelay) { [weak self] in
-      MainActor.assumeIsolated {
-        guard let self, !self.isClosed, let session = self.pending else { return }
-        self.pending = nil
-        self.save(session())
-      }
+  mutating func scheduleSave(on mailbox: EventMailbox) {
+    guard !isClosed, !pending else { return }
+    pending = true
+    queue.asyncAfter(deadline: .now() + Self.saveDelay) {
+      mailbox.post(.saveSession)
     }
   }
 
-  func close(saving session: SavedSession?) {
-    isClosed = true
-    pending = nil
+  mutating func close(saving session: SavedSession?) {
     save(session)
+    isClosed = true
   }
 
-  private func save(_ session: SavedSession?) {
-    guard let session, session != saved else { return }
+  mutating func save(_ session: SavedSession?) {
+    pending = false
+    guard !isClosed, let session, session != saved else { return }
     saved = session
     queue.async { [store] in store.save(session) }
   }

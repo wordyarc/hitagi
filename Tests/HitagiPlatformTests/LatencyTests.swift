@@ -71,7 +71,7 @@ struct LatencyTests {
     #expect(rows.dropFirst().map(\.first) == stages)
     #expect(rows.allSatisfy { $0.count == 6 })
     #expect(rows[1] == ["hotkey", "3", "0.12", "1.25", "1.25", "2.00"])
-    #expect(rows[2] == ["reduce", "0", "-", "-", "-", "-"])
+    #expect(rows[2] == ["model", "0", "-", "-", "-", "-"])
     let legend = report.split(separator: "\n").suffix(stages.count)
     #expect(legend.map { $0.split(separator: " ").first.map(String.init) } == stages)
   }

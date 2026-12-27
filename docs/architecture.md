@@ -57,36 +57,33 @@ Arrows point to dependencies; the dashed line is the socket at run time.
 flowchart LR
   macOS["macOS<br/>AX notifications, NSWorkspace,<br/>displays, hotkeys"] --> Platform
   CLI[hitagi-cli] --> Platform
-  Platform -->|Event| Core["reduce<br/>main thread"]
+  Platform -->|Event| Core["reduce<br/>hitagi.model"]
   Core -->|Effect, Presentation| Platform
   Platform -->|AX calls| Apps["Apps' windows"]
   Platform --> UI["menu bar, overlays,<br/>events stream"]
 ```
 
-1. Workers, hotkeys, `NSWorkspace`, display changes, the IPC server and the window list post
-   `Event`s to `MainMailbox`. The first event in an empty mailbox schedules one drain on the main
-   thread; events that arrive while the main thread is busy are handled together in that drain. A
-   hotkey is drained right away, in its own handler.
+1. Workers, hotkeys, macOS observers, IPC and the window list post to `EventMailbox`. The first
+   message wakes `EventLoop` on `hitagi.model`. It takes the waiting messages in order. Each
+   accepted hotkey ends a batch.
 2. `reduce(&state, events)` applies the batch to `CoreState` and returns `Effect`s. Layout and
    diffing run at the end of the batch, and also before a frame, focus or mouse event if earlier
    events changed something. `coalesce` keeps only the last focus request, hotkey registration,
    config reload and reload report, and one re-read of windows per app.
-3. `EventLoop` publishes a snapshot of the state for IPC queries, hands the effects to their
-   destinations and shows the new `Presentation`.
-4. `WorkerPool` sends each app its own effects. `AppWorker.submit` only stores them and returns;
-   the worker applies them on its own thread.
-5. What the worker observes afterwards, including the results of its own writes, comes back as
-   events.
+3. `EventLoop` publishes a snapshot for queries. `WorkerRouter` sends each app its effects on
+   the same model thread. `AppWorker.submit` stores them and returns. Each worker applies its
+   batch on its own thread and reports observations back to the model.
+4. `EventLoop` sends changes to IPC subscribers and submits the latest `Presentation` to AppKit.
 
 Switching from workspace 1 (Mail, Safari window A) to workspace 2 (Safari window B):
 
 ```mermaid
 sequenceDiagram
-  participant H as Hotkey handler (main)
-  participant R as reduce (main)
+  participant H as HotkeyInput (hitagi.input)
+  participant R as EventLoop (hitagi.model)
   participant S as AppWorker (Safari)
   participant M as AppWorker (Mail)
-  H->>R: hotkeyPressed(alt-2)
+  H-)R: hotkeyPressed(alt-2)
   R->>R: lay out workspace 2, diff, coalesce
   R-)S: show B, hide A, focus B
   R-)M: hide the Mail window
@@ -112,10 +109,20 @@ monitors, hotkeys, commands, a new config.
 app's windows, register hotkeys, run a shell command, answer a request. Every effect is absolute ("put
 the window here", not "move it by 10"), so effects can be merged and dropped safely.
 
-`Presentation` is derived from the state rather than sent as effects: the menu bar status, the focused
-window, tab bars, the selection outline and the covers over `scroll` columns parked off screen. After
-each batch, `EventLoop` compares it with the previous one, redraws only what changed and turns the
-differences into lines of `hitagi-cli events`.
+`Presentation` contains the menu bar status, focused window, tab bars, selection outline and covers
+over parked `scroll` columns. `EventLoop` compares consecutive batches for `hitagi-cli events`.
+`Presenter` keeps only the latest pending update and compares it with the last one AppKit displayed.
+
+### Hotkeys
+
+`HotkeyInput` runs an active session event tap on its own run loop. It passes unbound keys through
+and consumes a matched press, its repeats and its release. Only matched hotkeys enter the mailbox.
+The model prepares a lookup table for each mode and pause state. Accepting a press advances the
+table immediately, so a second key can use the new mode while the model handles the first.
+
+External changes to bindings temporarily suspend matching until the model installs the updated
+table. During Secure Input or when the tap is unavailable, Carbon handles hotkeys on the main
+thread. The mailbox accepts one source at a time. `--observe-only` starts neither source.
 
 ### Revisions
 
@@ -157,7 +164,9 @@ even in another app, so several quick `focus` commands don't make apps fight ove
 
 | Thread | QoS | Runs | Never |
 | --- | --- | --- | --- |
-| main | user-interactive | AppKit (menu bar, overlays), Carbon hotkeys, `NSWorkspace` and display notifications, `reduce`, routing effects, timers for secure input and the window list | AX calls, waiting for a worker |
+| main | user-interactive | menu bar, overlays, `NSWorkspace`, displays, worker lifecycle, Secure Input checks, Carbon fallback | AX calls, waiting for a worker |
+| `hitagi.input` | user-interactive | session event tap, hotkey matching, tap recovery | AX calls, AppKit, waiting for the model |
+| `hitagi.model` | user-interactive | `EventLoop`, `CoreState`, `reduce`, snapshots and effect routing | AX calls, AppKit, waiting for a worker |
 | one per app (`AppWorker`) | user-interactive | every AX call and AX notification of that app, on its own `CFRunLoop` | reading or changing Core's state |
 | `hitagi.ipc` | user-initiated | the socket; queries answered from the published snapshot | AX calls, changing state |
 | `hitagi.ax` | user-initiated | AX calls not aimed at one app: the global timeout, polling the Accessibility permission, activating Hitagi itself when no window should have focus | AX calls to apps |
@@ -362,8 +371,8 @@ that the client runs as the same user.
   version, and a mismatched CLI gets an error that says so.
 - The CLI sends its arguments as they are, and the server parses them with Core's command parser, so
   the CLI and the app can't disagree about commands.
-- Queries are answered from the snapshot published after each batch, on the IPC queue, without the main
-  thread. Commands go through `MainMailbox` like any other event, and the reply is sent after `reduce`.
+- The IPC queue answers queries from the snapshot published after each batch. Commands go through
+  `EventMailbox`, and the reply is sent after `reduce`.
   `reload` replies after the new config is loaded, with its errors.
 - `hitagi-cli events` keeps the connection open and receives a line for each change of the focused
   workspace or window, the mode, the paused state and the config. Each subscriber has a 1 MiB buffer;
@@ -375,10 +384,8 @@ that the client runs as the same user.
   `ipc`, `hotkeys` and `config`: `log stream --predicate 'subsystem BEGINSWITH "ashen.hitagi"'`.
   Every removed window is logged with the reason. Each `reduce` and each worker batch is also a
   signpost interval for Instruments.
-- **`hitagi-cli debug latency`** prints percentiles for each stage of a hotkey: the delay before its
-  handler runs, `reduce`, the wait in a worker's inbox, applying the batch, and the total until the
-  last worker is done. `--reset` clears the samples. How to measure without misleading numbers is in
-  [performance.md](performance.md#measuring).
+- **`hitagi-cli debug latency`** prints [stage percentiles](performance.md#measuring) for input,
+  the model, the workers and AppKit. `--reset` clears the samples.
 
 Two launch flags help too. Quit Hitagi first: `open -a Hitagi --args …` passes arguments only when it
 launches the app.

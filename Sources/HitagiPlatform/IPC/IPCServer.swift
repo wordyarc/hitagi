@@ -28,7 +28,7 @@ actor IPCServer {
   private let path: String
   private let snapshot: StateSnapshot
   private let latency: LatencyMonitor
-  private let mailbox: MainMailbox
+  private let mailbox: EventMailbox
   private let configFile: ConfigFile
   private var listener: (any DispatchSourceRead)?
   private var connections: [UInt64: Connection] = [:]
@@ -42,7 +42,7 @@ actor IPCServer {
   }
 
   init(
-    path: String, snapshot: StateSnapshot, latency: LatencyMonitor, mailbox: MainMailbox,
+    path: String, snapshot: StateSnapshot, latency: LatencyMonitor, mailbox: EventMailbox,
     configFile: ConfigFile
   ) {
     self.configFile = configFile

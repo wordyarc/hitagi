@@ -1,73 +1,94 @@
 import Foundation
 import HitagiCore
 
-@MainActor
-final class EventLoop {
-  var onStatusChange: ((Status) -> Void)?
-  private(set) var state: CoreState
+actor EventLoop {
+  private nonisolated let executor = RunLoopExecutor(name: "hitagi.model")
+  private nonisolated let mailbox: EventMailbox
+  private var state: CoreState
 
-  private let mailbox: MainMailbox
   private let latency: LatencyMonitor
   private let utility: DispatchSerialQueue
-  private let pool: WorkerPool
+  private var router: WorkerRouter
   private let configWatcher: ConfigWatcher
   private let server: IPCServer
   private let snapshot: StateSnapshot
-  private let persistence: SessionPersistence?
-  private let hotkeys: HotkeyCenter?
+  private var persistence: SessionPersistence?
+  private let hotkeys: HotkeyInput?
   private let windowList: WindowListSync
-  private let overlays: Overlays?
+  private let presenter: Presenter?
   private let recorder: EventRecorder?
   private var presentation: Presentation?
   private var isRunning = false
   private var batchCount = 0
   private var nextTraceID: UInt64 = 1
 
+  nonisolated var unownedExecutor: UnownedSerialExecutor {
+    executor.asUnownedSerialExecutor()
+  }
+
   init(
-    mailbox: MainMailbox, latency: LatencyMonitor, utility: DispatchSerialQueue,
+    mailbox: EventMailbox, latency: LatencyMonitor, utility: DispatchSerialQueue,
     pool: WorkerPool, configWatcher: ConfigWatcher, server: IPCServer, snapshot: StateSnapshot,
-    persistence: SessionPersistence?, hotkeys: HotkeyCenter?, windowList: WindowListSync,
-    overlays: Overlays?, recorder: EventRecorder?
+    persistence: SessionPersistence?, hotkeys: HotkeyInput?,
+    presenter: Presenter?, recorder: EventRecorder?
   ) {
     self.mailbox = mailbox
     self.latency = latency
     self.utility = utility
-    self.pool = pool
+    router = WorkerRouter(pool: pool)
     self.configWatcher = configWatcher
     self.server = server
     self.snapshot = snapshot
     self.persistence = persistence
     self.hotkeys = hotkeys
-    self.windowList = windowList
-    self.overlays = overlays
+    windowList = WindowListSync(mailbox: mailbox, queue: utility)
+    self.presenter = presenter
     self.recorder = recorder
     state = snapshot.current
   }
 
-  var sessionToSave: SavedSession? {
-    guard pool.isRunning, state.readiness.isSessionActive else { return nil }
+  private var sessionToSave: SavedSession? {
+    guard router.isRunning, state.readiness.isSessionActive else { return nil }
     return state.savedSession
   }
 
-  var trackedWindows: Set<WindowID>? {
+  private var trackedWindows: Set<WindowID>? {
     isTrackingWindows ? Set(state.windows.keys) : nil
   }
 
-  func start() {
-    guard !isRunning else { return }
-    isRunning = true
-    mailbox.setHandler { [weak self] in self?.drain() }
+  nonisolated func start() {
+    executor.perform { [self] in
+      assumeIsolated {
+        $0.isRunning = true
+        $0.windowList.start()
+      }
+    }
+    mailbox.setHandler { [weak self] in
+      self?.executor.perform { [weak self] in
+        self?.assumeIsolated { $0.drain() }
+      }
+    }
   }
 
-  func finish() {
-    guard isRunning else { return }
-    isRunning = false
-    mailbox.post(.terminationRequested)
-    drain()
+  nonisolated func finish(then completion: @escaping @Sendable () -> Void = {}) {
+    mailbox.close()
+    executor.perform { [self] in
+      assumeIsolated { loop in
+        loop.drain()
+        loop.isRunning = false
+        loop.process([.event(.terminationRequested)])
+        loop.windowList.stop()
+        let session = loop.sessionToSave
+        loop.persistence?.close(saving: session)
+        loop.router.setRunning(false)
+      }
+      completion()
+    }
+    executor.stop()
   }
 
   private var isTrackingWindows: Bool {
-    isRunning && pool.isRunning && state.readiness.isSessionActive
+    isRunning && router.isRunning && state.readiness.isSessionActive
   }
 
   private var shownWindows: Set<WindowID> {
@@ -77,28 +98,30 @@ final class EventLoop {
       }.map(\.id))
   }
 
-  func press(_ hotkey: Hotkey, delay: UInt64) {
-    Diagnostics.signposts.emitEvent("hotkey")
-    let now = uptimeNanoseconds()
-    latency.record(.hotkey, delay)
-    let trace = LatencyTrace(id: nextTraceID, start: now - min(delay, now))
-    nextTraceID += 1
-    mailbox.post(.hotkeyPressed(hotkey))
-    drain(trace: trace)
+  private func drain() {
+    let messages = mailbox.take()
+    var first = messages.startIndex
+    for index in messages.indices {
+      guard case .press(let press) = messages[index] else { continue }
+      Diagnostics.signposts.emitEvent("hotkey")
+      latency.record(.hotkey, press.delay)
+      latency.record(.model, since: press.received)
+      let start = press.received - min(press.received, press.delay)
+      let trace = LatencyTrace(id: nextTraceID, start: start)
+      nextTraceID += 1
+      process(messages[first...index], trace: trace)
+      first = index + 1
+    }
+    if first < messages.endIndex { process(messages[first...]) }
   }
 
-  private func drain(trace: LatencyTrace? = nil) {
-    let messages = mailbox.take()
-    guard !messages.isEmpty else { return }
-    let start = uptimeNanoseconds()
-    batchCount += 1
-    let signposter = Diagnostics.signposts
-    let interval = signposter.beginInterval(
-      "reduce", id: signposter.makeSignpostID(), "\(messages.count) messages")
+  private func process(_ messages: ArraySlice<DriverMessage>, trace: LatencyTrace? = nil) {
     var admitted: [Event] = []
     var removals: [WindowID: String] = [:]
     var strays: [WindowID: Rect] = [:]
+    var bindingChanges = 0
     for message in messages {
+      if message.changesBindings { bindingChanges += 1 }
       for event in events(for: message) where isAdmitted(event) {
         react(to: event)
         removals.merge(self.removals(by: event, from: message)) { first, _ in first }
@@ -108,29 +131,66 @@ final class EventLoop {
         admitted.append(event)
       }
     }
+    guard !admitted.isEmpty else { return }
+    batchCount += 1
+    let signposter = Diagnostics.signposts
+    let interval = signposter.beginInterval(
+      "reduce", id: signposter.makeSignpostID(), "\(admitted.count) events")
+    let start = uptimeNanoseconds()
     let effects = reduce(&state, admitted)
+    latency.record(.reduce, since: start)
+    signposter.endInterval(
+      "reduce", interval, "\(effects.count) effects, revision \(self.state.revision.rawValue)")
     log(removals)
     log(strays, returnedBy: effects)
     windowList.noteActivity(admitted)
     recorder?.record(batch: batchCount, events: admitted)
     snapshot.publish(state)
-    persistence?.scheduleSave { [weak self] in self?.sessionToSave }
+    if bindingChanges > 0 {
+      let bindings = InputBindings(state)
+      mailbox.install(bindings, completing: bindingChanges)
+      if isRunning {
+        hotkeys?.configure(
+          useTap: router.isRunning && !state.isSecureInputEnabled && !bindings.isEmpty)
+      }
+    }
+    let routing = uptimeNanoseconds()
     perform(effects, trace: trace)
-    present(state.presentation)
-    latency.record(.reduce, since: start)
-    signposter.endInterval(
-      "reduce", interval, "\(effects.count) effects, revision \(self.state.revision.rawValue)")
+    latency.record(.route, since: routing)
+    if let trace { latency.record(.submit, since: trace.start) }
+    if isRunning {
+      persistence?.scheduleSave(on: mailbox)
+      present(state.presentation)
+    }
   }
 
   private func events(for message: DriverMessage) -> [Event] {
     switch message {
     case .event(let event):
       return [event]
+    case .press(let press):
+      return [.hotkeyPressed(press.hotkey)]
+    case .attach(let worker):
+      router.attach(worker)
+      return []
+    case .detach(let source, let stop):
+      router.detach(source)
+      stop()
+      return []
+    case .observations(let source, let events):
+      return router.accepts(source) ? events : []
+    case .saveSession:
+      let session = sessionToSave
+      persistence?.save(session)
+      return []
+    case .checkWindows(let force):
+      windowList.request(force: force, knownWindows: trackedWindows)
+      return []
     case .windowList(let known, let entries):
       guard isTrackingWindows else { return [] }
       let changes = windowList.changes(known: known, shown: shownWindows, entries: entries)
       for pid in changes.staleOwners {
-        pool.refresh(pid)
+        router.refresh(pid)
       }
       return changes.vanished.filter { state.windows[$0] != nil }.map(Event.windowDestroyed)
     }
@@ -182,9 +242,9 @@ final class EventLoop {
     switch event {
     case .appSnapshot(let pid, _, _), .focusObserved(let pid, _, _, _),
       .appResponsivenessChanged(let pid, _):
-      pool.contains(pid)
+      router.contains(pid)
     case .windowCreated(let info), .windowReplaced(_, let info):
-      pool.contains(info.pid)
+      router.contains(info.pid)
     default:
       true
     }
@@ -194,11 +254,9 @@ final class EventLoop {
     windowList.note(event)
     switch event {
     case .focusObserved:
-      pool.noteFocusObserved()
-    case .accessibilityChanged(isGranted: true) where isRunning:
-      pool.start()
-    case .accessibilityChanged(isGranted: false):
-      pool.stop()
+      router.noteFocusObserved()
+    case .accessibilityChanged(let granted) where isRunning:
+      router.setRunning(granted)
     default:
       break
     }
@@ -211,9 +269,9 @@ final class EventLoop {
       case .app(let pid, let effect):
         routed[pid, default: []].append(effect)
       case .releaseFocus(let revision):
-        pool.releaseFocus(revision)
-      case .registerHotkeys(let list):
-        hotkeys?.register(list)
+        router.releaseFocus(revision)
+      case .registerHotkeys:
+        break
       case .hotkeyFailed(let hotkey, let error):
         Diagnostics.hotkeys.info(
           "\(hotkey.description, privacy: .public): \(error.description, privacy: .public)")
@@ -227,27 +285,16 @@ final class EventLoop {
         server.reply(id, result)
       }
     }
-    pool.deliver(routed, trace: trace)
+    router.deliver(routed, trace: trace)
   }
 
   private func present(_ presentation: Presentation) {
     let previous = self.presentation
     guard presentation != previous else { return }
     self.presentation = presentation
-    if presentation.covers != previous?.covers {
-      overlays?.show(presentation.covers)
-    }
-    if presentation.tabBars != previous?.tabBars {
-      overlays?.show(presentation.tabBars)
-    }
-    if presentation.selection != previous?.selection {
-      overlays?.show(presentation.selection)
-    }
     for change in previous.map(presentation.changes(since:)) ?? [] {
       server.broadcast(change)
     }
-    if presentation.status != previous?.status {
-      onStatusChange?(presentation.status)
-    }
+    presenter?.submit(presentation)
   }
 }

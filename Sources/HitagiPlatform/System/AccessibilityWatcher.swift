@@ -1,13 +1,12 @@
 import ApplicationServices
-import HitagiCore
 import Synchronization
 
 final class AccessibilityWatcher: Sendable {
-  private let mailbox: MainMailbox
+  private let onChange: @MainActor @Sendable (Bool) -> Void
   private let lastValue = Mutex<Bool?>(nil)
 
-  init(mailbox: MainMailbox) {
-    self.mailbox = mailbox
+  init(onChange: @escaping @MainActor @Sendable (Bool) -> Void) {
+    self.onChange = onChange
   }
 
   func check(prompting: Bool = false) {
@@ -20,7 +19,7 @@ final class AccessibilityWatcher: Sendable {
       return lastValue != isGranted
     }
     if changed {
-      mailbox.post(.accessibilityChanged(isGranted: isGranted))
+      DispatchQueue.main.async { [onChange] in onChange(isGranted) }
     }
   }
 }

@@ -11,7 +11,7 @@ struct IPCServerTests {
   private let path =
     (IPC.userTemporaryDirectory() as NSString)
     .appendingPathComponent("hitagi-\(UUID().uuidString.prefix(8)).sock")
-  private let mailbox = MainMailbox()
+  private let mailbox = EventMailbox()
   private let configURL = FileManager.default.temporaryDirectory
     .appending(path: "hitagi-tests-\(UUID().uuidString).toml")
 
@@ -53,7 +53,7 @@ struct IPCServerTests {
     throw NoReply()
   }
 
-  @Test func aCommandIsAnsweredWithTheResultTheMainActorSendsBack() async throws {
+  @Test func aCommandIsAnsweredWithTheResultTheModelSendsBack() async throws {
     let server = await started()
     defer { server.stop() }
     let client = try Client(path: path)

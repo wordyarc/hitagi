@@ -29,12 +29,13 @@ public final class CoreDriver {
   private static let terminationTimeout = 1.0
 
   public var onStatusChange: ((Status) -> Void)? {
-    get { loop.onStatusChange }
-    set { loop.onStatusChange = newValue }
+    get { presenter.onStatusChange }
+    set { presenter.onStatusChange = newValue }
   }
 
   private let options: Options
-  private let mailbox = MainMailbox()
+  private let mailbox = EventMailbox()
+  private let snapshot = StateSnapshot(CoreState(config: .default))
   private let latency = LatencyMonitor()
   private let utility = DispatchSerialQueue(label: "hitagi.utility", qos: .utility)
   private let axQueue = DispatchSerialQueue(label: "hitagi.ax", qos: .userInitiated)
@@ -45,10 +46,12 @@ public final class CoreDriver {
   private let server: IPCServer
   private let system: SystemObserver
   private let hotkeys: HotkeyCenter?
-  private let windowList: WindowListSync
+  private let input: HotkeyInput?
+  private let presenter: Presenter
   private let overlays: Overlays?
   private let loop: EventLoop
   private var lifecycle = Lifecycle.idle
+  private var secureInputEnabled = false
   private var recovery: WindowRecovery.Helper?
   private var timers: [any DispatchSourceTimer] = []
   private var terminationHandler: (@MainActor () -> Void)?
@@ -59,19 +62,19 @@ public final class CoreDriver {
     let file = ConfigFile(
       url: (options.configURL ?? ConfigFile.defaultURL(environment: environment)).absoluteURL)
     configWatcher = ConfigWatcher(file: file, queue: utility) { [mailbox] in mailbox.post($0) }
-    accessibility = AccessibilityWatcher(mailbox: mailbox)
     pool = WorkerPool(
       mailbox: mailbox, focusRevisions: FocusRevisions(), latency: latency, axQueue: axQueue,
       isReadOnly: options.observesOnly)
+    accessibility = AccessibilityWatcher { [pool] in pool.accessibilityChanged($0) }
     persistence =
       options.observesOnly ? nil : SessionPersistence(store: .standard(), queue: utility)
-    let snapshot = StateSnapshot(CoreState(config: .default))
     server = IPCServer(
       path: IPC.socketPath(environment: environment), snapshot: snapshot, latency: latency,
       mailbox: mailbox, configFile: file)
     system = SystemObserver(mailbox: mailbox) { [pool] in pool.handle($0) }
     hotkeys = options.observesOnly ? nil : HotkeyCenter()
-    windowList = WindowListSync(mailbox: mailbox, queue: utility)
+    let mailbox = mailbox
+    input = hotkeys.map { HotkeyInput(mailbox: mailbox, carbon: $0) }
     overlays =
       if options.observesOnly {
         nil
@@ -80,10 +83,11 @@ public final class CoreDriver {
           mailbox.post(.command(CommandRequest(commands: [.focusWindow($0)])))
         }
       }
+    presenter = Presenter(overlays: overlays, latency: latency)
     loop = EventLoop(
       mailbox: mailbox, latency: latency, utility: utility, pool: pool,
       configWatcher: configWatcher, server: server, snapshot: snapshot, persistence: persistence,
-      hotkeys: hotkeys, windowList: windowList, overlays: overlays,
+      hotkeys: input, presenter: presenter,
       recorder: Self.recorder(at: options.recordingURL))
   }
 
@@ -94,13 +98,12 @@ public final class CoreDriver {
       recovery = WindowRecovery.startHelper()
     }
     overlays?.start()
-    let loop = loop
-    hotkeys?.start { [weak self, weak loop] hotkey, delay in
+    hotkeys?.start { [weak self, mailbox] hotkey, delay in
+      mailbox.press(hotkey, from: .carbon, delay: delay) {
+        self?.hotkeys?.register(mailbox.carbonKeys)
+      }
       self?.checkSecureInput()
-      loop?.press(hotkey, delay: delay)
     }
-    loop.start()
-    windowList.start { [weak loop] in loop?.trackedWindows }
     system.start()
     mailbox.post(.monitorsChanged(Screens.monitors()))
     configWatcher.start()
@@ -118,8 +121,12 @@ public final class CoreDriver {
     schedule(every: Self.accessibilityPollInterval, on: axQueue) { accessibility.check() }
     checkSecureInput()
     schedule(every: Self.secureInputPollInterval, on: .main) { [weak self] in
-      MainActor.assumeIsolated { self?.checkSecureInput() }
+      MainActor.assumeIsolated {
+        self?.checkSecureInput()
+        self?.input?.check()
+      }
     }
+    loop.start()
     server.start()
   }
 
@@ -134,15 +141,26 @@ public final class CoreDriver {
     server.stop()
     configWatcher.stop()
     hotkeys?.stop()
-    windowList.stop()
+    pool.prepareToClose()
+    presenter.stop()
     for timer in timers {
       timer.cancel()
     }
     timers = []
-    loop.finish()
-    persistence?.close(saving: loop.sessionToSave)
-    overlays?.stop()
-    pool.close { [weak self] in self?.finishTermination() }
+    loop.finish { [weak self, utility, pool, input] in
+      let group = DispatchGroup()
+      if let input {
+        group.enter()
+        input.stop { group.leave() }
+      }
+      group.enter()
+      utility.async { group.leave() }
+      DispatchQueue.main.async { [weak self] in
+        group.enter()
+        pool.close { group.leave() }
+        group.notify(queue: .main) { [weak self] in self?.finishTermination() }
+      }
+    }
     DispatchQueue.main.asyncAfter(deadline: .now() + Self.terminationTimeout) { [weak self] in
       MainActor.assumeIsolated { self?.finishTermination() }
     }
@@ -153,7 +171,7 @@ public final class CoreDriver {
   }
 
   public var monitorStatuses: [MonitorStatus] {
-    loop.state.monitorStatuses
+    snapshot.current.monitorStatuses
   }
 
   public var configEditor: URL {
@@ -180,14 +198,14 @@ public final class CoreDriver {
   private func finishTermination() {
     guard let handler = terminationHandler else { return }
     terminationHandler = nil
-    utility.sync {}
     recovery?.process.terminate()
     handler()
   }
 
   private func checkSecureInput() {
     let isEnabled = IsSecureEventInputEnabled()
-    guard isEnabled != loop.state.isSecureInputEnabled else { return }
+    guard isEnabled != secureInputEnabled else { return }
+    secureInputEnabled = isEnabled
     mailbox.post(.secureInputChanged(isEnabled: isEnabled))
   }
 

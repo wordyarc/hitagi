@@ -202,8 +202,12 @@ enum QueryRenderer {
 
   private static func describe(_ stage: LatencyStage) -> String {
     switch stage {
-    case .hotkey: "key press until the hotkey handler runs on the main thread"
-    case .reduce: "one main-thread batch: reduce, layout and routing of effects"
+    case .hotkey: "key press until the input handler runs"
+    case .model: "input handler until the model starts the hotkey batch"
+    case .reduce: "one call to reduce, including layout and diff"
+    case .route: "routing the effects of one batch"
+    case .submit: "key press until all worker batches have been submitted"
+    case .present: "updating the menu and overlays on the main thread"
     case .queue: "effects handed to an app worker until it starts on them"
     case .apply: "AX writes of one app for one batch"
     case .total: "key press until the last app has applied its effects"

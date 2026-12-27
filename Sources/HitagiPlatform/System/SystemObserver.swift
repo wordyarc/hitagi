@@ -18,13 +18,13 @@ final class SystemObserver: NSObject {
 
   private static let screenSettleDelay = 0.3
 
-  private let mailbox: MainMailbox
+  private let mailbox: EventMailbox
   private let onAppChange: (AppChange) -> Void
   private var suspensions: Set<Suspension> = []
   private var pendingScreenChange: DispatchWorkItem?
   private var mouseMonitor: Any?
 
-  init(mailbox: MainMailbox, onAppChange: @escaping (AppChange) -> Void) {
+  init(mailbox: EventMailbox, onAppChange: @escaping (AppChange) -> Void) {
     self.mailbox = mailbox
     self.onAppChange = onAppChange
   }

@@ -120,8 +120,12 @@ actor AppWorker {
   private nonisolated let executor: RunLoopExecutor
   private nonisolated let inbox = Mutex(WorkerInbox())
   private let application: NSRunningApplication
-  private let element: AXUIElement
-  private let events: MainMailbox
+  private lazy var element: AXUIElement = {
+    let element = AXUIElementCreateApplication(pid.rawValue)
+    AXUIElementSetMessagingTimeout(element, AX.messagingTimeout)
+    return element
+  }()
+  nonisolated let events: WorkerEvents
   private let focusRevisions: FocusRevisions
   private let latency: LatencyMonitor
   private let isReadOnly: Bool
@@ -160,7 +164,7 @@ actor AppWorker {
 
   init(
     application: NSRunningApplication,
-    events: MainMailbox,
+    events: EventMailbox,
     focusRevisions: FocusRevisions,
     latency: LatencyMonitor,
     isReadOnly: Bool,
@@ -169,9 +173,7 @@ actor AppWorker {
     pid = ProcessID(rawValue: application.processIdentifier)
     executor = RunLoopExecutor(name: "hitagi.worker.\(application.processIdentifier)")
     self.application = application
-    element = AXUIElementCreateApplication(application.processIdentifier)
-    AXUIElementSetMessagingTimeout(element, AX.messagingTimeout)
-    self.events = events
+    self.events = WorkerEvents(pid: pid, mailbox: events)
     self.focusRevisions = focusRevisions
     self.latency = latency
     self.isReadOnly = isReadOnly

@@ -86,9 +86,9 @@ struct SessionStoreTests {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
     let queue = DispatchSerialQueue(label: "hitagi.tests.session")
-    let persistence = SessionPersistence(store: store(bootSession: "first"), queue: queue)
+    var persistence = SessionPersistence(store: store(bootSession: "first"), queue: queue)
     let layout = try layout()
-    persistence.scheduleSave { nil }
+    persistence.scheduleSave(on: EventMailbox())
     persistence.close(saving: layout)
     queue.sync {}
     #expect(store(bootSession: "first").load() == layout)

@@ -13,7 +13,7 @@ by itself is much cheaper:
 | Step | Typical cost |
 | --- | --- |
 | `reduce` for a workspace switch | tens of microseconds; under 0.2 ms with 300 windows |
-| handing a batch from the main thread to a worker | tens of microseconds |
+| handing a batch from the model to a worker | tens of microseconds |
 | one AX write to a window | from 0.3 ms to a few milliseconds, depending on the app and the CPU state |
 | activating another app | tens of milliseconds |
 
@@ -25,9 +25,9 @@ works with apps in parallel, and a slow app can't hold up the others.
 
 ### Nothing is asked before a command
 
-Core already knows the focused window and the frame of every window from earlier events. The Carbon
-hotkey handler runs `reduce` itself instead of queueing the key press, and Hitagi makes no AX call to
-find out what is focused. An active app that hangs can't delay the hotkey.
+Core knows the focused window and window frames from earlier events. The event tap sends a matched
+hotkey straight to the model, which submits effects to existing workers without waiting for AppKit
+or asking the active app for its focus. The Carbon fallback depends on the main thread for input.
 
 ### Only changes are written
 
@@ -114,7 +114,8 @@ The threads and what runs on each are listed in [architecture.md](architecture.m
 An AX call blocks its thread until the app answers or the timeout passes. Which thread makes the call
 decides who waits:
 
-- **The main thread:** a hung app would freeze the hotkeys, the menu bar and the overlays.
+- **The main thread:** a hung app would freeze the menu bar, overlays and Carbon fallback.
+- **Input or model:** one AX call could delay typing or every command.
 - **Swift's cooperative pool** (`Task`, `async let`, task groups): the call would hold one of the
   pool's few threads, about one per CPU core. A few hung apps would stall every task in the process.
 - **One queue shared by all apps:** one hung app would delay all the others.
@@ -132,43 +133,44 @@ no CPU.
 
 ```mermaid
 flowchart LR
-  subgraph main["main thread"]
+  input["hitagi.input"] -->|hotkey| loop
+  subgraph model["hitagi.model"]
     loop["EventLoop<br/>reduce"]
   end
   subgraph workers["one thread per app"]
     worker[AppWorker]
   end
-  worker -->|"Event<br/>MainMailbox"| loop
+  worker -->|"Event<br/>EventMailbox"| loop
   loop -->|"AppEffect<br/>WorkerInbox"| worker
+  loop -->|"latest Presentation"| main["AppKit<br/>main thread"]
   loop -->|publish| snapshot[("StateSnapshot")]
   snapshot --> ipc["hitagi.ipc<br/>queries"]
   loop <-.->|FocusRevisions| worker
 ```
 
-- **`MainMailbox`, from workers to the main thread.**
-  - It holds a list of messages under a `Mutex`.
-  - The first message in an empty mailbox schedules one block on the main queue. Messages that arrive
-    before the block runs are handled in the same batch.
-  - A hotkey empties the mailbox at once.
-- **`WorkerInbox`, from the main thread to a worker.**
+- **`EventMailbox`, from input, observers, IPC and workers to the model.**
+  - A `Mutex` orders binding transitions and messages. The first message schedules a drain on
+    `hitagi.model`. Each hotkey ends a batch, even if several arrived before the drain.
+  - From `reduce` through publishing the snapshot and submitting effects, the model never suspends.
+  - Workers attach before reporting observations. The model checks the worker instance as well as
+    the PID, so late events from a replaced worker are ignored.
+- **`WorkerInbox`, from the model to a worker.**
   - `AppWorker.submit` is `nonisolated`. It merges the effects into the inbox under a `Mutex`.
   - If no drain is pending, it schedules one with `CFRunLoopPerformBlock` and wakes the run loop.
     Effects submitted before the drain runs join the same batch.
 - **`FocusRevisions`, a focus counter shared by all apps.**
   - It holds two atomics: the revision of the newest focus request and the revision of the newest
     request that was applied or dropped.
-  - The main thread raises the first, and workers read it to skip superseded requests.
-  - Whoever applies or drops a request raises the second: a worker, the main thread, or `hitagi.ax`
+  - The model raises the first, and workers read it to skip superseded requests.
+  - Whoever applies or drops a request raises the second: a worker, the model, or `hitagi.ax`
     when it takes the focus for Hitagi itself.
-- **`StateSnapshot`, for IPC.**
+- **`StateSnapshot`, for IPC and the menu.**
   - It is a `Mutex` around a copy of `CoreState`.
   - The state is a value type, so publishing it after each batch is cheap. The IPC queue answers
     queries from it, so scripts and status bars that poll Hitagi neither use the main thread nor
     trigger a layout.
 
-Nothing else is shared. Workers never read Core's state, and Core never sees an `AXUIElement`. Locks
-are held only to copy a few values, never during an AX call, so the main thread never waits for an
-app.
+Workers never read Core's state, and Core never sees an `AXUIElement`. No lock spans an AX call.
 
 Other slow work also stays off the main thread. The `hitagi.utility` queue reads and parses the
 config, reads the window list, starts `exec` commands and saves the session. A `hitagi-cli events`
@@ -204,7 +206,6 @@ every test passes.
    - Calls about one app run on that app's worker.
    - Calls that aren't about one app run on the `hitagi.ax` queue: setting the system-wide timeout,
      checking the permission, activating Hitagi itself.
-   - Creating an element and setting its timeout don't talk to the app, so they can run anywhere.
 2. **One `AppWorker` per app.** Each worker has its own thread and run loop. The app's `AXObserver`
    source is added to that run loop, not to the main one.
 3. **An `AXUIElement` never leaves its worker.**
@@ -213,7 +214,7 @@ every test passes.
    - Don't wrap an element in `@unchecked Sendable` to move it out.
 4. **Every app element gets `AX.messagingTimeout`** right after it is created. The timeout value is
    kept only in that constant.
-5. **Core's state lives on the main thread.** Workers send events and receive effects. They never read
+5. **`EventLoop` owns Core's state on `hitagi.model`.** Workers send events and receive effects. They never read
    or change the state directly.
 6. **Unsafe constructs need a reason.** Explain each `@preconcurrency`, `nonisolated(unsafe)` and
    `@unchecked Sendable` in the pull request that adds it: where it is and why it is safe. There are
@@ -231,10 +232,14 @@ every test passes.
 
 - **`hitagi-cli debug latency`** prints percentiles for each stage of a hotkey:
   - `hotkey`: from the key event to its handler;
-  - `reduce`;
+  - `model`: from the handler until the model starts the hotkey batch;
+  - `reduce` and `route`: computing and dispatching effects per batch;
+  - `submit`: from the key event through submission to workers;
+  - `present`: time spent updating the menu and overlays on the main thread;
   - `queue`: the wait in a worker's inbox;
   - `apply`: applying the batch;
-  - `total`: until the last worker is done.
+  - `total`: from the key event until the last worker finishes, for hotkeys with worker batches.
+  These measurements overlap and have different sample counts. Compare percentiles per stage.
 - **Instruments:**
   - Points of Interest shows `hotkey` events and `reduce` intervals.
   - The `ax` category has an `apply` interval for each worker batch, with the app's process ID and the
@@ -276,6 +281,6 @@ macOS can merge their wakeups:
   turns on, and Option hotkeys don't arrive while it is on. Polling is the only way to show this state
   in the menu bar and to register the `ctrl` copies of hotkeys.
 - **The Accessibility permission, every 2 s, on `hitagi.ax`.**
-- **The window list, every 5 s, on the main thread.** The list itself is read only when it is due:
+- **The window list, every 5 s, on `hitagi.utility`.** The model requests a read only when it is due:
   every 5 s while events keep arriving and every 30 s when nothing happens or only titles change. It is
   also read 0.25 s after a window opens or closes.

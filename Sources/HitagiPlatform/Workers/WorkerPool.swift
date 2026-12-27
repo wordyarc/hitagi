@@ -3,23 +3,21 @@ import HitagiCore
 
 @MainActor
 final class WorkerPool {
-  private static let initialFocusTimeout = 1.0
-
-  private let mailbox: MainMailbox
-  private let focusRevisions: FocusRevisions
-  private let latency: LatencyMonitor
-  private let axQueue: DispatchSerialQueue
-  private let isReadOnly: Bool
+  private let mailbox: EventMailbox
+  nonisolated let focusRevisions: FocusRevisions
+  nonisolated let latency: LatencyMonitor
+  nonisolated let axQueue: DispatchSerialQueue
+  nonisolated let isReadOnly: Bool
   private var workers: [ProcessID: AppWorker] = [:]
   private var exitWatches: [ProcessID: ExitWatch] = [:]
   private var accessibilityObservations: [NSKeyValueObservation] = []
   private var assistiveTechnologyActive = false
-  private var adoptsSystemFocus = true
+  private let stopping = DispatchGroup()
   private var isClosed = false
   private(set) var isRunning = false
 
   init(
-    mailbox: MainMailbox, focusRevisions: FocusRevisions, latency: LatencyMonitor,
+    mailbox: EventMailbox, focusRevisions: FocusRevisions, latency: LatencyMonitor,
     axQueue: DispatchSerialQueue, isReadOnly: Bool
   ) {
     self.mailbox = mailbox
@@ -29,11 +27,14 @@ final class WorkerPool {
     self.isReadOnly = isReadOnly
   }
 
-  func contains(_ pid: ProcessID) -> Bool {
-    workers[pid] != nil
+  func accessibilityChanged(_ granted: Bool) {
+    guard !isClosed else { return }
+    if granted { start() }
+    mailbox.post(.accessibilityChanged(isGranted: granted))
+    if !granted { stop() }
   }
 
-  func start() {
+  private func start() {
     guard !isRunning, !isClosed else { return }
     isRunning = true
     if !isReadOnly {
@@ -48,13 +49,9 @@ final class WorkerPool {
     for app in NSWorkspace.shared.runningApplications where app.isManagedAtLaunch {
       startWorker(for: app)
     }
-    adoptsSystemFocus = true
     if let frontmost = NSWorkspace.shared.frontmostApplication {
       workers[ProcessID(rawValue: frontmost.processIdentifier)]?.reportActivation(
         stamp: focusRevisions.lastApplied)
-    }
-    DispatchQueue.main.asyncAfter(deadline: .now() + Self.initialFocusTimeout) { [weak self] in
-      MainActor.assumeIsolated { self?.adoptsSystemFocus = false }
     }
   }
 
@@ -67,27 +64,43 @@ final class WorkerPool {
     }
   }
 
-  func stop(waitingWith group: DispatchGroup? = nil) {
+  private func retire(_ worker: AppWorker) {
+    stopping.enter()
+    let stop: @Sendable () -> Void = { [stopping] in
+      worker.stop { stopping.leave() }
+    }
+    if isClosed {
+      stop()
+    } else {
+      mailbox.post(.detach(worker.events, then: stop))
+    }
+  }
+
+  private func stop() {
     isRunning = false
     accessibilityObservations = []
     for worker in workers.values {
-      group?.enter()
-      worker.stop { group?.leave() }
+      retire(worker)
     }
     workers = [:]
     exitWatches = [:]
   }
 
-  func close(then completion: @escaping @MainActor @Sendable () -> Void) {
+  func prepareToClose() {
     isClosed = true
-    let group = DispatchGroup()
-    stop(waitingWith: group)
-    group.notify(queue: .main) {
+    exitWatches = [:]
+  }
+
+  func close(then completion: @escaping @MainActor @Sendable () -> Void) {
+    prepareToClose()
+    stop()
+    stopping.notify(queue: .main) {
       MainActor.assumeIsolated { completion() }
     }
   }
 
   func handle(_ change: AppChange) {
+    guard !isClosed else { return }
     switch change {
     case .launched(let app):
       guard app.isManagedAtLaunch else { return }
@@ -95,7 +108,7 @@ final class WorkerPool {
       startWorker(for: app)
     case .terminated(let pid):
       exitWatches[pid] = nil
-      workers.removeValue(forKey: pid)?.stop()
+      if let worker = workers.removeValue(forKey: pid) { retire(worker) }
       mailbox.post(.appTerminated(pid))
     case .activated(let pid):
       if workers[pid] == nil {
@@ -105,69 +118,9 @@ final class WorkerPool {
     }
   }
 
-  func refresh(_ pid: ProcessID) {
-    if let worker = workers[pid] {
-      worker.submit([.snapshot])
-    } else {
-      adopt(pid)
-    }
-  }
-
-  func noteFocusObserved() {
-    adoptsSystemFocus = false
-  }
-
-  func deliver(_ effects: [ProcessID: [AppEffect]], trace: LatencyTrace?) {
-    var batches: [(AppWorker, [AppEffect])] = []
-    for (pid, effects) in effects.sorted(by: { $0.key < $1.key }) {
-      let worker = workers[pid]
-      var submitted: [AppEffect] = []
-      for effect in effects {
-        if case .focus(_, let revision) = effect {
-          focusRevisions.request(revision)
-          if adoptsSystemFocus || worker == nil {
-            focusRevisions.markApplied(revision)
-            continue
-          }
-        }
-        if isReadOnly {
-          Diagnostics.driver.debug("Would apply \(String(describing: effect), privacy: .public)")
-        }
-        submitted.append(effect)
-      }
-      if let worker, !submitted.isEmpty {
-        batches.append((worker, submitted))
-      }
-    }
-    if let trace, !batches.isEmpty {
-      latency.begin(trace, workers: batches.count)
-    }
-    for (worker, effects) in batches {
-      worker.submit(effects, trace: trace)
-    }
-  }
-
-  func releaseFocus(_ revision: Revision) {
-    focusRevisions.request(revision)
-    guard !adoptsSystemFocus, !isReadOnly else {
-      focusRevisions.markApplied(revision)
-      return
-    }
-    axQueue.async { [focusRevisions] in
-      if !focusRevisions.isSuperseded(revision) {
-        do throws(AXFailure) {
-          try AX.activateOwnApplication()
-        } catch {
-          Diagnostics.driver.notice("Cannot release the focus: AX error \(error.code.rawValue)")
-        }
-      }
-      focusRevisions.markApplied(revision)
-    }
-  }
-
-  private func adopt(_ pid: ProcessID) {
-    guard isRunning, let app = NSRunningApplication(processIdentifier: pid.rawValue),
-      app.isManageable
+  func adopt(_ pid: ProcessID) {
+    guard isRunning, !isClosed, workers[pid] == nil,
+      let app = NSRunningApplication(processIdentifier: pid.rawValue), app.isManageable
     else { return }
     mailbox.post(.appLaunched(App(app)))
     startWorker(for: app)
@@ -185,9 +138,124 @@ final class WorkerPool {
       assistiveTechnologyActive: assistiveTechnologyActive
     )
     workers[pid] = worker
+    mailbox.post(.attach(worker))
     worker.start()
-    exitWatches[pid] = ExitWatch(pid) { [weak self] in
-      self?.handle(.terminated(pid))
+    exitWatches[pid] = ExitWatch(pid) { [weak self, weak worker] in
+      guard let self, let worker, workers[pid] === worker else { return }
+      handle(.terminated(pid))
+    }
+  }
+}
+
+protocol WorkerTarget: Sendable {
+  var events: WorkerEvents { get }
+  func submit(_ effects: [AppEffect], trace: LatencyTrace?)
+}
+
+extension AppWorker: WorkerTarget {}
+
+struct WorkerRouter {
+  private static let initialFocusTimeout: UInt64 = 1_000_000_000
+  private let pool: WorkerPool
+  private var workers: [ProcessID: any WorkerTarget] = [:]
+  private var initialFocusDeadline: UInt64 = .max
+  private(set) var isRunning = false
+
+  init(pool: WorkerPool) {
+    self.pool = pool
+  }
+
+  private var adoptsSystemFocus: Bool {
+    initialFocusDeadline != 0 && uptimeNanoseconds() < initialFocusDeadline
+  }
+
+  mutating func setRunning(_ running: Bool) {
+    isRunning = running
+    if running {
+      if initialFocusDeadline == .max {
+        initialFocusDeadline = uptimeNanoseconds() + Self.initialFocusTimeout
+      }
+    } else {
+      workers.removeAll()
+      initialFocusDeadline = .max
+    }
+  }
+
+  mutating func attach(_ worker: any WorkerTarget) {
+    workers[worker.events.pid] = worker
+  }
+
+  mutating func detach(_ source: WorkerEvents) {
+    if accepts(source) { workers[source.pid] = nil }
+  }
+
+  func accepts(_ source: WorkerEvents) -> Bool {
+    workers[source.pid]?.events === source
+  }
+
+  func contains(_ pid: ProcessID) -> Bool {
+    workers[pid] != nil
+  }
+
+  func refresh(_ pid: ProcessID) {
+    if let worker = workers[pid] {
+      worker.submit([.snapshot], trace: nil)
+    } else {
+      DispatchQueue.main.async { [pool] in pool.adopt(pid) }
+    }
+  }
+
+  mutating func noteFocusObserved() {
+    initialFocusDeadline = 0
+  }
+
+  func deliver(_ effects: [ProcessID: [AppEffect]], trace: LatencyTrace?) {
+    let focusRevisions = pool.focusRevisions
+    var batches: [(any WorkerTarget, [AppEffect])] = []
+    for (pid, effects) in effects.sorted(by: { $0.key < $1.key }) {
+      let worker = workers[pid]
+      var submitted: [AppEffect] = []
+      for effect in effects {
+        if case .focus(_, let revision) = effect {
+          focusRevisions.request(revision)
+          if adoptsSystemFocus || worker == nil {
+            focusRevisions.markApplied(revision)
+            continue
+          }
+        }
+        if pool.isReadOnly {
+          Diagnostics.driver.debug("Would apply \(String(describing: effect), privacy: .public)")
+        }
+        submitted.append(effect)
+      }
+      if let worker, !submitted.isEmpty {
+        batches.append((worker, submitted))
+      }
+    }
+    if let trace, !batches.isEmpty {
+      pool.latency.begin(trace, workers: batches.count)
+    }
+    for (worker, effects) in batches {
+      worker.submit(effects, trace: trace)
+    }
+  }
+
+  func releaseFocus(_ revision: Revision) {
+    let focusRevisions = pool.focusRevisions
+    focusRevisions.request(revision)
+    guard !adoptsSystemFocus, !pool.isReadOnly else {
+      focusRevisions.markApplied(revision)
+      return
+    }
+    pool.axQueue.async { [focusRevisions] in
+      if !focusRevisions.isSuperseded(revision) {
+        do throws(AXFailure) {
+          try AX.activateOwnApplication()
+        } catch {
+          Diagnostics.driver.notice("Cannot release the focus: AX error \(error.code.rawValue)")
+        }
+      }
+      focusRevisions.markApplied(revision)
     }
   }
 }

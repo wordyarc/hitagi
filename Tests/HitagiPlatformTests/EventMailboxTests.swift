@@ -12,8 +12,12 @@ private final class Inbox {
 
   func receive(_ messages: [DriverMessage]) {
     MainActor.assertIsolated()
-    for case .event(let event) in messages {
-      events.append(event)
+    for message in messages {
+      switch message {
+      case .event(let event): events.append(event)
+      case .observations(_, let batch): events += batch
+      default: Issue.record("Unexpected message")
+      }
     }
     if events.count >= expected {
       waiter?.resume()
@@ -23,22 +27,26 @@ private final class Inbox {
 }
 
 @Suite(.timeLimit(.minutes(1)))
-struct MainMailboxTests {
-  @Test @MainActor func postsFromManyThreadsAllReachTheMainActorInOrder() async {
+struct EventMailboxTests {
+  @Test @MainActor func postsFromManyThreadsReachTheConsumerInOrder() async {
     let producers = 8
     let posts = 5_000
-    let mailbox = MainMailbox()
+    let mailbox = EventMailbox()
     let inbox = Inbox()
     inbox.expected = producers * posts
-    mailbox.setHandler { inbox.receive(mailbox.take()) }
+    mailbox.setHandler {
+      DispatchQueue.main.async { inbox.receive(mailbox.take()) }
+    }
+    defer { mailbox.close() }
     await withCheckedContinuation { waiter in
       inbox.waiter = waiter
       DispatchQueue.global().async {
         DispatchQueue.concurrentPerform(iterations: producers) { producer in
+          let worker = WorkerEvents(pid: ProcessID(rawValue: Int32(producer)), mailbox: mailbox)
           for index in 0..<posts {
             let event = Event.windowTitleChanged(WindowID(rawValue: UInt32(producer)), "\(index)")
             if index.isMultiple(of: 3) {
-              mailbox.post(contentsOf: [event])
+              worker.post(contentsOf: [event])
             } else {
               mailbox.post(event)
             }

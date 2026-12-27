@@ -46,8 +46,18 @@ struct KeyCodeTests {
     #expect(KeyCodes.code(for: key) == UInt32(code))
   }
 
-  @Test func everyKeyHasItsOwnCode() {
-    #expect(Set(Key.allCases.map(KeyCodes.code)).count == Key.allCases.count)
+  @Test func everyKeyHasItsOwnCode() throws {
+    try #require(Set(Key.allCases.map(KeyCodes.code)).count == Key.allCases.count)
+    for key in Key.allCases {
+      #expect(KeyCodes.byCode[KeyCodes.code(for: key)] == key)
+    }
+    #expect(KeyCodes.byCode[UInt32.max] == nil)
+  }
+
+  @Test func eventTapUsesOnlyBindableModifiers() {
+    #expect(KeyCodes.modifiers(for: [.maskAlphaShift, .maskNumericPad, .maskSecondaryFn]) == [])
+    #expect(KeyCodes.modifiers(for: [.maskAlternate, .maskShift]) == [.option, .shift])
+    #expect(KeyCodes.modifiers(for: [.maskControl, .maskCommand]) == [.control, .command])
   }
 
   @Test func modifiersMapToCarbonFlags() {

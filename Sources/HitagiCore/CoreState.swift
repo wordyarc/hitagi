@@ -15,7 +15,7 @@ public struct CoreState: Equatable, Sendable {
   public internal(set) var isSecureInputEnabled = false
   public internal(set) var configErrors: [ConfigError] = []
   public internal(set) var presentation: Presentation
-  var hasLoadedConfig = false
+  public internal(set) var hasLoadedConfig = false
   var pendingConfigReplies: [RequestID] = []
   var isMouseDown = false
   var ledger = PlacementLedger()
@@ -55,21 +55,12 @@ public struct CoreState: Equatable, Sendable {
     )
   }
 
-  var activeBindings: [Keybinding] {
-    let bindings = config.bindings(in: mode)
-    let active =
-      readiness.isEnabled
-      ? bindings : bindings.filter { $0.commands.contains(where: \.isEnable) }
-    return isSecureInputEnabled ? active + Self.controlCopies(of: active) : active
+  public var bindingState: BindingState {
+    BindingState(mode: mode, isEnabled: readiness.isEnabled)
   }
 
-  private static func controlCopies(of bindings: [Keybinding]) -> [Keybinding] {
-    let taken = Set(bindings.map(\.hotkey))
-    return bindings.compactMap { binding in
-      guard binding.hotkey.modifiers.isDisjoint(with: [.control, .command]) else { return nil }
-      let copy = Hotkey(binding.hotkey.modifiers.union(.control), binding.hotkey.key)
-      return taken.contains(copy) ? nil : Keybinding(copy, binding.commands)
-    }
+  var activeBindings: [Keybinding] {
+    bindingState.bindings(in: config, secureInput: isSecureInputEnabled)
   }
 
   public var focusedWindow: WindowID? {
