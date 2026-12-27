@@ -1100,19 +1100,34 @@ actor AppWorker {
     resizeAfterDisplayChange(pending, attempt: attempt + 1)
   }
 
+  private struct WindowFocus: FocusTarget {
+    let window: AXUIElement
+    let app: AXUIElement
+    let application: NSRunningApplication
+
+    func makeMain() throws(AXFailure) {
+      try window.set(kAXMainAttribute, to: true as CFBoolean)
+    }
+
+    func raise() throws(AXFailure) {
+      try window.perform(kAXRaiseAction)
+    }
+
+    func activate() -> Bool {
+      application.activate(options: [])
+    }
+
+    func makeFrontmost() throws(AXFailure) {
+      try app.set(kAXFrontmostAttribute, to: true as CFBoolean)
+    }
+  }
+
   private func focusWindow(_ focus: PendingFocus) {
     defer { focusRevisions.markApplied(focus.revision) }
-    guard responsiveness.isResponsive, !focusRevisions.isSuperseded(focus.revision),
-      let window = windows[focus.window]
-    else {
-      return
-    }
+    guard responsiveness.isResponsive, let window = windows[focus.window] else { return }
+    let target = WindowFocus(window: window.element, app: element, application: application)
     do {
-      try window.element.set(kAXMainAttribute, to: true as CFBoolean)
-      try window.element.perform(kAXRaiseAction)
-      if !application.activate(options: []) {
-        try element.set(kAXFrontmostAttribute, to: true as CFBoolean)
-      }
+      guard try focusRevisions.apply(focus.revision, to: target) else { return }
     } catch {
       events.post(contentsOf: handle(error, of: focus.window))
       return

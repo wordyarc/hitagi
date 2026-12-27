@@ -10,6 +10,9 @@ enum LatencyStage: String, CaseIterable, Sendable {
   case queue
   case apply
   case total
+  case tap
+  case carbon
+  case recover
 }
 
 struct LatencyTrace: Hashable, Sendable {
@@ -98,6 +101,15 @@ struct LatencyLog: Sendable {
 
 final class LatencyMonitor: Sendable {
   private let log = Mutex(LatencyLog())
+
+  func record(_ press: KeyPress) {
+    let now = uptimeNanoseconds()
+    log.withLock {
+      $0.record(.hotkey, press.delay)
+      $0.record(press.source == .tap ? .tap : .carbon, press.delay)
+      $0.record(.model, now - min(now, press.received))
+    }
+  }
 
   func record(_ stage: LatencyStage, _ duration: UInt64) {
     log.withLock { $0.record(stage, duration) }

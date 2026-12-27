@@ -3,6 +3,7 @@ import Synchronization
 
 struct KeyPress: Sendable {
   let hotkey: Hotkey
+  let source: HotkeySource
   let received: UInt64
   let delay: UInt64
 }
@@ -107,9 +108,9 @@ final class EventInbox: Sendable {
 
   @discardableResult
   func press(
-    _ hotkey: Hotkey, from source: HotkeySource, delay: UInt64, onBindingsChange: () -> Void = {}
+    _ hotkey: Hotkey, from source: HotkeySource, delay: UInt64,
+    received: UInt64 = uptimeNanoseconds(), onBindingsChange: () -> Void = {}
   ) -> Bool {
-    let received = uptimeNanoseconds()
     var wake: (@Sendable () -> Void)?
     var changed = false
     let accepted = state.withLock { state in
@@ -118,7 +119,8 @@ final class EventInbox: Sendable {
       guard state.bindings?.accept(hotkey) == true else { return false }
       changed = state.bindings?.current != previous
       if state.messages.isEmpty { wake = state.handler }
-      state.messages.append(.press(KeyPress(hotkey: hotkey, received: received, delay: delay)))
+      let press = KeyPress(hotkey: hotkey, source: source, received: received, delay: delay)
+      state.messages.append(.press(press))
       return true
     }
     wake?()

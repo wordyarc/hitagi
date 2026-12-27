@@ -130,9 +130,8 @@ actor EventLoop {
     var first = messages.startIndex
     for index in messages.indices {
       guard case .press(let press) = messages[index] else { continue }
+      latency.record(press)
       Diagnostics.signposts.emitEvent("hotkey")
-      latency.record(.hotkey, press.delay)
-      latency.record(.model, since: press.received)
       let start = press.received - min(press.received, press.delay)
       let trace = LatencyTrace(id: nextTraceID, start: start)
       nextTraceID += 1

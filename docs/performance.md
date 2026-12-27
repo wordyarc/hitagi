@@ -82,9 +82,9 @@ the app had handled the focus change.
 
 A worker's inbox keeps one pending placement per window and one focus request, and a newer one
 replaces the older. If keys are pressed faster than a worker applies its batches, it skips the states
-in between: after the batch in progress, it applies only the newest one. A focus request that a newer
-one has replaced is skipped even when the newer one is for another app, so quick `focus` commands
-don't activate several apps in turn. See [What a worker does](architecture.md#what-a-worker-does) and
+in between: after the batch in progress, it applies only the newest one. A newer focus request
+cancels the remaining steps of the old one, including the `AXFrontmost` fallback if activation
+fails. See [What a worker does](architecture.md#what-a-worker-does) and
 [Revisions](architecture.md#revisions).
 
 ### A hung app costs one timeout
@@ -232,6 +232,9 @@ every test passes.
 
 - **`hitagi-cli debug latency`** prints percentiles for each stage of a hotkey:
   - `hotkey`: from the key event to its handler;
+  - `tap` and `carbon`: the same delivery times split by input source;
+  - `recover`: from detecting a tap failure until the tap is enabled again, including retries.
+    This excludes the time before detection and periods when the tap is deliberately off;
   - `model`: from the handler until the model starts the hotkey batch;
   - `reduce` and `route`: computing and dispatching effects per batch;
   - `submit`: from the key event through submission to workers;
@@ -277,7 +280,8 @@ layout and diff that follow it.
 When nothing happens, Hitagi rarely wakes up. Three timers run, all with a 250 ms leeway so that
 macOS can merge their wakeups:
 
-- **Secure input, every 2 s, on the main thread.** macOS sends no notification when Secure Event Input
+- **Input, every 2 s.** One timer schedules a tap check on `hitagi.input` and a Secure Input check
+  on the main thread independently. macOS sends no notification when Secure Event Input
   turns on, and Option hotkeys don't arrive while it is on. Polling is the only way to show this state
   in the menu bar and to register the `ctrl` copies of hotkeys.
 - **The Accessibility permission, every 2 s, on `hitagi.ax`.**

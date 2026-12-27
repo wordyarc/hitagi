@@ -24,11 +24,19 @@ struct KeyCapture {
 }
 
 actor HotkeyInput {
+  typealias MakeTap =
+    @Sendable (@escaping CGEventTapCallBack, UnsafeMutableRawPointer) -> (any EventTap)?
+
+  private static let maximumEventAge: UInt64 = 500_000_000
+
   private nonisolated let executor = RunLoopExecutor(name: "hitagi.input")
   private let inbox: EventInbox
   private let carbon: HotkeyCenter
-  private var tap: CFMachPort?
-  private var source: CFRunLoopSource?
+  private let latency: LatencyMonitor
+  private let makeTap: MakeTap
+  private var tap: (any EventTap)?
+  private var failureDetectedAt: UInt64?
+  private var recoveredAt: UInt64 = 0
   private var capture = KeyCapture()
   private var wantsTap = false
   private var sourceInUse: HotkeySource?
@@ -38,9 +46,14 @@ actor HotkeyInput {
     executor.asUnownedSerialExecutor()
   }
 
-  init(inbox: EventInbox, carbon: HotkeyCenter) {
+  init(
+    inbox: EventInbox, carbon: HotkeyCenter, latency: LatencyMonitor,
+    makeTap: @escaping MakeTap = { SessionEventTap(callback: $0, context: $1) }
+  ) {
     self.inbox = inbox
     self.carbon = carbon
+    self.latency = latency
+    self.makeTap = makeTap
   }
 
   nonisolated func configure(useTap: Bool) {
@@ -53,7 +66,24 @@ actor HotkeyInput {
   }
 
   nonisolated func check() {
-    executor.perform { [self] in assumeIsolated { $0.reconcile(keysChanged: false) } }
+    executor.perform { [weak self] in self?.assumeIsolated { $0.reconcile(keysChanged: false) } }
+  }
+
+  func tapDisabled(by reason: CGEventType) {
+    guard let tap, !tap.isEnabled else { return }
+    reconcile(keysChanged: false, disabled: reason)
+  }
+
+  func acceptsEvent(sentAt sent: UInt64, now: UInt64) -> Bool {
+    guard tap != nil else { return false }
+    guard sent > 0, sent < now else { return true }
+    guard sent >= recoveredAt else { return false }
+    if now - sent >= Self.maximumEventAge {
+      capture = KeyCapture()
+      check()
+      return false
+    }
+    return true
   }
 
   nonisolated func stop(then completion: @escaping @Sendable () -> Void) {
@@ -67,19 +97,13 @@ actor HotkeyInput {
     executor.stop()
   }
 
-  private func reconcile(keysChanged: Bool) {
+  private func reconcile(keysChanged: Bool, disabled: CGEventType? = nil) {
     guard !isStopped else { return }
-    if !wantsTap {
-      removeTap()
-    } else if let tap, CFMachPortIsValid(tap) {
-      if !CGEvent.tapIsEnabled(tap: tap) {
-        capture = KeyCapture()
-        CGEvent.tapEnable(tap: tap, enable: true)
-        if !CGEvent.tapIsEnabled(tap: tap) { removeTap() }
-      }
+    if wantsTap {
+      ensureTap(disabled: disabled)
     } else {
+      failureDetectedAt = nil
       removeTap()
-      installTap()
     }
     let next: HotkeySource = tap == nil ? .carbon : .tap
     if sourceInUse != next {
@@ -98,61 +122,70 @@ actor HotkeyInput {
     DispatchQueue.main.async { [carbon, inbox] in carbon.register(inbox.carbonKeys) }
   }
 
-  private func installTap() {
-    let mask: CGEventMask = (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue)
-    guard
-      let port = CGEvent.tapCreate(
-        tap: .cgSessionEventTap, place: .tailAppendEventTap, options: .defaultTap,
-        eventsOfInterest: mask,
-        callback: { _, type, event, context in
+  private func ensureTap(disabled: CGEventType?) {
+    if let tap {
+      guard disabled != nil || !tap.isEnabled else { return }
+      failureDetectedAt = uptimeNanoseconds()
+      capture = KeyCapture()
+      let reason =
+        switch disabled {
+        case .tapDisabledByTimeout: "timeout"
+        case .tapDisabledByUserInput: "user input"
+        default: "failed health check"
+        }
+      Diagnostics.hotkeys.notice("Session event tap disabled: \(reason, privacy: .public)")
+      tap.enable()
+      if !tap.isEnabled { removeTap() }
+    }
+    if tap == nil {
+      tap = makeTap(
+        { _, type, event, context in
           guard let context else { return Unmanaged.passUnretained(event) }
           let input = Unmanaged<HotkeyInput>.fromOpaque(context).takeUnretainedValue()
           return input.consume(type, event) ? nil : Unmanaged.passUnretained(event)
-        },
-        userInfo: Unmanaged.passUnretained(self).toOpaque()
-      )
-    else { return }
-    guard let source = CFMachPortCreateRunLoopSource(nil, port, 0) else {
-      CFMachPortInvalidate(port)
-      return
+        }, Unmanaged.passUnretained(self).toOpaque())
+      tap?.enable()
+      guard tap?.isEnabled == true else {
+        removeTap()
+        if failureDetectedAt == nil { failureDetectedAt = uptimeNanoseconds() }
+        return
+      }
     }
-    self.tap = port
-    self.source = source
-    CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
-    CGEvent.tapEnable(tap: port, enable: true)
-    if !CGEvent.tapIsEnabled(tap: port) { removeTap() }
+    if let start = failureDetectedAt {
+      recoveredAt = uptimeNanoseconds()
+      latency.record(.recover, recoveredAt - start)
+      failureDetectedAt = nil
+      Diagnostics.hotkeys.notice("Session event tap recovered")
+    }
   }
 
   private func removeTap() {
-    if let source { CFRunLoopRemoveSource(CFRunLoopGetCurrent(), source, .commonModes) }
-    if let tap { CFMachPortInvalidate(tap) }
-    source = nil
+    tap?.invalidate()
     tap = nil
     capture = KeyCapture()
   }
 
   private nonisolated func consume(_ type: CGEventType, _ event: CGEvent) -> Bool {
     if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-      assumeIsolated {
-        $0.capture = KeyCapture()
-        $0.reconcile(keysChanged: false)
-      }
-      return false
+      assumeIsolated { $0.tapDisabled(by: type) }
+      return true
     }
-    guard type == .keyDown || type == .keyUp,
-      let code = UInt32(exactly: event.getIntegerValueField(.keyboardEventKeycode)),
-      let key = KeyCodes.byCode[code]
-    else { return false }
-    if type == .keyUp { return assumeIsolated { $0.capture.keyUp(key) } }
-    let hotkey = Hotkey(KeyCodes.modifiers(for: event.flags), key)
-    let repeating = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+    guard type == .keyDown || type == .keyUp else { return false }
+    let now = uptimeNanoseconds()
     let sent = event.timestamp
+    let code = UInt32(exactly: event.getIntegerValueField(.keyboardEventKeycode))
+    let modifiers = KeyCodes.modifiers(for: event.flags)
+    let repeating = type == .keyDown && event.getIntegerValueField(.keyboardEventAutorepeat) != 0
     return assumeIsolated { input in
+      guard input.acceptsEvent(sentAt: sent, now: now), let code,
+        let key = KeyCodes.byCode[code]
+      else { return false }
+      if type == .keyUp { return input.capture.keyUp(key) }
+      let hotkey = Hotkey(modifiers, key)
       let inbox = input.inbox
       return input.capture.keyDown(hotkey, repeating: repeating) { key in
-        let now = uptimeNanoseconds()
         let delay = sent > 0 && sent < now ? now - sent : 0
-        return inbox.press(key, from: .tap, delay: delay)
+        return inbox.press(key, from: .tap, delay: delay, received: now)
       }
     }
   }

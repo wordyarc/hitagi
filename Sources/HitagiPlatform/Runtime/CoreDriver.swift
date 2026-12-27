@@ -73,7 +73,9 @@ public final class CoreDriver {
       inbox: inbox, configFile: file)
     system = SystemObserver(inbox: inbox) { [pool] in pool.handle($0) }
     hotkeys = options.observesOnly ? nil : HotkeyCenter()
-    input = hotkeys.map { [inbox] in HotkeyInput(inbox: inbox, carbon: $0) }
+    input = hotkeys.map { [inbox, latency] in
+      HotkeyInput(inbox: inbox, carbon: $0, latency: latency)
+    }
     overlays =
       if options.observesOnly {
         nil
@@ -119,11 +121,10 @@ public final class CoreDriver {
     }
     schedule(every: Self.accessibilityPollInterval, on: axQueue) { accessibility.check() }
     checkSecureInput()
-    schedule(every: Self.secureInputPollInterval, on: .main) { [weak self] in
-      MainActor.assumeIsolated {
-        self?.checkSecureInput()
-        self?.input?.check()
-      }
+    schedule(every: Self.secureInputPollInterval, on: .global(qos: .utility)) {
+      [weak self, input] in
+      input?.check()
+      DispatchQueue.main.async { [weak self] in self?.checkSecureInput() }
     }
     loop.start()
     server.start()
@@ -202,6 +203,7 @@ public final class CoreDriver {
   }
 
   private func checkSecureInput() {
+    guard lifecycle == .running else { return }
     let isEnabled = IsSecureEventInputEnabled()
     guard isEnabled != secureInputEnabled else { return }
     secureInputEnabled = isEnabled

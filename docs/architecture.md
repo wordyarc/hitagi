@@ -124,6 +124,10 @@ External changes to bindings temporarily suspend matching until the model instal
 table. During Secure Input or when the tap is unavailable, Carbon handles hotkeys on the main
 thread. The inbox accepts one source at a time. `--observe-only` starts neither source.
 
+`HotkeyInput` checks the tap on a disable notification and every two seconds. It tries to enable
+the port, then replaces it if necessary. If creation fails, Carbon stays active until a retry
+succeeds. Events from before recovery or at least 0.5 s old pass through without running a command.
+
 ### Revisions
 
 Core numbers every event it handles with a revision. Every placement and focus request carries the
@@ -131,8 +135,8 @@ revision it was made at, and every observation carries the last revision its wor
 observation older than the latest request for that window is stale and is ignored. This is how Hitagi
 tells a frame the user dragged from a late echo of its own write, without timers.
 
-Focus has one shared counter for all workers. A worker skips a focus request when a newer one exists,
-even in another app, so several quick `focus` commands don't make apps fight over activation.
+Workers share focus revisions. Before each step of a focus request, a worker checks for a newer
+request, even in another app. An AX call already in progress can still finish.
 
 ### What a worker does
 

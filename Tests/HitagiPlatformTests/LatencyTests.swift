@@ -1,4 +1,5 @@
 import Foundation
+import HitagiCore
 import Testing
 
 @testable import HitagiPlatform
@@ -55,6 +56,18 @@ struct LatencyTests {
     let monitor = LatencyMonitor()
     monitor.record(.hotkey, 2_000_000)
     #expect(monitor.summaries(resetting: true).map(\.stage) == [.hotkey])
+    #expect(monitor.summaries(resetting: false).isEmpty)
+  }
+
+  @Test func deliveryIsAttributedToTheSourceAtPressTime() {
+    let monitor = LatencyMonitor()
+    let key = Hotkey(.option, .digit2)
+    monitor.record(KeyPress(hotkey: key, source: .tap, received: 100, delay: 10))
+    monitor.record(KeyPress(hotkey: key, source: .carbon, received: 200, delay: 80))
+    let samples = monitor.summaries(resetting: true)
+    #expect(samples.first { $0.stage == .hotkey }?.count == 2)
+    #expect(samples.first { $0.stage == .tap }?.max == 10)
+    #expect(samples.first { $0.stage == .carbon }?.p50 == 80)
     #expect(monitor.summaries(resetting: false).isEmpty)
   }
 

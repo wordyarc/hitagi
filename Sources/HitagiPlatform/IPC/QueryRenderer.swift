@@ -211,6 +211,9 @@ enum QueryRenderer {
     case .queue: "effects handed to an app worker until it starts on them"
     case .apply: "AX writes of one app for one batch"
     case .total: "key press until the last app has applied its effects"
+    case .tap: "hotkey delivery through the session event tap"
+    case .carbon: "hotkey delivery through Carbon"
+    case .recover: "detected tap failure until the tap is enabled again"
     }
   }
 

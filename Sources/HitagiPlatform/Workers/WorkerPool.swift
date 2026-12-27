@@ -250,7 +250,7 @@ struct WorkerRouter {
     pool.axQueue.async { [focusRevisions] in
       if !focusRevisions.isSuperseded(revision) {
         do throws(AXFailure) {
-          try AX.activateOwnApplication()
+          try AX.activateOwnApplication { !focusRevisions.isSuperseded(revision) }
         } catch {
           Diagnostics.driver.notice("Cannot release the focus: AX error \(error.code.rawValue)")
         }
