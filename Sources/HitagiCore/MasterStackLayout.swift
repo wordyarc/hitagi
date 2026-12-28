@@ -1,4 +1,4 @@
-struct MasterLayout: TilingEngine {
+struct MasterStackLayout: LayoutEngine {
   struct Tile: Hashable, Sendable, Codable {
     var window: WindowID
     var weight = 1.0
@@ -14,8 +14,8 @@ struct MasterLayout: TilingEngine {
   }
 }
 
-extension MasterLayout {
-  var tiling: Tiling { .master(self) }
+extension MasterStackLayout {
+  var workspaceLayout: WorkspaceLayout { .masterStack(self) }
 
   var windows: [WindowID] {
     tiles.map(\.window)
@@ -52,7 +52,7 @@ extension MasterLayout {
     contains(target) ? position(context).orientation.opposite : nil
   }
 
-  func pruned(keeping windows: Set<WindowID>) -> MasterLayout {
+  func pruned(keeping windows: Set<WindowID>) -> MasterStackLayout {
     var layout = self
     layout.tiles.removeAll { !windows.contains($0.window) }
     return layout
@@ -63,7 +63,7 @@ extension MasterLayout {
   ) {
     let index =
       neighbor.flatMap { self.index(of: $0) }.map { side == .before ? $0 : $0 + 1 }
-      ?? (context.settings.master.placesNewWindowInMaster ? 0 : tiles.count)
+      ?? (context.settings.masterStack.placesNewWindowInMaster ? 0 : tiles.count)
     regroup(context) { $0.tiles.insert(Tile(window: window), at: index) }
   }
 
@@ -115,7 +115,7 @@ extension MasterLayout {
     return .done
   }
 
-  mutating func apply(_ command: MasterCommand, context: LayoutContext) {
+  mutating func apply(_ command: MasterStackCommand, context: LayoutContext) {
     switch command {
     case .size(let amount):
       size = clamped(amount.applied(to: masterSize(context)))
@@ -141,7 +141,7 @@ extension MasterLayout {
   }
 
   mutating func follow(_ previous: LayoutSettings, context: LayoutContext) {
-    let (old, new) = (previous.master, context.settings.master)
+    let (old, new) = (previous.masterStack, context.settings.masterStack)
     if old.position != new.position {
       orientation = nil
     }
@@ -161,16 +161,16 @@ extension MasterLayout {
 
   private func position(_ context: LayoutContext) -> MasterPosition {
     let configured =
-      context.settings.master.position ?? (context.monitorAxis == .vertical ? .top : .left)
+      context.settings.masterStack.position ?? (context.monitorAxis == .vertical ? .top : .left)
     return orientation.map(configured.turned(to:)) ?? configured
   }
 
   private func masterSize(_ context: LayoutContext) -> Double {
-    clamped(size ?? context.settings.master.size)
+    clamped(size ?? context.settings.masterStack.size)
   }
 
   private func masterCount(_ context: LayoutContext) -> Int {
-    count ?? context.settings.master.count
+    count ?? context.settings.masterStack.count
   }
 
   private func split(_ context: LayoutContext) -> Int {
@@ -193,7 +193,7 @@ extension MasterLayout {
 
   private mutating func regroup(
     _ context: LayoutContext, since previous: LayoutContext? = nil,
-    _ change: (inout MasterLayout) -> Void
+    _ change: (inout MasterStackLayout) -> Void
   ) {
     let masters = Set(tiles[..<split(previous ?? context)].map(\.window))
     change(&self)

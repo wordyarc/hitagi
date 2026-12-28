@@ -166,9 +166,9 @@ public struct CoreState: Equatable, Sendable {
     let monitor =
       assignedMonitor(of: name).flatMap { self.monitor(withID: $0) }
       ?? preferred.flatMap { self.monitor(withID: $0) } ?? focusedMonitor ?? monitors.first
-    let tiling = Tiling(
+    let layout = WorkspaceLayout(
       configuredLayout(of: name), windows: [], context: layoutContext(for: name, on: monitor))
-    workspaces[name] = Workspace(name: name, tiling: tiling, monitor: monitor?.id)
+    workspaces[name] = Workspace(name: name, layout: layout, monitor: monitor?.id)
   }
 
   mutating func show(_ name: WorkspaceName) {

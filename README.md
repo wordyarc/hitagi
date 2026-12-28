@@ -18,8 +18,9 @@ and commands and config keys may change.
 
 ## Features
 
-- Four layouts, chosen per workspace: `dwindle` (Hyprland), `master` (dwm), `tree` (i3, with tabbed and
-  stacked containers) and `scroll` (niri's scrollable columns).
+- Five layouts, chosen per workspace: `dwindle` (Hyprland), `bsp` (alternating binary splits),
+  `master-stack` (dwm), `tree` (i3, with tabbed and stacked containers) and `scroll` (niri's
+  scrollable columns).
 - Presets with the layout, gaps and default bindings of AeroSpace, dwm, Hyprland, i3 and niri. The
   default preset, `hitagi`, combines Hyprland's dwindle layout with AeroSpace's bindings.
 - Named workspaces, one visible per monitor. When a monitor is disconnected, its workspaces move to the
@@ -118,16 +119,19 @@ Default bindings of the `hitagi` preset (`alt` is Option):
 | `alt-shift-space`              | toggle floating                                   |
 | `alt-shift-semicolon`          | service mode: change layout, reload config        |
 
-`hitagi-cli config preset hitagi` lists all of them. Alt-letter bindings take precedence over typing
+In service mode, press `d` for `dwindle`, `p` for `bsp`, `m` for `master-stack`, `t` for `tree` or
+`s` for `scroll`. Each returns to the main mode.
+
+`hitagi-cli config preset hitagi` lists all bindings. Alt-letter bindings take precedence over typing
 with Option; unbind the letters you need.
 
 The same commands work in bindings, in `startup-commands` and with `hitagi-cli`:
 
 - Windows: `focus <dir>|next|prev`, `move <dir>|next|prev`, `swap <dir>`, `promote`, `float`,
   `fullscreen` (fills the monitor), `close`
-- Layout: `layout dwindle|master|tree|scroll`, `orientation horizontal|vertical`,
+- Layout: `layout dwindle|bsp|master-stack|tree|scroll`, `orientation horizontal|vertical`,
   `resize width|height|smart ±N` (points), `balance-sizes`
-- `master`: `master-size ±N%`, `master-count ±N`
+- `master-stack`: `master-size ±N%`, `master-count ±N`
 - `tree`: `focus parent|child`, `join-with <dir>`, `split horizontal|vertical|toggle`,
   `container-layout tiles|tabbed|stacked`, `flatten-workspace-tree`
 - `scroll`: `consume-or-expel left|right`, `column-width next|prev|±N%`, `maximize-column`,
@@ -143,7 +147,7 @@ value (`60%`).
 
 ```sh
 hitagi-cli workspace 3
-hitagi-cli --batch 'layout master; master-count 2'
+hitagi-cli --batch 'layout master-stack; master-count 2'
 hitagi-cli query windows --json    # also workspaces, monitors, focused, mode, apps
 hitagi-cli events                  # a line per workspace, focus or mode change
 ```

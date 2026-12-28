@@ -57,7 +57,8 @@ struct ConfigLoadingTests {
             error(path, 1, 8, "'gaps' must be a number or a table of inner and outer"),
             error(
               path, 3, 11,
-              "'layout.default' must be one of \"dwindle\", \"master\", \"tree\", \"scroll\""),
+              "'layout.default' must be one of \"dwindle\", \"bsp\", \"master-stack\", \"tree\", \"scroll\""
+            ),
           ]))
   }
 

@@ -34,7 +34,8 @@ let gaplessConfig = Config.blank.with {
   $0.layout = LayoutSettings(
     defaultKind: .tree,
     dwindle: LayoutSettings.Dwindle(placesNewWindowFirst: false),
-    master: LayoutSettings.Master(
+    bsp: LayoutSettings.BSP(placesNewWindowFirst: false),
+    masterStack: LayoutSettings.MasterStack(
       position: nil, size: 0.55, count: 1, placesNewWindowInMaster: false),
     tree: LayoutSettings.Tree(orientation: nil, normalizes: true),
     scroll: LayoutSettings.Scroll(
@@ -148,15 +149,16 @@ extension CoreState {
 
   func tree(_ workspace: WorkspaceName? = nil) -> String {
     let name = workspace ?? focusedWorkspace
-    return workspaces[name].map { describe($0.tiling, context: layoutContext(for: name)) } ?? "-"
+    return workspaces[name].map { describe($0.layout, context: layoutContext(for: name)) } ?? "-"
   }
 }
 
-func describe(_ tiling: Tiling, context: LayoutContext) -> String {
-  switch tiling {
+func describe(_ layout: WorkspaceLayout, context: LayoutContext) -> String {
+  switch layout {
   case .dwindle(let dwindle): describe(.container(dwindle.root))
+  case .bsp(let bsp): describe(.container(bsp.root))
   case .tree(let tree): describe(.container(tree.root))
-  case .master(let master): describe(.container(master.tree(context)))
+  case .masterStack(let masterStack): describe(.container(masterStack.tree(context)))
   case .scroll(let strip):
     "s["
       + strip.columns.map { $0.windows.map { String($0.rawValue) }.joined(separator: " ") }

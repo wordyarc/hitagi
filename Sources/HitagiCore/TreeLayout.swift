@@ -1,4 +1,4 @@
-struct TreeLayout: TilingEngine {
+struct TreeLayout: LayoutEngine {
   var root: Container
 
   init(windows order: [WindowID], context: LayoutContext) {
@@ -10,7 +10,7 @@ struct TreeLayout: TilingEngine {
 }
 
 extension TreeLayout {
-  var tiling: Tiling { .tree(self) }
+  var workspaceLayout: WorkspaceLayout { .tree(self) }
 
   var windows: [WindowID] { root.windows }
 

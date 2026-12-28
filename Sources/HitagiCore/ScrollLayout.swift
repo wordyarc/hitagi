@@ -9,7 +9,7 @@ struct Column: Hashable, Sendable, Codable {
   }
 }
 
-struct ScrollLayout: TilingEngine {
+struct ScrollLayout: LayoutEngine {
   var columns: [Column] = []
   var anchor: WindowID?
   var scroll = 0.0
@@ -21,7 +21,7 @@ extension ScrollLayout {
     arrange(context)
   }
 
-  var tiling: Tiling { .scroll(self) }
+  var workspaceLayout: WorkspaceLayout { .scroll(self) }
 
   var windows: [WindowID] {
     columns.flatMap(\.windows)

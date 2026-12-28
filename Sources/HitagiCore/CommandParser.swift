@@ -114,13 +114,13 @@ extension Command {
       guard let amount = Adjustment<Double>(percentage: argument) else {
         throw .invalidArgument(command: name, argument: argument)
       }
-      command = .master(.size(amount))
+      command = .masterStack(.size(amount))
     case "master-count":
       let argument = try parser.positional()
       guard let amount = Adjustment<Int>(argument) else {
         throw .invalidArgument(command: name, argument: argument)
       }
-      command = .master(.count(amount))
+      command = .masterStack(.count(amount))
     case "consume-or-expel":
       let argument = try parser.positional()
       guard let direction = Direction(argument), direction.orientation == .horizontal else {
@@ -191,7 +191,7 @@ extension Command {
     case .promote: "promote"
     case .edit(let edit): edit.name
     case .tree(let command): command.name
-    case .master(let command): command.name
+    case .masterStack(let command): command.name
     case .scroll(let command): command.name
     case .layout: "layout"
     case .float: "float"
@@ -234,7 +234,7 @@ extension TreeCommand {
   }
 }
 
-extension MasterCommand {
+extension MasterStackCommand {
   var name: String {
     switch self {
     case .size: "master-size"

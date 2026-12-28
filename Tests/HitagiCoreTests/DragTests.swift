@@ -13,9 +13,9 @@ struct DragTests {
       ])
   }
 
-  @Test func draggingEdgesInMasterResizesTheAreasAndTheStack() {
+  @Test func draggingEdgesInMasterStackResizesTheAreasAndTheStack() {
     var state = CoreState.make(
-      config: gaplessConfig.with { $0.layout.defaultKind = .master }, windows: [1, 2, 3])
+      config: gaplessConfig.with { $0.layout.defaultKind = .masterStack }, windows: [1, 2, 3])
     state.drag(1, to: Rect(x: 0, y: 0, width: 600, height: 600))
     #expect(state.frame(of: 2) == Rect(x: 600, y: 0, width: 400, height: 300))
     state.drag(2, to: Rect(x: 600, y: 0, width: 400, height: 400))
@@ -30,9 +30,11 @@ struct DragTests {
     #expect(state.frame(of: 2) == Rect(x: 350, y: 0, width: 650, height: 600))
   }
 
-  @Test func cornerDragsResizeAlongBothAxesInNestedContainers() throws {
-    var state = CoreState.make(windows: [1, 2, 3])
-    try state.run("join-with left")
+  @Test(arguments: [LayoutKind.tree, .bsp, .dwindle])
+  func cornerDragsResizeAlongBothAxesInNestedContainers(_ layout: LayoutKind) throws {
+    var state = CoreState.make(
+      config: gaplessConfig.with { $0.layout.defaultKind = layout }, windows: [1, 2, 3])
+    if layout == .tree { try state.run("join-with left") }
     #expect(state.tree() == "h[1 v[2 3]]")
     state.drag(3, to: Rect(x: 400, y: 200, width: 600, height: 400))
     #expect(state.frame(of: 1) == Rect(x: 0, y: 0, width: 400, height: 600))

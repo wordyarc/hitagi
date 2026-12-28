@@ -312,33 +312,38 @@ private struct ConfigDecoder {
         case "default":
           config.layout.defaultKind = try entry.item.layoutKind(path.dotted)
           record(path, entry.item)
-        case "dwindle":
+        case "dwindle", "bsp":
           try fields(of: entry.item, at: path) {
             (decoder, field, path) throws(ConfigDecodingError) in
             switch field.key {
             case "new-window":
-              decoder.config.layout.dwindle.placesNewWindowFirst = try field.item.choice(
+              let before = try field.item.choice(
                 path.dotted, [("after", false), ("before", true)])
+              if entry.key == "bsp" {
+                decoder.config.layout.bsp.placesNewWindowFirst = before
+              } else {
+                decoder.config.layout.dwindle.placesNewWindowFirst = before
+              }
             default: throw ConfigDecodingError("Unknown key '\(path.dotted)'", at: field.position)
             }
           }
-        case "master":
+        case "master-stack":
           try fields(of: entry.item, at: path) {
             (decoder, field, path) throws(ConfigDecodingError) in
             switch field.key {
             case "master-position":
-              decoder.config.layout.master.position = try field.item.choice(
+              decoder.config.layout.masterStack.position = try field.item.choice(
                 path.dotted,
                 [
                   ("auto", nil), ("left", .left), ("right", .right), ("top", .top),
                   ("bottom", .bottom),
                 ])
             case "master-size":
-              decoder.config.layout.master.size = try field.item.share(path.dotted)
+              decoder.config.layout.masterStack.size = try field.item.share(path.dotted)
             case "master-count":
-              decoder.config.layout.master.count = try field.item.count(path.dotted)
+              decoder.config.layout.masterStack.count = try field.item.count(path.dotted)
             case "new-window":
-              decoder.config.layout.master.placesNewWindowInMaster = try field.item.choice(
+              decoder.config.layout.masterStack.placesNewWindowInMaster = try field.item.choice(
                 path.dotted, [("stack", false), ("master", true)])
             default: throw ConfigDecodingError("Unknown key '\(path.dotted)'", at: field.position)
             }

@@ -1,4 +1,4 @@
-struct DwindleLayout: TilingEngine {
+struct DwindleLayout: LayoutEngine {
   var root: Container
 
   init(windows order: [WindowID], context: LayoutContext) {
@@ -13,7 +13,7 @@ struct DwindleLayout: TilingEngine {
 }
 
 extension DwindleLayout {
-  var tiling: Tiling { .dwindle(self) }
+  var workspaceLayout: WorkspaceLayout { .dwindle(self) }
 
   var windows: [WindowID] { root.windows }
 

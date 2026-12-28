@@ -27,7 +27,8 @@ struct SessionFuzzer {
     "focus left", "focus right", "focus up", "focus down",
     "move left", "move right", "move up", "move down",
     "swap left", "swap down", "join-with right", "join-with up",
-    "orientation horizontal vertical", "float toggle", "layout dwindle master tree", "promote",
+    "orientation horizontal vertical", "float toggle", "layout dwindle bsp master-stack tree",
+    "promote",
     "focus next", "focus prev", "move next", "move prev",
     "resize smart +50", "resize smart-opposite -70", "balance-sizes", "flatten-workspace-tree",
     "fullscreen", "master-size +10%", "master-size 20%", "master-count +1", "master-count -1",
@@ -47,7 +48,8 @@ struct SessionFuzzer {
       $0.innerGap = seed % 4 < 2 ? 0 : 6
       $0.outerGaps = Insets(all: 10)
       $0.layout.defaultKind = layout
-      $0.layout.master.count = Int(seed % 3) + 1
+      $0.layout.bsp.placesNewWindowFirst = seed.isMultiple(of: 2)
+      $0.layout.masterStack.count = Int(seed % 3) + 1
       $0.layout.tree.normalizes = seed.isMultiple(of: 2)
       $0.workspaces =
         seed.isMultiple(of: 3)
@@ -387,19 +389,21 @@ private func checkCovers(in state: CoreState, comment: Comment) {
 }
 
 private func checkStructure(of space: Workspace, context: LayoutContext, comment: Comment) {
-  switch space.tiling {
+  switch space.layout {
   case .tree(let tree) where !context.settings.tree.normalizes:
     checkKeptTree(tree.root, comment: comment)
   case .tree(let tree):
     checkTree(tree.root, isRoot: true, alternates: true, comment: comment)
   case .dwindle(let tree):
     checkTree(tree.root, isRoot: true, alternates: false, comment: comment)
-  case .master(let master):
-    #expect(Set(master.windows).count == master.tiles.count, comment)
-    #expect(master.tiles.allSatisfy { $0.weight > 0 }, comment)
-    #expect((master.count ?? 1) >= 1, comment)
-    #expect(master.size.map { (0.05...0.95).contains($0) } ?? true, comment)
-    #expect(Set(master.tree(context).windows) == Set(master.windows), comment)
+  case .bsp(let bsp):
+    checkTree(bsp.root, isRoot: true, alternates: false, comment: comment)
+  case .masterStack(let layout):
+    #expect(Set(layout.windows).count == layout.tiles.count, comment)
+    #expect(layout.tiles.allSatisfy { $0.weight > 0 }, comment)
+    #expect((layout.count ?? 1) >= 1, comment)
+    #expect(layout.size.map { (0.05...0.95).contains($0) } ?? true, comment)
+    #expect(Set(layout.tree(context).windows) == Set(layout.windows), comment)
   case .scroll(let strip):
     #expect(strip.columns.allSatisfy { !$0.windows.isEmpty }, comment)
     #expect(strip.columns.allSatisfy { (0.05...1).contains($0.width) }, comment)
@@ -425,6 +429,7 @@ private func checkTree(_ container: Container, isRoot: Bool, alternates: Bool, c
   }
   if !alternates {
     #expect(container.children.count <= 2, comment)
+    #expect(container.layout == .tiles, comment)
   }
   for child in container.children {
     #expect(child.weight > 0, comment)

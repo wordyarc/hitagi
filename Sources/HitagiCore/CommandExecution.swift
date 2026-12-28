@@ -61,7 +61,7 @@ extension CoreState {
       try apply(command, window: window)
     case .tree(let command):
       try apply(command, window: window)
-    case .master(let command):
+    case .masterStack(let command):
       try apply(command, window: window)
     case .scroll(let command):
       try apply(command, window: window)
@@ -133,14 +133,14 @@ extension CoreState {
       name = current.workspace
       tile = current.tile
     }
-    guard var tiling = workspaces[name]?.tiling else { return }
+    guard var layout = workspaces[name]?.layout else { return }
     let outcome: EditOutcome
     do throws(LayoutError) {
-      outcome = try command.apply(to: &tiling, window: tile, context: layoutContext(for: name))
+      outcome = try command.apply(to: &layout, window: tile, context: layoutContext(for: name))
     } catch {
-      throw CommandError(error, command: command.name, layout: tiling.kind)
+      throw CommandError(error, command: command.name, layout: layout.kind)
     }
-    workspaces[name]?.tiling = tiling
+    workspaces[name]?.layout = layout
     settle(outcome, in: name, window: tile)
   }
 

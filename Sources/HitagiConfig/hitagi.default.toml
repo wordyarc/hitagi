@@ -37,18 +37,22 @@ style = "names"  # "names" or "icon"
 workspaces = { single-monitor = "focused", multi-monitor = "all-by-monitor" }
 
 # Commands and mouse resizing override, on one workspace, its layout and, in
-# the master layout, master-size, master-count and master-position. An override
+# the master-stack layout, master-size, master-count and master-position. An override
 # ends when the workspace is removed or leaves that layout, or when the
 # overridden setting changes in the config.
 [layout]
-default = "dwindle"  # of workspaces without their own: "dwindle", "master", "tree" or "scroll"
+default = "dwindle"  # "dwindle", "bsp", "master-stack", "tree" or "scroll"
 
 # Hyprland's dwindle: a new window splits the focused tile along its longer side.
 [layout.dwindle]
 new-window = "after"  # "after" or "before" the focused window
 
+# BSP alternates axes with each visible split, starting along the monitor's longer side.
+[layout.bsp]
+new-window = "after"  # "after" or "before" the focused window
+
 # dwm's tile: a master area and a stack.
-[layout.master]
+[layout.master-stack]
 master-position = "left"  # "left", "right", "top", "bottom" or "auto": left if wide, top if tall
 master-size = "55%"  # master area's share of the monitor, 5% to 95%
 master-count = 1  # windows in the master area, at least 1
@@ -72,7 +76,7 @@ preset-column-widths = ["33.333%", "50%", "66.667%"]  # cycled by `column-width 
 # [workspace.9]
 # monitor = "secondary"  # "main", "secondary", a number from 1 (left to right) or part of the name
 # persistent = true      # exists even when empty
-# layout = "master"      # overrides `default` in [layout]
+# layout = "master-stack"  # overrides `default` in [layout]
 
 # Window rules apply once, when hitagi first sees a window. A rule matches when
 # every matcher it sets matches: bundle-id, app-name and subrole exactly, title

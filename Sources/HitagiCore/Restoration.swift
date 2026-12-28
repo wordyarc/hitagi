@@ -10,7 +10,7 @@ public struct SavedSession: Hashable, Sendable, Codable {
   struct WorkspaceEntry: Hashable, Sendable, Codable {
     var name: WorkspaceName
     var configuredLayout: LayoutKind
-    var tiling: Tiling
+    var layout: WorkspaceLayout
     var floating: [WindowID]
     var recentWindows: [WindowID]
     var monitor: MonitorID?
@@ -47,7 +47,7 @@ extension CoreState {
           space.isEmpty
             ? nil
             : SavedSession.WorkspaceEntry(
-              name: name, configuredLayout: configuredLayout(of: name), tiling: space.tiling,
+              name: name, configuredLayout: configuredLayout(of: name), layout: space.layout,
               floating: space.floating,
               recentWindows: space.recentWindows, monitor: space.monitor,
               homeMonitor: space.homeMonitor)
@@ -101,7 +101,7 @@ extension CoreState {
     windows[id]?.kind = saved.isFloating ? .floating : .tiling
     windows[id]?.floatingFrame = saved.floatingFrame
     insert(id, into: saved.workspace)
-    applyRestoredTree(of: saved.workspace)
+    applyRestoredLayout(of: saved.workspace)
     forgetPendingRestoration { $0.id == id }
   }
 
@@ -121,16 +121,16 @@ extension CoreState {
     returnHome(name)
   }
 
-  private mutating func applyRestoredTree(of name: WorkspaceName) {
+  private mutating func applyRestoredLayout(of name: WorkspaceName) {
     guard let restoration, let template = restoration.templates[name],
       let space = workspaces[name]
     else { return }
-    let tiling = template.tiling.engine.pruned(keeping: Set(space.engine.windows))
-    let restored = Set(tiling.windows)
+    let engine = template.layout.engine.pruned(keeping: Set(space.engine.windows))
+    let restored = Set(engine.windows)
     let present = Set(space.windows)
     let floating = template.floating.filter { space.floating.contains($0) }
     let recent = template.recentWindows.filter(present.contains)
-    workspaces[name]?.engine = tiling
+    workspaces[name]?.engine = engine
     workspaces[name]?.floating = floating + space.floating.filter { !floating.contains($0) }
     workspaces[name]?.recentWindows = recent + space.recentWindows.filter { !recent.contains($0) }
     for id in space.engine.windows where !restored.contains(id) {

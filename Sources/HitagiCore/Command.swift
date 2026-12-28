@@ -10,7 +10,7 @@ public enum Command: Hashable, Sendable, Codable {
   case promote
   case edit(LayoutEdit)
   case tree(TreeCommand)
-  case master(MasterCommand)
+  case masterStack(MasterStackCommand)
   case scroll(ScrollCommand)
   case layout([LayoutKind])
   case float(Toggle)
@@ -49,7 +49,7 @@ public enum TreeCommand: Hashable, Sendable, Codable {
   case flatten
 }
 
-public enum MasterCommand: Hashable, Sendable, Codable {
+public enum MasterStackCommand: Hashable, Sendable, Codable {
   case size(Adjustment<Double>)
   case count(Adjustment<Int>)
 }

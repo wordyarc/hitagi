@@ -1,4 +1,4 @@
-# dwm: the master layout with the bindings of dwm's config.def.h, Alt as MODKEY.
+# dwm: the master-stack layout with the bindings of dwm's config.def.h, Alt as MODKEY.
 # Workspaces stand in for tags; `promote` acts as zoom. Windows move and resize
 # with a plain mouse drag.
 # Unbound, no hitagi counterpart: dmenu, terminal, bar, quit, floating and
@@ -8,7 +8,7 @@
 gaps = 0
 
 [layout]
-default = "master"
+default = "master-stack"
 
 [mode.main.binding]
 alt-j = "focus next"
@@ -20,7 +20,7 @@ alt-l = "master-size +5%"
 alt-enter = "promote"
 alt-tab = "workspace-back-and-forth"
 alt-shift-c = "close"
-alt-t = "layout master"
+alt-t = "layout master-stack"
 alt-shift-space = "float toggle"
 alt-comma = "focus-monitor --wrap-around prev"
 alt-period = "focus-monitor --wrap-around next"

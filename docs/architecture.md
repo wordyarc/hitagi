@@ -239,12 +239,16 @@ The focus can also be in places the layout doesn't know about:
 
 ## Layouts
 
-Each workspace has its own layout. `dwindle`, `master`, `tree` and `scroll` are separate engines behind
-the `TilingEngine` protocol and are stored in the `Tiling` enum. Every engine is a value type, so
-copying the state is cheap and two states can be compared in tests.
+Each workspace has its own `WorkspaceLayout`. This enum stores the state of one `LayoutEngine`.
+`LayoutKind` names the engine in commands and configuration. Every engine is a value type, so copying
+the state is cheap and two states can be compared in tests.
 
-- `dwindle` and `tree` store a tree of containers with weighted children.
-- `master` stores its tiles and the changes made by commands, and builds a two-area tree from them
+- `tree` stores containers with weighted children and supports tabs and stacks.
+- `dwindle` and `bsp` use binary trees of weighted tiles. `dwindle` splits along the longer side
+  of the target tile. `bsp` starts along the monitor's longer side and switches axes at each
+  visible split on the path from the root to the tile. Inserting a window preserves the orientations
+  and weights of existing splits.
+- `master-stack` stores its tiles and the changes made by commands, and builds a two-area tree from them
   each time it is asked.
 - `scroll` stores columns with their widths and the position of the view.
 
@@ -324,7 +328,7 @@ flowchart TD
 4. `reduce` compares the new config with the old one:
    - when the modes changed, it re-registers hotkeys, and if the current mode is gone, it switches to
      `main`;
-   - a workspace keeps a layout or `master` setting that a command changed, unless the config changed
+   - a workspace keeps a layout or `master-stack` setting that a command changed, unless the config changed
      that setting too;
    - persistent workspaces are created, and workspaces move to their assigned monitors.
 

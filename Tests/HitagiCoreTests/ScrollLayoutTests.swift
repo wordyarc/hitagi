@@ -204,7 +204,7 @@ struct ScrollLayoutTests {
     after.send(.sessionRestored(try #require(before.savedSession)))
     after.send(.appSnapshot(pid, [1, 2, 3, 4].map { info($0) }))
     #expect(after.restoration == nil)
-    #expect(after.workspaces["1"]?.tiling == before.workspaces["1"]?.tiling)
+    #expect(after.workspaces["1"]?.layout == before.workspaces["1"]?.layout)
     #expect(after.frames(of: "1") == before.frames(of: "1"))
   }
 

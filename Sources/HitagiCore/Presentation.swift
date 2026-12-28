@@ -203,7 +203,7 @@ extension CoreState {
     of name: WorkspaceName, arranged: [WorkspaceName: Arrangement]
   ) -> ScrollStatus? {
     guard readiness.canManageWindows, isVisible(name),
-      case .scroll(let layout) = workspaces[name]?.tiling,
+      case .scroll(let layout) = workspaces[name]?.layout,
       let monitor = monitor(of: name)
     else { return nil }
     let area = tilingArea(of: monitor)
@@ -264,7 +264,7 @@ extension CoreState {
 
   func selectionOutline(_ arranged: [WorkspaceName: Arrangement]) -> SelectionOutline? {
     guard let space = workspaces[focusedWorkspace], space.selection != nil,
-      case .tree(let layout) = space.tiling, let arrangement = arranged[focusedWorkspace],
+      case .tree(let layout) = space.layout, let arrangement = arranged[focusedWorkspace],
       space.fullscreenWindow.map(isLaidOut) != true
     else { return nil }
     return layout.selectedFrame(layoutContext(for: focusedWorkspace), in: arrangement)

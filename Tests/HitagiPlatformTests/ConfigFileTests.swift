@@ -90,10 +90,10 @@ struct ConfigFileTests {
     defer { directory.remove() }
     let file = ConfigFile(url: directory.file("hitagi.toml"))
     try write("gaps = { inner = 3 }\n", to: directory.file("presets/mine.toml"))
-    try write("[layout]\ndefault = \"master\"\n", to: directory.file("presets/dwm.toml"))
+    try write("[layout]\ndefault = \"master-stack\"\n", to: directory.file("presets/dwm.toml"))
     try write("preset = \"mine\"\n", to: file.url)
     #expect(file.load(file.read()).event == .configLoaded(try configOnOwnPreset(innerGap: 3)))
-    #expect(file.preset(named: "dwm") == "[layout]\ndefault = \"master\"\n")
+    #expect(file.preset(named: "dwm") == "[layout]\ndefault = \"master-stack\"\n")
     #expect(file.preset(named: "aerospace") == Config.builtInPresets["aerospace"])
     #expect(file.preset(named: "missing") == nil)
   }

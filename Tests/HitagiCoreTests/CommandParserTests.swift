@@ -4,12 +4,12 @@ import Testing
 struct CommandParserTests {
   @Test func parsesBatchesWithFlags() throws {
     let commands = try Command.parse(
-      "focus left; move-to-workspace web --focus-follows-window; layout master dwindle")
+      "focus left; move-to-workspace web --focus-follows-window; layout master-stack bsp dwindle")
     #expect(
       commands == [
         .focus(.left),
         .moveToWorkspace(.name("web"), focusFollowsWindow: true),
-        .layout([.master, .dwindle]),
+        .layout([.masterStack, .bsp, .dwindle]),
       ]
     )
   }
@@ -81,10 +81,10 @@ struct CommandParserTests {
   }
 
   @Test func parsesMasterAdjustments() throws {
-    #expect(try Command.parse("master-size +5%") == [.master(.size(.by(0.05)))])
-    #expect(try Command.parse("master-size 60%") == [.master(.size(.to(0.6)))])
-    #expect(try Command.parse("master-count -1") == [.master(.count(.by(-1)))])
-    #expect(try Command.parse("master-count 2") == [.master(.count(.to(2)))])
+    #expect(try Command.parse("master-size +5%") == [.masterStack(.size(.by(0.05)))])
+    #expect(try Command.parse("master-size 60%") == [.masterStack(.size(.to(0.6)))])
+    #expect(try Command.parse("master-count -1") == [.masterStack(.count(.by(-1)))])
+    #expect(try Command.parse("master-count 2") == [.masterStack(.count(.to(2)))])
     #expect(throws: CommandParseError.invalidArgument(command: "master-size", argument: "0.6")) {
       try Command.parse("master-size 0.6")
     }

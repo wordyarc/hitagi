@@ -17,7 +17,7 @@
 # preset.
 #
 # preset = "aerospace"  # normalized tree layout, AeroSpace bindings
-# preset = "dwm"        # master layout, dwm bindings
+# preset = "dwm"        # master-stack layout, dwm bindings
 # preset = "hyprland"   # dwindle layout, Hyprland bindings
 # preset = "i3"         # tree layout, i3 bindings
 # preset = "niri"       # scroll layout, niri bindings
@@ -32,11 +32,11 @@
 # [menu-bar]
 # workspaces = { multi-monitor = "visible" }
 #
-# The layout of workspaces without their own: "dwindle", "master", "tree" or
-# "scroll". The preset's bindings stay.
+# The layout of workspaces without their own: "dwindle", "bsp", "master-stack",
+# "tree" or "scroll". The preset's bindings stay.
 #
 # [layout]
-# default = "master"
+# default = "master-stack"
 #
 # Bindings belong to a mode: `main` is active at launch, and the `mode <name>`
 # command switches to another. They merge with the preset's by hotkey.

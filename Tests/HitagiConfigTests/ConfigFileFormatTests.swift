@@ -29,7 +29,8 @@ struct ConfigFileFormatTests {
     config.layout = LayoutSettings(
       defaultKind: .tree,
       dwindle: LayoutSettings.Dwindle(placesNewWindowFirst: true),
-      master: LayoutSettings.Master(
+      bsp: LayoutSettings.BSP(placesNewWindowFirst: true),
+      masterStack: LayoutSettings.MasterStack(
         position: .bottom, size: 0.3, count: 3, placesNewWindowInMaster: false),
       tree: LayoutSettings.Tree(orientation: .vertical, normalizes: true),
       scroll: LayoutSettings.Scroll(columnWidth: 0.9, presetColumnWidths: [0.2])
@@ -50,9 +51,10 @@ struct ConfigFileFormatTests {
     #expect(base.outerGaps == .zero)
     #expect(base.layout.defaultKind == .dwindle)
     #expect(!base.layout.dwindle.placesNewWindowFirst)
+    #expect(!base.layout.bsp.placesNewWindowFirst)
     #expect(
-      base.layout.master
-        == LayoutSettings.Master(
+      base.layout.masterStack
+        == LayoutSettings.MasterStack(
           position: .left, size: 0.55, count: 1, placesNewWindowInMaster: true))
     #expect(base.layout.tree == LayoutSettings.Tree(orientation: nil, normalizes: false))
     #expect(base.layout.scroll.columnWidth == 0.5)
@@ -148,7 +150,7 @@ struct ConfigFileFormatTests {
   }
 
   @Test(arguments: [
-    ("aerospace", LayoutKind.tree, 0.0), ("dwm", .master, 0), ("hitagi", .dwindle, 8),
+    ("aerospace", LayoutKind.tree, 0.0), ("dwm", .masterStack, 0), ("hitagi", .dwindle, 8),
     ("hyprland", .dwindle, 10), ("i3", .tree, 0), ("niri", .scroll, 16),
   ])
   func builtInPresetsChooseTheirLayoutAndGaps(_ name: String, _ layout: LayoutKind, _ gap: Double)
@@ -179,14 +181,15 @@ struct ConfigFileFormatTests {
     let config = try Config(toml: "preset = \"dwm\"")
     let main = config.bindings(in: ModeName.main)
     let commands = { (key: Key) in main.first { $0.hotkey == Hotkey(.option, key) }?.commands }
-    #expect(config.layout.master.size == 0.55)
-    #expect(config.layout.master.placesNewWindowInMaster)
+    #expect(config.layout.masterStack.size == 0.55)
+    #expect(config.layout.masterStack.placesNewWindowInMaster)
     #expect(commands(.j) == [.focusInOrder(.next)])
     #expect(commands(.k) == [.focusInOrder(.previous)])
-    #expect(commands(.h) == [.master(.size(.by(-0.05)))])
-    #expect(commands(.l) == [.master(.size(.by(0.05)))])
-    #expect(commands(.i) == [.master(.count(.by(1)))])
-    #expect(commands(.d) == [.master(.count(.by(-1)))])
+    #expect(commands(.t) == [.layout([.masterStack])])
+    #expect(commands(.h) == [.masterStack(.size(.by(-0.05)))])
+    #expect(commands(.l) == [.masterStack(.size(.by(0.05)))])
+    #expect(commands(.i) == [.masterStack(.count(.by(1)))])
+    #expect(commands(.d) == [.masterStack(.count(.by(-1)))])
     #expect(commands(.enter) == [.promote])
     #expect(commands(.comma) == [.focusMonitor(.relative(.previous, wrapsAround: true))])
     #expect(commands(.period) == [.focusMonitor(.relative(.next, wrapsAround: true))])
@@ -225,8 +228,8 @@ struct ConfigFileFormatTests {
       main.first { $0.hotkey == Hotkey(modifiers, key) }?.commands
     }
     #expect(config.outerGaps == Insets(all: 20))
-    #expect(config.layout.master.position == .left)
-    #expect(config.layout.master.placesNewWindowInMaster)
+    #expect(config.layout.masterStack.position == .left)
+    #expect(config.layout.masterStack.placesNewWindowInMaster)
     #expect(commands(.option, .left) == [.focus(.left)])
     #expect(commands(.option, .c) == [.close])
     #expect(commands(.option, .v) == [.float(.toggle)])
@@ -309,6 +312,32 @@ struct ConfigFileFormatTests {
     #expect(main.first { $0.hotkey == Hotkey(.option, .h) }?.commands == [.focus(.left)])
   }
 
+  @Test func bspHasItsOwnInsertionOrderAndServiceBinding() throws {
+    let config = try Config(
+      toml: """
+        [layout]
+        default = "bsp"
+        [layout.bsp]
+        new-window = "before"
+        [workspace.web]
+        layout = "master-stack"
+        [workspace.mail]
+        layout = "bsp"
+        """)
+    #expect(config.layout.defaultKind == .bsp)
+    #expect(config.layout.bsp.placesNewWindowFirst)
+    #expect(!config.layout.dwindle.placesNewWindowFirst)
+    #expect(config.settings(of: "web")?.layout == .masterStack)
+    #expect(config.settings(of: "mail")?.layout == .bsp)
+    let service = config.bindings(in: "service")
+    #expect(
+      service.first { $0.hotkey == Hotkey([], .p) }?.commands == [.layout([.bsp]), .mode(.main)])
+    #expect(
+      service.first { $0.hotkey == Hotkey([], .m) }?.commands == [
+        .layout([.masterStack]), .mode(.main),
+      ])
+  }
+
   @Test func settingsOverrideDefaults() throws {
     let config = try Config(
       toml: """
@@ -317,12 +346,12 @@ struct ConfigFileFormatTests {
         menu-bar = { style = "icon", workspaces = "all-by-name" }
 
         [layout]
-        default = "master"
+        default = "master-stack"
 
         [layout.dwindle]
         new-window = "before"
 
-        [layout.master]
+        [layout.master-stack]
         master-position = "right"
         master-size = "60%"
         master-count = 2
@@ -352,9 +381,10 @@ struct ConfigFileFormatTests {
     expected.innerGap = 4
     expected.outerGaps = Insets(top: 30, left: 8, bottom: 0, right: 8)
     expected.layout = LayoutSettings(
-      defaultKind: .master,
+      defaultKind: .masterStack,
       dwindle: LayoutSettings.Dwindle(placesNewWindowFirst: true),
-      master: LayoutSettings.Master(
+      bsp: LayoutSettings.BSP(placesNewWindowFirst: false),
+      masterStack: LayoutSettings.MasterStack(
         position: .right, size: 0.6, count: 2, placesNewWindowInMaster: true),
       tree: LayoutSettings.Tree(orientation: .vertical, normalizes: false),
       scroll: LayoutSettings.Scroll(columnWidth: 1, presetColumnWidths: [0.25, 1, 0.625])
@@ -486,7 +516,7 @@ struct ConfigFileFormatTests {
         gaps = { inner = 2, outer = -1 }
         [layout]
         default = "spiral"
-        [layout.master]
+        [layout.master-stack]
         master-size = "60%"
         master-count = 0
         [mode.main.binding]
@@ -508,8 +538,8 @@ struct ConfigFileFormatTests {
     #expect(config.innerGap == 2)
     #expect(config.outerGaps == Config.default.outerGaps)
     #expect(config.layout.defaultKind == .dwindle)
-    #expect(config.layout.master.size == 0.6)
-    #expect(config.layout.master.count == 1)
+    #expect(config.layout.masterStack.size == 0.6)
+    #expect(config.layout.masterStack.count == 1)
     let main = config.bindings(in: ModeName.main)
     #expect(!main.contains { $0.hotkey == Hotkey(.option, .e) })
     #expect(
@@ -522,8 +552,8 @@ struct ConfigFileFormatTests {
     #expect(
       decoded.errors.map(\.description) == [
         "1:29: 'gaps.outer' must not be negative",
-        "3:11: 'layout.default' must be one of \"dwindle\", \"master\", \"tree\", \"scroll\"",
-        "6:16: 'layout.master.master-count' must be a whole number from 1",
+        "3:11: 'layout.default' must be one of \"dwindle\", \"bsp\", \"master-stack\", \"tree\", \"scroll\"",
+        "6:16: 'layout.master-stack.master-count' must be a whole number from 1",
         "9:9: Unknown command 'focuss' in 'mode.main.binding.alt-h'",
         "10:9: Unknown mode 'nowhere' in 'mode.main.binding.alt-x'",
         "16:1: Unknown key 'rule.titel'",
@@ -557,7 +587,7 @@ struct ConfigFileFormatTests {
       gaps = 4
       startup-commands = ["workspace 1"]
       [layout]
-      default = "master"
+      default = "master-stack"
       [mode.main.binding]
       alt-enter = "promote"
       alt-x = "close"
@@ -586,7 +616,7 @@ struct ConfigFileFormatTests {
         b = ["balance-sizes", "mode main"]
         [workspace."web dev"]
         layout = "tree"
-        [layout.master]
+        [layout.master-stack]
         master-size = "60%"
         [[rule]]
         app-name = "B"
@@ -611,7 +641,7 @@ struct ConfigFileFormatTests {
         [menu-bar.workspaces]
         multi-monitor = "visible"
 
-        [layout.master]
+        [layout.master-stack]
         master-size = "60%"
 
         [workspace."web dev"]
@@ -651,7 +681,7 @@ struct ConfigFileFormatTests {
         inner = 0  # over preset hitagi
         outer = 0  # over preset hitagi
 
-        [layout.master]
+        [layout.master-stack]
         master-position = "left"  # over preset hitagi
         new-window = "master"  # over preset hitagi
 
@@ -697,19 +727,23 @@ struct ConfigFileFormatTests {
     ("min-tile-width = 400", 1, 1, "Unknown key 'min-tile-width'"),
     (
       "[layout]\ndefault = \"spiral\"", 2, 11,
-      "'layout.default' must be one of \"dwindle\", \"master\", \"tree\", \"scroll\""
+      "'layout.default' must be one of \"dwindle\", \"bsp\", \"master-stack\", \"tree\", \"scroll\""
+    ),
+    (
+      "[layout.bsp]\nnew-window = \"first\"", 2, 14,
+      "'layout.bsp.new-window' must be one of \"after\", \"before\""
     ),
     (
       "[layout.tree]\norientation = \"diagonal\"", 2, 15,
       "'layout.tree.orientation' must be one of \"auto\", \"horizontal\", \"vertical\""
     ),
     (
-      "[layout.master]\nmaster-size = 0.5", 2, 15,
-      "'layout.master.master-size' must be a percentage from 5% to 95%, such as \"55%\""
+      "[layout.master-stack]\nmaster-size = 0.5", 2, 15,
+      "'layout.master-stack.master-size' must be a percentage from 5% to 95%, such as \"55%\""
     ),
     (
-      "[layout.master]\nmaster-count = 0", 2, 16,
-      "'layout.master.master-count' must be a whole number from 1"
+      "[layout.master-stack]\nmaster-count = 0", 2, 16,
+      "'layout.master-stack.master-count' must be a whole number from 1"
     ),
     ("[layout.spiral]", 1, 9, "Unknown key 'layout.spiral'"),
     (

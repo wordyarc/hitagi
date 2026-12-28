@@ -17,7 +17,8 @@ struct CodingTests {
         id: RequestID(rawValue: 3),
         commands: [
           .workspace(.relative(.next, wrapsAround: true)), .edit(.orientation([.vertical])),
-          .layout([.master]), .master(.size(.by(0.05))), .master(.count(.to(2))),
+          .layout([.masterStack, .bsp]), .masterStack(.size(.by(0.05))),
+          .masterStack(.count(.to(2))),
           .exec("open ."),
         ])),
     .mouseButtonChanged(isPressed: true, location: Point(x: 5, y: 6)),
@@ -36,7 +37,8 @@ struct CodingTests {
     let pattern = try TitlePattern("^Prefs")
     let config = gaplessConfig.with {
       $0.workspaces = [
-        WorkspaceSettings(name: "web", monitor: .secondary, isPersistent: true, layout: .master)
+        WorkspaceSettings(
+          name: "web", monitor: .secondary, isPersistent: true, layout: .masterStack)
       ]
       $0.windowRules = [
         WindowRule(bundleID: "com.example", titlePattern: pattern, actions: [.float])
@@ -70,6 +72,10 @@ struct CodingTests {
     (.noWindowToFocus(.tiling), "No tiled window to focus"),
     (.unknownMode("resize"), "Unknown mode 'resize'"),
     (.needsTiledWindow(command: "promote"), "'promote' needs a tiled window"),
+    (
+      .needsLayout(command: "master-size", layout: .masterStack, current: .bsp),
+      "'master-size' needs the master-stack layout; this workspace uses bsp"
+    ),
     (
       .needsLayout(command: "join-with", layout: .tree, current: .dwindle),
       "'join-with' needs the tree layout; this workspace uses dwindle"

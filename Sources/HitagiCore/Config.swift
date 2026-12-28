@@ -113,7 +113,8 @@ public struct TitlePattern: Hashable, Sendable, Codable {
 
 public enum LayoutKind: String, Hashable, Sendable, Codable, CaseIterable {
   case dwindle
-  case master
+  case bsp
+  case masterStack = "master-stack"
   case tree
   case scroll
 }
@@ -170,7 +171,11 @@ public struct LayoutSettings: Hashable, Sendable, Codable {
     public var placesNewWindowFirst: Bool
   }
 
-  public struct Master: Hashable, Sendable, Codable {
+  public struct BSP: Hashable, Sendable, Codable {
+    public var placesNewWindowFirst: Bool
+  }
+
+  public struct MasterStack: Hashable, Sendable, Codable {
     public var position: MasterPosition?
     public var size: Double
     public var count: Int
@@ -189,7 +194,8 @@ public struct LayoutSettings: Hashable, Sendable, Codable {
 
   public var defaultKind: LayoutKind
   public var dwindle: Dwindle
-  public var master: Master
+  public var bsp: BSP
+  public var masterStack: MasterStack
   public var tree: Tree
   public var scroll: Scroll
 }
@@ -241,7 +247,8 @@ extension Config {
     layout: LayoutSettings(
       defaultKind: .tree,
       dwindle: LayoutSettings.Dwindle(placesNewWindowFirst: false),
-      master: LayoutSettings.Master(
+      bsp: LayoutSettings.BSP(placesNewWindowFirst: false),
+      masterStack: LayoutSettings.MasterStack(
         position: nil, size: 0.5, count: 1, placesNewWindowInMaster: false),
       tree: LayoutSettings.Tree(orientation: nil, normalizes: false),
       scroll: LayoutSettings.Scroll(columnWidth: 0.5, presetColumnWidths: [0.5])

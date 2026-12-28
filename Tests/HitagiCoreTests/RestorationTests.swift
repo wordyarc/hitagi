@@ -37,6 +37,23 @@ struct RestorationTests {
     #expect(after.workspaces["1"]?.floating == [window(2)])
   }
 
+  @Test func restoringBSPKeepsSplitRatiosAndCollapsesMissingBranches() throws {
+    var before = CoreState.make(windows: [1, 2, 3, 4])
+    try before.run("layout bsp; orientation vertical; resize height +50; resize width +100")
+    let data = try JSONEncoder().encode(try #require(before.savedSession))
+    let session = try JSONDecoder().decode(SavedSession.self, from: data)
+    var after = CoreState.make()
+    after.send(.sessionRestored(session))
+    var partial = after
+    after.send(snapshot([4, 2, 1, 3]))
+    #expect(after.workspaces["1"]?.layout == before.workspaces["1"]?.layout)
+    #expect(after.frames(of: "1") == before.frames(of: "1"))
+    partial.send(snapshot([4, 1]))
+    #expect(partial.workspaces["1"]?.layoutKind == .bsp)
+    #expect(partial.tree() == "h[1 4]")
+    #expect(partial.frame(of: 4)?.width == 600)
+  }
+
   @Test func aRestoredWorkspaceGoesBackToItsReconnectedMonitor() throws {
     var before = CoreState.make(monitors: [mainMonitor, rightMonitor], windows: [1])
     try before.run("focus-monitor right")

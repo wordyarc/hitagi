@@ -40,7 +40,7 @@ For example, with the default preset and this file:
 ```toml
 gaps = 12
 
-[layout.master]
+[layout.master-stack]
 master-size = "60%"
 
 [layout.scroll]
@@ -54,8 +54,8 @@ alt-e = "unbind"
 | Setting | Defaults | `hitagi` preset | Your file | In use |
 | --- | --- | --- | --- | --- |
 | `gaps` | `0` | `8` | `12` | `12` |
-| `layout.master.master-position` | `"left"` | `"auto"` | — | `"auto"` |
-| `layout.master.master-size` | `"55%"` | — | `"60%"` | `"60%"` |
+| `layout.master-stack.master-position` | `"left"` | `"auto"` | — | `"auto"` |
+| `layout.master-stack.master-size` | `"55%"` | — | `"60%"` | `"60%"` |
 | `layout.scroll.preset-column-widths` | `["33.333%", "50%", "66.667%"]` | — | `["50%", "100%"]` | `["50%", "100%"]` |
 | `alt-e` in `main` | — | `"workspace E"` | `"unbind"` | unbound |
 | `alt-enter` in `main` | — | — | `"exec open -a Terminal"` | `"exec open -a Terminal"` |
@@ -66,9 +66,9 @@ Loading and reloading are described in [architecture.md](architecture.md#configu
 
 | `preset =` | `layout.default` | `gaps` | Modes | Other settings |
 | --- | --- | --- | --- | --- |
-| `"hitagi"` (default) | `"dwindle"` | `8` | `main`, `service` | `master.master-position = "auto"`, `master.new-window = "stack"`, `tree.normalize = true` |
+| `"hitagi"` (default) | `"dwindle"` | `8` | `main`, `service` | `master-stack.master-position = "auto"`, `master-stack.new-window = "stack"`, `tree.normalize = true` |
 | `"aerospace"` | `"tree"` | `0` | `main`, `service` | `tree.normalize = true` |
-| `"dwm"` | `"master"` | `0` | `main` | |
+| `"dwm"` | `"master-stack"` | `0` | `main` | |
 | `"hyprland"` | `"dwindle"` | `{ inner = 10, outer = 20 }` | `main` | |
 | `"i3"` | `"tree"` | `0` | `main`, `resize` | |
 | `"niri"` | `"scroll"` | `16` | `main` | |
@@ -144,17 +144,24 @@ has errors or Hitagi lacks the Accessibility permission, and a shield while Secu
 
 ### `[layout]`
 
-A layout's keys go in its own table and affect only that layout: `master.master-size` is `master-size`
-in `[layout.master]`.
+A layout's keys go in its own table and affect only that layout: `master-stack.master-size` is
+`master-size` in `[layout.master-stack]`.
+
+Both `dwindle` and `bsp` split the focused tile in half. `dwindle` uses the tile's longer side.
+`bsp` starts along the monitor's longer side and alternates axes down the branch, skipping splits
+whose other side has no visible windows. For example, on an ultrawide monitor the second split
+in `bsp` puts the windows one above the other even when the tile is wide. `move` in `bsp` swaps
+the window with its neighbor, keeping the split sizes and orientations.
 
 | Key | Values | Default |
 | --- | --- | --- |
-| `default` | `"dwindle"`, `"master"`, `"tree"`, `"scroll"` | `"dwindle"` |
+| `default` | `"dwindle"`, `"bsp"`, `"master-stack"`, `"tree"`, `"scroll"` | `"dwindle"` |
 | `dwindle.new-window` | new window `"after"` or `"before"` the focused one | `"after"` |
-| `master.master-position` | `"left"`, `"right"`, `"top"`, `"bottom"`, `"auto"` (left on wide monitors, top on tall ones) | `"left"` (`hitagi`: `"auto"`) |
-| `master.master-size` | the master area's share, `"5%"` to `"95%"` | `"55%"` |
-| `master.master-count` | windows in the master area, from 1 | `1` |
-| `master.new-window` | `"master"`: first in the master area; `"stack"`: last in the stack | `"master"` (`hitagi`: `"stack"`) |
+| `bsp.new-window` | new window `"after"` or `"before"` the focused one | `"after"` |
+| `master-stack.master-position` | `"left"`, `"right"`, `"top"`, `"bottom"`, `"auto"` (left on wide monitors, top on tall ones) | `"left"` (`hitagi`: `"auto"`) |
+| `master-stack.master-size` | the master area's share, `"5%"` to `"95%"` | `"55%"` |
+| `master-stack.master-count` | windows in the master area, from 1 | `1` |
+| `master-stack.new-window` | `"master"`: first in the master area; `"stack"`: last in the stack | `"master"` (`hitagi`: `"stack"`) |
 | `tree.orientation` | of a new tree: `"horizontal"`, `"vertical"`, `"auto"` (along the monitor's longer side) | `"auto"` |
 | `tree.normalize` | `true` normalizes the tree as AeroSpace does; `false` keeps containers as i3 does and allows `split` | `false` (`hitagi`: `true`) |
 | `scroll.column-width` | width of a new column, `"5%"` to `"100%"` | `"50%"` |
@@ -165,12 +172,12 @@ Column widths are shares of the monitor's width: two `"50%"` columns fill it.
 Some commands change a setting on the current workspace only:
 
 - `layout` changes its layout.
-- In `master`: `master-size`, `resize` and resizing a window with the mouse change the master area's
+- In `master-stack`: `master-size`, `resize` and resizing a window with the mouse change the master area's
   size, and `balance-sizes` returns it to `master-size`. `master-count` changes the number of windows
   in the master area, and `orientation` its position.
 
 The change lasts until you change the same setting in the config or the workspace is removed. The
-`master` changes also end when the workspace switches to another layout.
+`master-stack` changes also end when the workspace switches to another layout.
 
 ### `[workspace.<name>]`
 
@@ -178,7 +185,7 @@ The change lasts until you change the same setting in the config or the workspac
 | --- | --- | --- |
 | `monitor` | a number from 1, counting monitors from the left, then from the top; `"main"`; `"secondary"`: the first monitor in that order other than the main one; or part of the monitor's name, case ignored | none |
 | `persistent` | `true` keeps the workspace when it is empty | `false` |
-| `layout` | `"dwindle"`, `"master"`, `"tree"`, `"scroll"` | `default` from `[layout]` |
+| `layout` | `"dwindle"`, `"bsp"`, `"master-stack"`, `"tree"`, `"scroll"` | `default` from `[layout]` |
 
 A workspace assigned to a monitor opens on that monitor. If the monitor is disconnected, the workspace
 moves to the main monitor and returns when the monitor is reconnected. `hitagi-cli query monitors` lists
@@ -193,7 +200,7 @@ persistent = true
 
 [workspace.code]
 monitor = "built-in"
-layout = "master"
+layout = "master-stack"
 ```
 
 ### `[mode.<name>]`
@@ -280,7 +287,7 @@ the value after the current one, so a single value sets it.
 | --- | --- |
 | `<dir>` | `left`, `right`, `up` or `down` |
 | `<monitor>` | a `<dir>`, `next`, `prev`, or a monitor as in `[workspace.<name>]` |
-| `<layout>` | `dwindle`, `master`, `tree` or `scroll` |
+| `<layout>` | `dwindle`, `bsp`, `master-stack`, `tree` or `scroll` |
 | `<n>` | a number: `+N` or `-N` changes the value by N, `N` sets it |
 | `<toggle>` | `on`, `off` or `toggle`; `toggle` when omitted |
 
@@ -297,14 +304,14 @@ TOML value as a literal string: `alt-c = 'exec open -a "System Settings"'`.
 | `move <dir>` | move the window; at the monitor's edge, to the neighboring monitor |
 | `move next\|prev` | swap the window with the next or previous tile of the workspace |
 | `swap <dir>` | swap the window with its neighbor, also on the neighboring monitor |
-| `promote` | make the window the first tile (the master in `master`) |
+| `promote` | make the window the first tile (the master in `master-stack`) |
 | `float [<toggle>]` | float or tile the window |
 | `fullscreen [<toggle>]` | fill the monitor; this isn't macOS full screen |
 | `close` | close the window |
 | `layout <layout>…` | switch the workspace's layout |
-| `orientation horizontal\|vertical…` | switch the orientation of the window's split; in `master`, move the master area to the side or to the top or bottom; not in `scroll` |
+| `orientation horizontal\|vertical…` | switch the orientation of the window's split; in `master-stack`, move the master area to the side or to the top or bottom; not in `scroll` |
 | `resize width\|height\|smart\|smart-opposite <n>` | resize the window, in points; `smart` along its split, `smart-opposite` across it; in `scroll`, `width` and `smart` change the column's width |
-| `balance-sizes` | make the tiles equal; in `master`, also return the master area to `master-size`; in `scroll`, give every column `column-width` |
+| `balance-sizes` | make the tiles equal; in `master-stack`, also return the master area to `master-size`; in `scroll`, give every column `column-width` |
 | `workspace <name>\|next\|prev`, `workspace-back-and-forth` | switch workspaces; on the current one, return the focus to its window, for example after a click on the desktop |
 | `move-to-workspace <name>\|next\|prev` | move the window to a workspace |
 | `focus-monitor <monitor>`, `move-to-monitor <monitor>`, `move-workspace-to-monitor <monitor>` | focus a monitor, or move the window or the workspace to it |
@@ -313,7 +320,7 @@ TOML value as a literal string: `alt-c = 'exec open -a "System Settings"'`.
 | `reload-config` | reload the config |
 | `enable <toggle>` | resume or pause Hitagi; the argument is required |
 
-### `master` only
+### `master-stack` only
 
 | Command | Effect |
 | --- | --- |

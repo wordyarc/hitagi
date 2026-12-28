@@ -123,7 +123,7 @@ public struct Readiness: Hashable, Sendable {
 
 public struct Workspace: Hashable, Sendable {
   public let name: WorkspaceName
-  var tiling: Tiling
+  var layout: WorkspaceLayout
   public internal(set) var floating: [WindowID] = []
   public internal(set) var recentWindows: [WindowID] = []
   public internal(set) var fullscreenWindow: WindowID?
@@ -133,19 +133,19 @@ public struct Workspace: Hashable, Sendable {
   var ignoresAssignment = false
   var selectionDepth = 0
 
-  init(name: WorkspaceName, tiling: Tiling, monitor: MonitorID?) {
+  init(name: WorkspaceName, layout: WorkspaceLayout, monitor: MonitorID?) {
     self.name = name
-    self.tiling = tiling
+    self.layout = layout
     self.monitor = monitor
     homeMonitor = monitor
   }
 
-  var engine: any TilingEngine {
-    get { tiling.engine }
-    set { tiling.engine = newValue }
+  var engine: any LayoutEngine {
+    get { layout.engine }
+    set { layout.engine = newValue }
   }
 
-  public var layoutKind: LayoutKind { tiling.kind }
+  public var layoutKind: LayoutKind { layout.kind }
   public var windows: [WindowID] { engine.windows + floating }
   public var isEmpty: Bool { floating.isEmpty && engine.isEmpty }
 

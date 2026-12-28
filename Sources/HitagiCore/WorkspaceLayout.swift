@@ -1,7 +1,7 @@
-protocol TilingEngine: Hashable, Sendable, Codable {
+protocol LayoutEngine: Hashable, Sendable, Codable {
   var windows: [WindowID] { get }
   var isEmpty: Bool { get }
-  var tiling: Tiling { get }
+  var workspaceLayout: WorkspaceLayout { get }
   func contains(_ window: WindowID) -> Bool
   func arrangement(_ context: LayoutContext) -> Arrangement
   func neighbor(of window: WindowID, _ direction: Direction, context: LayoutContext) -> WindowID?
@@ -21,7 +21,7 @@ protocol TilingEngine: Hashable, Sendable, Codable {
   mutating func follow(_ previous: LayoutSettings, context: LayoutContext)
 }
 
-extension TilingEngine {
+extension LayoutEngine {
   func contains(_ window: WindowID) -> Bool {
     windows.contains(window)
   }
@@ -39,16 +39,18 @@ extension TilingEngine {
   mutating func follow(_ previous: LayoutSettings, context: LayoutContext) {}
 }
 
-enum Tiling: Hashable, Sendable, Codable {
+enum WorkspaceLayout: Hashable, Sendable, Codable {
   case dwindle(DwindleLayout)
-  case master(MasterLayout)
+  case bsp(BSPLayout)
+  case masterStack(MasterStackLayout)
   case tree(TreeLayout)
   case scroll(ScrollLayout)
 
   init(_ kind: LayoutKind, windows: [WindowID], context: LayoutContext) {
     switch kind {
     case .dwindle: self = .dwindle(DwindleLayout(windows: windows, context: context))
-    case .master: self = .master(MasterLayout(windows: windows))
+    case .bsp: self = .bsp(BSPLayout(windows: windows, context: context))
+    case .masterStack: self = .masterStack(MasterStackLayout(windows: windows))
     case .tree: self = .tree(TreeLayout(windows: windows, context: context))
     case .scroll: self = .scroll(ScrollLayout(windows: windows, context: context))
     }
@@ -57,23 +59,25 @@ enum Tiling: Hashable, Sendable, Codable {
   var kind: LayoutKind {
     switch self {
     case .dwindle: .dwindle
-    case .master: .master
+    case .bsp: .bsp
+    case .masterStack: .masterStack
     case .tree: .tree
     case .scroll: .scroll
     }
   }
 
-  var engine: any TilingEngine {
+  var engine: any LayoutEngine {
     get {
       switch self {
       case .dwindle(let layout): layout
-      case .master(let layout): layout
+      case .bsp(let layout): layout
+      case .masterStack(let layout): layout
       case .tree(let layout): layout
       case .scroll(let layout): layout
       }
     }
     set {
-      self = newValue.tiling
+      self = newValue.workspaceLayout
     }
   }
 }
@@ -81,42 +85,42 @@ enum Tiling: Hashable, Sendable, Codable {
 protocol LayoutCommand {
   var name: String { get }
   var isWorkspaceWide: Bool { get }
-  func apply(to tiling: inout Tiling, window: WindowID?, context: LayoutContext)
+  func apply(to layout: inout WorkspaceLayout, window: WindowID?, context: LayoutContext)
     throws(LayoutError) -> EditOutcome
 }
 
 extension LayoutEdit: LayoutCommand {
   var isWorkspaceWide: Bool { self == .balanceSizes }
 
-  func apply(to tiling: inout Tiling, window: WindowID?, context: LayoutContext)
+  func apply(to layout: inout WorkspaceLayout, window: WindowID?, context: LayoutContext)
     throws(LayoutError) -> EditOutcome
   {
-    try tiling.engine.apply(self, to: window, context: context)
+    try layout.engine.apply(self, to: window, context: context)
   }
 }
 
 extension TreeCommand: LayoutCommand {
   var isWorkspaceWide: Bool { self == .flatten }
 
-  func apply(to tiling: inout Tiling, window: WindowID?, context: LayoutContext)
+  func apply(to layout: inout WorkspaceLayout, window: WindowID?, context: LayoutContext)
     throws(LayoutError) -> EditOutcome
   {
-    guard case .tree(var layout) = tiling else { throw .needsLayout(.tree) }
-    let outcome = try layout.apply(self, to: window, context: context)
-    tiling = .tree(layout)
+    guard case .tree(var tree) = layout else { throw .needsLayout(.tree) }
+    let outcome = try tree.apply(self, to: window, context: context)
+    layout = .tree(tree)
     return outcome
   }
 }
 
-extension MasterCommand: LayoutCommand {
+extension MasterStackCommand: LayoutCommand {
   var isWorkspaceWide: Bool { true }
 
-  func apply(to tiling: inout Tiling, window: WindowID?, context: LayoutContext)
+  func apply(to layout: inout WorkspaceLayout, window: WindowID?, context: LayoutContext)
     throws(LayoutError) -> EditOutcome
   {
-    guard case .master(var layout) = tiling else { throw .needsLayout(.master) }
-    layout.apply(self, context: context)
-    tiling = .master(layout)
+    guard case .masterStack(var masterStack) = layout else { throw .needsLayout(.masterStack) }
+    masterStack.apply(self, context: context)
+    layout = .masterStack(masterStack)
     return .done
   }
 }
@@ -124,12 +128,12 @@ extension MasterCommand: LayoutCommand {
 extension ScrollCommand: LayoutCommand {
   var isWorkspaceWide: Bool { false }
 
-  func apply(to tiling: inout Tiling, window: WindowID?, context: LayoutContext)
+  func apply(to layout: inout WorkspaceLayout, window: WindowID?, context: LayoutContext)
     throws(LayoutError) -> EditOutcome
   {
-    guard case .scroll(var layout) = tiling else { throw .needsLayout(.scroll) }
-    let outcome = try layout.apply(self, to: window, context: context)
-    tiling = .scroll(layout)
+    guard case .scroll(var scroll) = layout else { throw .needsLayout(.scroll) }
+    let outcome = try scroll.apply(self, to: window, context: context)
+    layout = .scroll(scroll)
     return outcome
   }
 }
@@ -202,15 +206,16 @@ extension CoreState {
   mutating func switchLayout(of workspace: WorkspaceName, to kind: LayoutKind) {
     guard let space = workspaces[workspace], space.layoutKind != kind else { return }
     let context = layoutContext(for: workspace)
-    workspaces[workspace]?.tiling = Tiling(kind, windows: space.engine.windows, context: context)
+    workspaces[workspace]?.layout = WorkspaceLayout(
+      kind, windows: space.engine.windows, context: context)
     workspaces[workspace]?.selectionDepth = 0
   }
 
   mutating func arrangeLayouts() {
     for name in Array(workspaces.keys) {
-      guard case .scroll(var layout) = workspaces[name]?.tiling else { continue }
+      guard case .scroll(var layout) = workspaces[name]?.layout else { continue }
       layout.arrange(layoutContext(for: name))
-      workspaces[name]?.tiling = .scroll(layout)
+      workspaces[name]?.layout = .scroll(layout)
     }
   }
 }

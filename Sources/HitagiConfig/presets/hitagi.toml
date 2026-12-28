@@ -9,7 +9,7 @@ gaps = 8
 [layout]
 default = "dwindle"
 
-[layout.master]
+[layout.master-stack]
 master-position = "auto"
 new-window = "stack"
 
@@ -101,7 +101,8 @@ alt-shift-semicolon = "mode service"
 [mode.service.binding]
 escape = ["reload-config", "mode main"]
 d = ["layout dwindle", "mode main"]
-m = ["layout master", "mode main"]
+p = ["layout bsp", "mode main"]
+m = ["layout master-stack", "mode main"]
 t = ["layout tree", "mode main"]
 s = ["layout scroll", "mode main"]
 f = ["fullscreen", "mode main"]
