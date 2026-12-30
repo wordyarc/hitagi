@@ -72,12 +72,12 @@ guard UnixSocket.withSocketAddress(address, { connect(descriptor, $0, $1) }) == 
 }
 
 do {
-  writeAll(Frame.encode(try JSONEncoder().encode(request)), to: descriptor)
+  writeAll(IPCFrame.encode(try JSONEncoder().encode(request)), to: descriptor)
 } catch {
   fail("cannot encode the request: \(error)")
 }
 
-var decoder = FrameDecoder()
+var decoder = IPCFrameDecoder()
 var buffer = [UInt8](repeating: 0, count: 64 * 1024)
 while true {
   do {

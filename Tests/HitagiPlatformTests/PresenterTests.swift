@@ -6,7 +6,7 @@ import Testing
 @MainActor
 struct PresenterTests {
   @Test func skipsIntermediateFramesAndComparesWithTheLastDisplayedFrame() {
-    let latency = LatencyMonitor()
+    let latency = LatencyRecorder()
     let presenter = Presenter(overlays: nil, latency: latency)
     var shown: [WorkspaceName] = []
     presenter.onStatusChange = { shown.append($0.workspace) }

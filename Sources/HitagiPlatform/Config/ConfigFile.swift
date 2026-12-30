@@ -51,8 +51,8 @@ struct ConfigFile: Sendable {
       ?? URL(filePath: "/System/Applications/TextEdit.app", directoryHint: .isDirectory)
   }
 
-  func read() -> ConfigFiles {
-    let contents: ConfigFiles.Contents
+  func read() -> ConfigSources {
+    let contents: ConfigSources.Contents
     do {
       contents = .data(try Data(contentsOf: url))
     } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
@@ -60,7 +60,7 @@ struct ConfigFile: Sendable {
     } catch {
       contents = .unreadable(error.localizedDescription)
     }
-    return ConfigFiles(contents: contents, presets: readPresets())
+    return ConfigSources(contents: contents, presets: readPresets())
   }
 
   func preset(named name: String) -> String? {
@@ -79,8 +79,8 @@ struct ConfigFile: Sendable {
     return presets
   }
 
-  func load(_ files: ConfigFiles) -> ConfigLoad {
-    files.load(path: displayPath, presetsDirectory: display(presetsDirectory))
+  func load(_ sources: ConfigSources) -> ConfigLoad {
+    sources.load(path: displayPath, presetsDirectory: display(presetsDirectory))
   }
 
   private func display(_ url: URL) -> String {

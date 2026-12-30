@@ -5,14 +5,14 @@ import HitagiCore
 final class Overlays {
   private let covers: ParkingCovers
   private let tabBars: TabBars
-  private let selection: SelectionOutlineWindow
+  private let selection: SelectionOutlineOverlay
   private var observer: (any NSObjectProtocol)?
 
   init(onSelectTab: @escaping @MainActor (WindowID) -> Void) {
     let onScreen = OnScreenWindows()
     covers = ParkingCovers(onScreen: onScreen)
     tabBars = TabBars(onScreen: onScreen, onSelect: onSelectTab)
-    selection = SelectionOutlineWindow(onScreen: onScreen)
+    selection = SelectionOutlineOverlay(onScreen: onScreen)
   }
 
   func start() {

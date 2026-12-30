@@ -60,9 +60,9 @@ struct MouseInputTests {
 
   private func observeOnly() -> InputMonitor {
     InputMonitor(
-      inbox: inbox, carbon: nil, latency: LatencyMonitor(),
+      inbox: inbox, carbon: nil, latency: LatencyRecorder(),
       makeMouseTap: { [factory] _, _ in factory.makeTap() },
-      makeTap: { _, _ in
+      makeKeyboardTap: { _, _ in
         Issue.record("Unexpected keyboard tap in observe-only mode")
         return nil
       })
@@ -91,8 +91,8 @@ struct MouseInputTests {
     factory.next.withLock { $0 = tap }
     let input = observeOnly()
     input.startMouse { _ in Issue.record("Unexpected fallback") }
-    input.configure(useTap: true)
-    input.check()
+    input.configure(useKeyboardTap: true)
+    input.checkTaps()
     await settle(input)
     #expect(tap.isEnabled)
     let ownPID = Int64(getpid())
@@ -110,14 +110,14 @@ struct MouseInputTests {
   @Test func mouseSurvivesSwitchingTheKeyboardToCarbon() async {
     let keyboard = TestTap()
     let input = InputMonitor(
-      inbox: inbox, carbon: HotkeyCenter(), latency: LatencyMonitor(),
-      makeMouseTap: { [tap] _, _ in tap }, makeTap: { _, _ in keyboard })
-    input.configure(useTap: true)
+      inbox: inbox, carbon: CarbonHotkeys(), latency: LatencyRecorder(),
+      makeMouseTap: { [tap] _, _ in tap }, makeKeyboardTap: { _, _ in keyboard })
+    input.configure(useKeyboardTap: true)
     input.startMouse { _ in Issue.record("Unexpected fallback") }
     await settle(input)
     #expect(keyboard.isEnabled && tap.isEnabled)
     await input.mouseFromTap(.leftMouseDown, location: down, target: 0)
-    input.configure(useTap: false)
+    input.configure(useKeyboardTap: false)
     await input.mouseFromTap(.leftMouseUp, location: up, target: 0)
     #expect(!keyboard.isEnabled && tap.isEnabled)
     expectClick()
@@ -133,7 +133,7 @@ struct MouseInputTests {
     input.mouseFromAppKit(isPressed: true, location: down)
     await settle(input)
     factory.next.withLock { $0 = tap }
-    await input.checkMouse { nil }
+    await input.checkMouseTap { nil }
     input.mouseFromAppKit(isPressed: false, location: down)
     await input.mouseFromTap(.leftMouseUp, location: up, target: 0)
     expectClick()
@@ -147,7 +147,7 @@ struct MouseInputTests {
     input.startMouse { _ in Issue.record("Unexpected fallback") }
     await input.mouseFromTap(.leftMouseDown, location: down, target: 0)
     tap.state.withLock { $0.enabled = false }
-    await input.checkMouse { [up] in up }
+    await input.checkMouseTap { [up] in up }
     #expect(tap.isEnabled)
     await input.mouseFromTap(.leftMouseUp, location: down, target: 0)
     expectClick()
@@ -164,14 +164,14 @@ struct MouseInputTests {
       $0.enabled = false
       $0.canEnable = false
     }
-    await input.checkMouse { nil }
+    await input.checkMouseTap { nil }
     #expect(tap.state.withLock { $0.invalidations } == 1)
     input.mouseFromAppKit(isPressed: false, location: up)
     await settle(input)
     expectClick()
     let replacement = TestTap()
     factory.next.withLock { $0 = replacement }
-    input.check()
+    input.checkTaps()
     await settle(input)
     #expect(replacement.isEnabled)
     await stop(input)
@@ -183,7 +183,7 @@ struct MouseInputTests {
 @Suite(.timeLimit(.minutes(1)))
 struct EventTapTests {
   private let inbox = EventInbox()
-  private let latency = LatencyMonitor()
+  private let latency = LatencyRecorder()
   private let first = TestTap()
   private let factory = TapFactory()
   private let input: InputMonitor
@@ -193,12 +193,12 @@ struct EventTapTests {
     _ = reduce(&state, .configLoaded(.default))
     inbox.install(InputBindings(state), completing: 0)
     input = InputMonitor(
-      inbox: inbox, carbon: HotkeyCenter(), latency: latency,
-      makeTap: { [factory] _, _ in
+      inbox: inbox, carbon: CarbonHotkeys(), latency: latency,
+      makeKeyboardTap: { [factory] _, _ in
         factory.makeTap()
       })
     factory.next.withLock { $0 = first }
-    input.configure(useTap: true)
+    input.configure(useKeyboardTap: true)
     await settle(input)
   }
 
@@ -216,11 +216,11 @@ struct EventTapTests {
   func notificationReenablesTheTapImmediately(reason: CGEventType) async {
     #expect(recoveries == 0)
     first.state.withLock { $0.enabled = false }
-    await input.tapDisabled(by: reason)
+    await input.keyboardTapDisabled(by: reason)
     #expect(first.isEnabled)
     #expect(inbox.carbonKeys.isEmpty)
     #expect(recoveries == 1)
-    input.check()
+    input.checkTaps()
     await settle(input)
     #expect(first.state.withLock { $0.attempts } == 2)
     #expect(recoveries == 1)
@@ -235,7 +235,7 @@ struct EventTapTests {
       $0.enabled = false
       $0.canEnable = false
     }
-    input.check()
+    input.checkTaps()
     await settle(input)
     #expect(first.state.withLock { $0.invalidations } == 1)
     #expect(replacement.isEnabled)
@@ -250,7 +250,7 @@ struct EventTapTests {
       $0.enabled = false
       $0.canEnable = false
     }
-    await input.tapDisabled(by: .tapDisabledByTimeout)
+    await input.keyboardTapDisabled(by: .tapDisabledByTimeout)
     let key = Hotkey(.option, .digit2)
     #expect(inbox.carbonKeys.contains(key))
     #expect(!inbox.press(key, from: .tap, delay: 0))
@@ -258,12 +258,12 @@ struct EventTapTests {
     let broken = TestTap()
     broken.state.withLock { $0.canEnable = false }
     factory.next.withLock { $0 = broken }
-    input.check()
+    input.checkTaps()
     await settle(input)
     #expect(broken.state.withLock { $0.invalidations } == 1)
     #expect(recoveries == 0)
     factory.next.withLock { $0 = TestTap() }
-    input.check()
+    input.checkTaps()
     await settle(input)
     #expect(recoveries == 1)
     #expect(!inbox.press(key, from: .carbon, delay: 0))
@@ -277,15 +277,15 @@ struct EventTapTests {
       $0.enabled = false
       $0.canEnable = false
     }
-    await input.tapDisabled(by: .tapDisabledByTimeout)
-    input.configure(useTap: false)
+    await input.keyboardTapDisabled(by: .tapDisabledByTimeout)
+    input.configure(useKeyboardTap: false)
     let replacement = TestTap()
     factory.next.withLock { $0 = replacement }
-    input.check()
-    await input.tapDisabled(by: .tapDisabledByTimeout)
+    input.checkTaps()
+    await input.keyboardTapDisabled(by: .tapDisabledByTimeout)
     #expect(!replacement.isEnabled)
     #expect(!inbox.carbonKeys.isEmpty)
-    input.configure(useTap: true)
+    input.configure(useKeyboardTap: true)
     await settle(input)
     #expect(replacement.isEnabled)
     #expect(recoveries == 0)
@@ -303,7 +303,7 @@ struct EventTapTests {
     await settle(input)
     #expect(first.isEnabled)
     #expect(await !input.acceptsEvent(sentAt: sent, now: sent + 1))
-    await input.tapDisabled(by: .tapDisabledByTimeout)
+    await input.keyboardTapDisabled(by: .tapDisabledByTimeout)
     #expect(recoveries == 1)
     let fresh = uptimeNanoseconds()
     #expect(await input.acceptsEvent(sentAt: fresh, now: fresh + 1))

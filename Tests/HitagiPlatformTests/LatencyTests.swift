@@ -99,15 +99,15 @@ struct LatencyTests {
   }
 
   @Test func retiringTwoWorkersCancelsTheirSharedTraceOnce() {
-    let monitor = LatencyMonitor()
+    let recorder = LatencyRecorder()
     let trace = LatencyTrace(id: 1, start: uptimeNanoseconds())
-    monitor.begin(trace, workers: 3)
-    monitor.cancel([trace])
-    monitor.cancel([trace])
-    monitor.finish([trace])
-    #expect(monitor.summaries(resetting: true) == [LatencySummary(stage: .dropped, count: 1)])
-    monitor.finish([trace])
-    #expect(monitor.summaries(resetting: false).isEmpty)
+    recorder.begin(trace, workers: 3)
+    recorder.cancel([trace])
+    recorder.cancel([trace])
+    recorder.finish([trace])
+    #expect(recorder.summaries(resetting: true) == [LatencySummary(stage: .dropped, count: 1)])
+    recorder.finish([trace])
+    #expect(recorder.summaries(resetting: false).isEmpty)
   }
 
   @Test func lostMeasurementsAreCountsWithoutPercentiles() throws {
@@ -126,22 +126,22 @@ struct LatencyTests {
   }
 
   @Test func monitorResetsOnRequest() {
-    let monitor = LatencyMonitor()
-    monitor.record(.hotkey, 2_000_000)
-    #expect(monitor.summaries(resetting: true).map(\.stage) == [.hotkey])
-    #expect(monitor.summaries(resetting: false).isEmpty)
+    let recorder = LatencyRecorder()
+    recorder.record(.hotkey, 2_000_000)
+    #expect(recorder.summaries(resetting: true).map(\.stage) == [.hotkey])
+    #expect(recorder.summaries(resetting: false).isEmpty)
   }
 
   @Test func deliveryIsAttributedToTheSourceAtPressTime() {
-    let monitor = LatencyMonitor()
+    let recorder = LatencyRecorder()
     let key = Hotkey(.option, .digit2)
-    monitor.record(KeyPress(hotkey: key, source: .tap, received: 100, delay: 10))
-    monitor.record(KeyPress(hotkey: key, source: .carbon, received: 200, delay: 80))
-    let samples = monitor.summaries(resetting: true)
+    recorder.record(KeyPress(hotkey: key, source: .tap, received: 100, delay: 10))
+    recorder.record(KeyPress(hotkey: key, source: .carbon, received: 200, delay: 80))
+    let samples = recorder.summaries(resetting: true)
     #expect(samples.first { $0.stage == .hotkey }?.count == 2)
     #expect(samples.first { $0.stage == .tap }?.max == 10)
     #expect(samples.first { $0.stage == .carbon }?.p50 == 80)
-    #expect(monitor.summaries(resetting: false).isEmpty)
+    #expect(recorder.summaries(resetting: false).isEmpty)
   }
 
   @Test func reportHasARowAndALegendLineForEveryStage() throws {

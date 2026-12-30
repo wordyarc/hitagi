@@ -4,7 +4,7 @@ import HitagiCore
 private let hotkeySignature: OSType = 0x6869_7461
 
 @MainActor
-final class HotkeyCenter {
+final class CarbonHotkeys {
   private struct Registration {
     let id: UInt32
     let reference: EventHotKeyRef
@@ -92,10 +92,10 @@ final class HotkeyCenter {
         }
         let sent = GetEventTime(event)
         let delay = sent > 0 ? max(0, GetCurrentEventTime() - sent) : 0
-        let center = Unmanaged<HotkeyCenter>.fromOpaque(context).takeUnretainedValue()
+        let hotkeys = Unmanaged<CarbonHotkeys>.fromOpaque(context).takeUnretainedValue()
         let registration = id.id
         MainActor.assumeIsolated {
-          center.fire(registration, delay: UInt64(delay * 1_000_000_000))
+          hotkeys.fire(registration, delay: UInt64(delay * 1_000_000_000))
         }
         return noErr
       },

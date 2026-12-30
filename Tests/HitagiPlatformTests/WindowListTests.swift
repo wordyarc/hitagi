@@ -51,11 +51,11 @@ struct WindowListReconcilerTests {
   let own = ProcessID(rawValue: 1)
   let app = ProcessID(rawValue: 7)
 
-  func entry(_ id: UInt32, pid: ProcessID? = nil, layer: Int = 0, isOnScreen: Bool = true)
+  func entry(_ id: UInt32, pid: ProcessID? = nil, level: Int = 0, isOnScreen: Bool = true)
     -> WindowListEntry
   {
     WindowListEntry(
-      id: WindowID(rawValue: id), pid: pid ?? app, layer: layer, isOnScreen: isOnScreen)
+      id: WindowID(rawValue: id), pid: pid ?? app, level: level, isOnScreen: isOnScreen)
   }
 
   @Test func knownWindowsMissingFromTheListVanished() {
@@ -71,7 +71,7 @@ struct WindowListReconcilerTests {
     var reconciler = WindowListReconciler()
     reconciler.noteReported([WindowID(rawValue: 1)])
     let entries = [
-      entry(1), entry(2), entry(3, pid: ProcessID(rawValue: 9)), entry(4, layer: 25),
+      entry(1), entry(2), entry(3, pid: ProcessID(rawValue: 9)), entry(4, level: 25),
       entry(5, isOnScreen: false), entry(6, pid: own),
     ]
     let first = reconciler.reconcile(known: [], shown: [], entries: entries, ownPID: own)

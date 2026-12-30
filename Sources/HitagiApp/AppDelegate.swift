@@ -16,7 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     return image
   }()
 
-  private let driver: CoreDriver
+  private let windowManager: WindowManager
   private let observesOnly: Bool
   private var statusItem: NSStatusItem?
   private let menu = NSMenu()
@@ -35,8 +35,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private var signalSources: [any DispatchSourceSignal] = []
   private var status: Status?
 
-  init(options: CoreDriver.Options) {
-    driver = CoreDriver(options: options)
+  init(options: WindowManager.Options) {
+    windowManager = WindowManager(options: options)
     observesOnly = options.observesOnly
   }
 
@@ -87,22 +87,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     statusItem = item
     render()
 
-    driver.onStatusChange = { [weak self] status in
+    windowManager.onStatusChange = { [weak self] status in
       self?.status = status
       self?.render()
     }
     installSignalHandlers()
-    driver.start()
+    windowManager.start()
   }
 
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-    driver.terminate { NSApp.reply(toApplicationShouldTerminate: true) }
+    windowManager.terminate { NSApp.reply(toApplicationShouldTerminate: true) }
     return .terminateLater
   }
 
   func menuNeedsUpdate(_ menu: NSMenu) {
     let editor = FileManager.default.displayName(
-      atPath: driver.configEditor.path(percentEncoded: false))
+      atPath: windowManager.configEditor.path(percentEncoded: false))
     openConfigItem.title = "Open Config in \(editor)"
     launchAtLoginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
     renderWorkspaceItems()
@@ -111,7 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   @objc private func openConfig() {
     Task {
       do {
-        try await driver.openConfig()
+        try await windowManager.openConfig()
       } catch {
         NSApp.activate()
         NSAlert(error: error).runModal()
@@ -137,12 +137,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   @objc private func reloadConfig() {
-    driver.send([.reloadConfig])
+    windowManager.send([.reloadConfig])
   }
 
   @objc private func togglePause() {
     guard let status else { return }
-    driver.send([.enable(status.isEnabled ? .off : .on)])
+    windowManager.send([.enable(status.isEnabled ? .off : .on)])
   }
 
   @objc private func openAccessibilitySettings() {
@@ -151,7 +151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   @objc private func focusWorkspace(_ sender: NSMenuItem) {
     guard let name = sender.representedObject as? WorkspaceName else { return }
-    driver.send([.workspace(.name(name))])
+    windowManager.send([.workspace(.name(name))])
   }
 
   private func render() {
@@ -214,7 +214,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       menu.removeItem(item)
     }
     workspaceItems = []
-    let monitors = driver.monitorStatuses.filter { !$0.workspaces.isEmpty }
+    let monitors = windowManager.monitorStatuses.filter { !$0.workspaces.isEmpty }
     let canSwitch = status.map { $0.isEnabled && $0.isAccessibilityGranted } ?? false
     for monitor in monitors {
       workspaceItems.append(.sectionHeader(title: monitors.count > 1 ? monitor.name : "Workspaces"))

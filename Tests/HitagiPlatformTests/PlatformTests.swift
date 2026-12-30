@@ -78,7 +78,7 @@ struct WindowListTests {
     #expect(
       WindowList.entry(info)
         == WindowListEntry(
-          id: WindowID(rawValue: 42), pid: ProcessID(rawValue: 300), layer: 0, isOnScreen: true))
+          id: WindowID(rawValue: 42), pid: ProcessID(rawValue: 300), level: 0, isOnScreen: true))
   }
 
   @Test func offscreenIsTheDefault() {

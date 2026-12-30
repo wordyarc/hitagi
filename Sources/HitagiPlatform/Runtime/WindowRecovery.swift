@@ -39,13 +39,14 @@ public enum WindowRecovery {
     signal(SIGHUP, SIG_IGN)
     _ = try? FileHandle.standardInput.readToEnd()
     let monitors = Screens.monitors()
-    let assistiveTechnologyActive = NSWorkspace.shared.usesAssistiveTechnology
+    let isAssistiveTechnologyActive = NSWorkspace.shared.usesAssistiveTechnology
     let pids = NSWorkspace.shared.runningApplications
       .filter { $0.activationPolicy != .prohibited && $0.processIdentifier != getpid() }
       .map(\.processIdentifier)
     let done = DispatchSemaphore(value: 0)
     Thread {
-      recover(windowsOf: pids, on: monitors, assistiveTechnologyActive: assistiveTechnologyActive)
+      recover(
+        windowsOf: pids, on: monitors, isAssistiveTechnologyActive: isAssistiveTechnologyActive)
       done.signal()
     }.start()
     if done.wait(timeout: .now() + deadline) == .timedOut {
@@ -57,7 +58,9 @@ public enum WindowRecovery {
   static func recoveryFrame(for frame: Rect, on monitors: [Monitor], index: Int) -> Rect? {
     guard frame.width > 0, frame.height > 0,
       !monitors.contains(where: { isVisible(frame, on: $0.frame) }),
-      let monitor = monitors.min(by: { distance(frame, $0.frame) < distance(frame, $1.frame) })
+      let monitor = monitors.min(by: {
+        squaredDistance(from: frame, to: $0.frame) < squaredDistance(from: frame, to: $1.frame)
+      })
     else { return nil }
     let area = monitor.visibleFrame
     let x = (Double(index) * cascadeStep).truncatingRemainder(dividingBy: max(area.width / 3, 1))
@@ -68,14 +71,14 @@ public enum WindowRecovery {
   }
 
   private static func recover(
-    windowsOf pids: [pid_t], on monitors: [Monitor], assistiveTechnologyActive: Bool
+    windowsOf pids: [pid_t], on monitors: [Monitor], isAssistiveTechnologyActive: Bool
   ) {
     var index = 0
     for pid in pids {
       let application = AXUIElementCreateApplication(pid)
       AXUIElementSetMessagingTimeout(application, AX.messagingTimeout)
       guard let listed = try? application.value(of: kAXWindowsAttribute) else { continue }
-      var enhancedUI = EnhancedUI(assistiveTechnologyActive: assistiveTechnologyActive)
+      var enhancedUI = EnhancedUI(isAssistiveTechnologyActive: isAssistiveTechnologyActive)
       for window in AX.elements(listed) {
         guard
           let values = try? window.values(of: [
@@ -109,7 +112,7 @@ public enum WindowRecovery {
       && height >= min(frame.height, minimumVisibleLength)
   }
 
-  private static func distance(_ frame: Rect, _ screen: Rect) -> Double {
+  private static func squaredDistance(from frame: Rect, to screen: Rect) -> Double {
     let dx = max(screen.minX - frame.maxX, 0, frame.minX - screen.maxX)
     let dy = max(screen.minY - frame.maxY, 0, frame.minY - screen.maxY)
     return dx * dx + dy * dy

@@ -56,7 +56,7 @@ public struct IPCResponse: Codable, Hashable, Sendable {
   }
 }
 
-public enum Frame {
+public enum IPCFrame {
   public static let maximumLength = 1 << 20
 
   public static func encode(_ payload: Data) -> Data {
@@ -66,7 +66,7 @@ public enum Frame {
   }
 }
 
-public struct FrameDecoder: Sendable {
+public struct IPCFrameDecoder: Sendable {
   public struct TooLarge: Error, Hashable, Sendable {
     public let length: Int
   }
@@ -87,7 +87,7 @@ public struct FrameDecoder: Sendable {
   public mutating func next() throws(TooLarge) -> Data? {
     guard buffer.count - offset >= 4 else { return nil }
     let length = buffer[offset..<offset + 4].reduce(0) { $0 << 8 | Int($1) }
-    guard length <= Frame.maximumLength else { throw TooLarge(length: length) }
+    guard length <= IPCFrame.maximumLength else { throw TooLarge(length: length) }
     let start = offset + 4
     guard buffer.count - start >= length else { return nil }
     offset = start + length

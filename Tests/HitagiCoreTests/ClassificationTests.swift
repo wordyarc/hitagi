@@ -14,13 +14,13 @@ struct ClassificationTests {
 
   func reported(
     role: String = "AXWindow", subrole: String = "AXStandardWindow", isMinimized: Bool = false,
-    isFullscreen: Bool = false, isModal: Bool = false, isFullscreenButtonEnabled: Bool = true,
+    isNativeFullscreen: Bool = false, isModal: Bool = false, isFullscreenButtonEnabled: Bool = true,
     hasButtons: Bool = true
   ) -> WindowInfo {
     WindowInfo(
       id: window(1), pid: pid, role: role, subrole: subrole,
       frame: Rect(x: 0, y: 0, width: 300, height: 200), isMinimized: isMinimized,
-      isFullscreen: isFullscreen, isModal: isModal,
+      isNativeFullscreen: isNativeFullscreen, isModal: isModal,
       isFullscreenButtonEnabled: isFullscreenButtonEnabled, hasButtons: hasButtons)
   }
 
@@ -64,7 +64,8 @@ struct ClassificationTests {
   }
 
   @Test func nativeFullscreenWindowsTileThoughTheirButtonsAreDisabled() {
-    #expect(kind(of: reported(isFullscreen: true, isFullscreenButtonEnabled: false)) == .tiling)
+    #expect(
+      kind(of: reported(isNativeFullscreen: true, isFullscreenButtonEnabled: false)) == .tiling)
   }
 
   @Test func minimizedWindowsReportedAsDialogsTile() {

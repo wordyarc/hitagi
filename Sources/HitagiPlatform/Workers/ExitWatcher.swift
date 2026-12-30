@@ -1,7 +1,7 @@
 import Dispatch
 import HitagiCore
 
-final class ExitWatch {
+final class ExitWatcher {
   private let source: any DispatchSourceProcess
 
   init(_ pid: ProcessID, onExit: @escaping @MainActor @Sendable () -> Void) {

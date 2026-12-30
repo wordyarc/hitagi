@@ -2,29 +2,29 @@ import AppKit
 import HitagiCore
 
 @MainActor
-final class WorkerPool {
+final class WorkerRegistry {
   private let inbox: EventInbox
   nonisolated let focusRevisions: FocusRevisions
-  nonisolated let latency: LatencyMonitor
+  nonisolated let latency: LatencyRecorder
   nonisolated let axQueue: DispatchSerialQueue
-  nonisolated let isReadOnly: Bool
+  nonisolated let observesOnly: Bool
   private var workers: [ProcessID: AppWorker] = [:]
-  private var exitWatches: [ProcessID: ExitWatch] = [:]
-  private var accessibilityObservations: [NSKeyValueObservation] = []
-  private var assistiveTechnologyActive = false
+  private var exitWatchers: [ProcessID: ExitWatcher] = [:]
+  private var assistiveTechnologyObservations: [NSKeyValueObservation] = []
+  private var isAssistiveTechnologyActive = false
   private let stopping = DispatchGroup()
   private var isClosed = false
   private(set) var isRunning = false
 
   init(
-    inbox: EventInbox, focusRevisions: FocusRevisions, latency: LatencyMonitor,
-    axQueue: DispatchSerialQueue, isReadOnly: Bool
+    inbox: EventInbox, focusRevisions: FocusRevisions, latency: LatencyRecorder,
+    axQueue: DispatchSerialQueue, observesOnly: Bool
   ) {
     self.inbox = inbox
     self.focusRevisions = focusRevisions
     self.latency = latency
     self.axQueue = axQueue
-    self.isReadOnly = isReadOnly
+    self.observesOnly = observesOnly
   }
 
   func accessibilityChanged(_ granted: Bool) {
@@ -37,9 +37,9 @@ final class WorkerPool {
   private func start() {
     guard !isRunning, !isClosed else { return }
     isRunning = true
-    if !isReadOnly {
+    if !observesOnly {
       let keys = [\NSWorkspace.isVoiceOverEnabled, \.isSwitchControlEnabled]
-      accessibilityObservations = keys.map { key in
+      assistiveTechnologyObservations = keys.map { key in
         NSWorkspace.shared.observe(key) { @Sendable [weak self] _, _ in
           DispatchQueue.main.async { self?.updateAssistiveTechnology() }
         }
@@ -51,14 +51,14 @@ final class WorkerPool {
     }
     if let frontmost = NSWorkspace.shared.frontmostApplication {
       workers[ProcessID(rawValue: frontmost.processIdentifier)]?.reportActivation(
-        stamp: focusRevisions.lastApplied)
+        afterRevision: focusRevisions.lastApplied)
     }
   }
 
   private func updateAssistiveTechnology() {
     let active = NSWorkspace.shared.usesAssistiveTechnology
-    guard active != assistiveTechnologyActive else { return }
-    assistiveTechnologyActive = active
+    guard active != isAssistiveTechnologyActive else { return }
+    isAssistiveTechnologyActive = active
     for worker in workers.values {
       worker.setAssistiveTechnologyActive(active)
     }
@@ -78,17 +78,17 @@ final class WorkerPool {
 
   private func stop() {
     isRunning = false
-    accessibilityObservations = []
+    assistiveTechnologyObservations = []
     for worker in workers.values {
       retire(worker)
     }
     workers = [:]
-    exitWatches = [:]
+    exitWatchers = [:]
   }
 
   func prepareToClose() {
     isClosed = true
-    exitWatches = [:]
+    exitWatchers = [:]
   }
 
   func close(then completion: @escaping @MainActor @Sendable () -> Void) {
@@ -107,14 +107,14 @@ final class WorkerPool {
       inbox.post(.appLaunched(App(app)))
       startWorker(for: app)
     case .terminated(let pid):
-      exitWatches[pid] = nil
+      exitWatchers[pid] = nil
       if let worker = workers.removeValue(forKey: pid) { retire(worker) }
       inbox.post(.appTerminated(pid))
     case .activated(let pid):
       if workers[pid] == nil {
         adopt(pid)
       }
-      workers[pid]?.reportActivation(stamp: focusRevisions.lastApplied)
+      workers[pid]?.reportActivation(afterRevision: focusRevisions.lastApplied)
     }
   }
 
@@ -134,13 +134,13 @@ final class WorkerPool {
       eventInbox: inbox,
       focusRevisions: focusRevisions,
       latency: latency,
-      isReadOnly: isReadOnly,
-      assistiveTechnologyActive: assistiveTechnologyActive
+      observesOnly: observesOnly,
+      isAssistiveTechnologyActive: isAssistiveTechnologyActive
     )
     workers[pid] = worker
     inbox.post(.attach(worker))
     worker.start()
-    exitWatches[pid] = ExitWatch(pid) { [weak self, weak worker] in
+    exitWatchers[pid] = ExitWatcher(pid) { [weak self, weak worker] in
       guard let self, let worker, workers[pid] === worker else { return }
       handle(.terminated(pid))
     }
@@ -156,13 +156,13 @@ extension AppWorker: WorkerTarget {}
 
 struct WorkerRouter {
   private static let initialFocusTimeout: UInt64 = 1_000_000_000
-  private let pool: WorkerPool
+  private let registry: WorkerRegistry
   private var workers: [ProcessID: any WorkerTarget] = [:]
   private var initialFocusDeadline: UInt64 = .max
   private(set) var isRunning = false
 
-  init(pool: WorkerPool) {
-    self.pool = pool
+  init(registry: WorkerRegistry) {
+    self.registry = registry
   }
 
   private var adoptsSystemFocus: Bool {
@@ -201,7 +201,7 @@ struct WorkerRouter {
     if let worker = workers[pid] {
       worker.submit([.snapshot], trace: nil)
     } else {
-      DispatchQueue.main.async { [pool] in pool.adopt(pid) }
+      DispatchQueue.main.async { [registry] in registry.adopt(pid) }
     }
   }
 
@@ -210,7 +210,7 @@ struct WorkerRouter {
   }
 
   func deliver(_ effects: [ProcessID: [AppEffect]], trace: LatencyTrace?) {
-    let focusRevisions = pool.focusRevisions
+    let focusRevisions = registry.focusRevisions
     var batches: [(any WorkerTarget, [AppEffect])] = []
     for (pid, effects) in effects.sorted(by: { $0.key < $1.key }) {
       let worker = workers[pid]
@@ -223,7 +223,7 @@ struct WorkerRouter {
             continue
           }
         }
-        if pool.isReadOnly {
+        if registry.observesOnly {
           Diagnostics.driver.debug("Would apply \(String(describing: effect), privacy: .public)")
         }
         submitted.append(effect)
@@ -233,7 +233,7 @@ struct WorkerRouter {
       }
     }
     if let trace, !batches.isEmpty {
-      pool.latency.begin(trace, workers: batches.count)
+      registry.latency.begin(trace, workers: batches.count)
     }
     for (worker, effects) in batches {
       worker.submit(effects, trace: trace)
@@ -241,13 +241,13 @@ struct WorkerRouter {
   }
 
   func releaseFocus(_ revision: Revision) {
-    let focusRevisions = pool.focusRevisions
+    let focusRevisions = registry.focusRevisions
     focusRevisions.request(revision)
-    guard !adoptsSystemFocus, !pool.isReadOnly else {
+    guard !adoptsSystemFocus, !registry.observesOnly else {
       focusRevisions.markApplied(revision)
       return
     }
-    pool.axQueue.async { [focusRevisions] in
+    registry.axQueue.async { [focusRevisions] in
       if !focusRevisions.isSuperseded(revision) {
         do throws(AXFailure) {
           try AX.activateOwnApplication { !focusRevisions.isSuperseded(revision) }

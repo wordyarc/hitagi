@@ -8,7 +8,7 @@ actor IPCServer {
     let descriptor: Int32
     let reader: any DispatchSourceRead
     let writer: any DispatchSourceWrite
-    var decoder = FrameDecoder()
+    var decoder = IPCFrameDecoder()
     var outgoing: [UInt8] = []
     var isWriterResumed = false
     var subscription: Bool?
@@ -27,7 +27,7 @@ actor IPCServer {
   private nonisolated let queue = DispatchSerialQueue(label: "hitagi.ipc", qos: .userInitiated)
   private let path: String
   private let snapshot: StateSnapshot
-  private let latency: LatencyMonitor
+  private let latency: LatencyRecorder
   private let inbox: EventInbox
   private let configFile: ConfigFile
   private var listener: (any DispatchSourceRead)?
@@ -42,7 +42,7 @@ actor IPCServer {
   }
 
   init(
-    path: String, snapshot: StateSnapshot, latency: LatencyMonitor, inbox: EventInbox,
+    path: String, snapshot: StateSnapshot, latency: LatencyRecorder, inbox: EventInbox,
     configFile: ConfigFile
   ) {
     self.configFile = configFile
@@ -286,7 +286,7 @@ actor IPCServer {
     guard let connection = connections[id],
       let payload = try? JSONEncoder().encode(response)
     else { return }
-    connection.outgoing += Frame.encode(payload)
+    connection.outgoing += IPCFrame.encode(payload)
     flush(id)
   }
 

@@ -1,7 +1,7 @@
 import Foundation
 import HitagiCore
 
-public struct ConfigFiles: Hashable, Sendable {
+public struct ConfigSources: Hashable, Sendable {
   public enum Contents: Hashable, Sendable {
     case missing
     case data(Data)

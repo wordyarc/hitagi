@@ -22,12 +22,12 @@ struct EnhancedUI {
   private var state = State.unknown
   private var prepared = false
   private var lastBatch: UInt64?
-  var assistiveTechnologyActive: Bool {
+  var isAssistiveTechnologyActive: Bool {
     didSet { invalidateCache() }
   }
 
-  init(assistiveTechnologyActive: Bool) {
-    self.assistiveTechnologyActive = assistiveTechnologyActive
+  init(isAssistiveTechnologyActive: Bool) {
+    self.isAssistiveTechnologyActive = isAssistiveTechnologyActive
   }
 
   var needsRestore: Bool {
@@ -50,7 +50,7 @@ struct EnhancedUI {
   mutating func prepare(_ target: some EnhancedUITarget, at now: UInt64) throws(AXFailure) {
     guard !prepared else { return }
     prepared = true
-    guard !assistiveTechnologyActive else { return }
+    guard !isAssistiveTechnologyActive else { return }
     switch state {
     case .unsupported, .disabled, .awaitingRetry, .retryFailed: return
     case .off(let until) where now < until: return

@@ -8,7 +8,7 @@ func fail(_ message: String) -> Never {
   exit(2)
 }
 
-var options = CoreDriver.Options()
+var options = WindowManager.Options()
 var arguments = CommandLine.arguments.dropFirst().makeIterator()
 while let argument = arguments.next() {
   switch argument {

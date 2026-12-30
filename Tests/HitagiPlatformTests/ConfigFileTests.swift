@@ -51,7 +51,7 @@ struct ConfigFileTests {
     let directory = try TemporaryDirectory()
     defer { directory.remove() }
     let file = ConfigFile(url: directory.file("hitagi.toml"))
-    #expect(file.read() == ConfigFiles(contents: .missing))
+    #expect(file.read() == ConfigSources(contents: .missing))
     #expect(file.load(file.read()).event == .configLoaded(.default))
   }
 

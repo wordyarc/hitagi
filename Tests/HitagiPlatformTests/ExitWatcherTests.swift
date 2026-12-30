@@ -6,7 +6,7 @@ import Testing
 
 @MainActor
 @Suite(.timeLimit(.minutes(1)))
-struct ExitWatchTests {
+struct ExitWatcherTests {
   private func launch() throws -> (process: Process, pid: ProcessID) {
     let process = Process()
     process.executableURL = URL(filePath: "/bin/sleep")
@@ -16,12 +16,12 @@ struct ExitWatchTests {
   }
 
   private func waitForExit(of pid: ProcessID, during action: () -> Void = {}) async {
-    var watch: ExitWatch?
+    var watcher: ExitWatcher?
     await withCheckedContinuation { continuation in
-      watch = ExitWatch(pid) { continuation.resume() }
+      watcher = ExitWatcher(pid) { continuation.resume() }
       action()
     }
-    withExtendedLifetime(watch) {}
+    withExtendedLifetime(watcher) {}
   }
 
   @Test func reportsAProcessThatIsKilled() async throws {
@@ -38,12 +38,12 @@ struct ExitWatchTests {
     await waitForExit(of: pid)
   }
 
-  @Test func aReleasedWatchStaysSilent() async throws {
+  @Test func aReleasedWatcherStaysSilent() async throws {
     let (process, pid) = try launch()
     var reports = 0
-    var watch: ExitWatch? = ExitWatch(pid) { reports += 1 }
-    withExtendedLifetime(watch) {}
-    watch = nil
+    var watcher: ExitWatcher? = ExitWatcher(pid) { reports += 1 }
+    withExtendedLifetime(watcher) {}
+    watcher = nil
     await waitForExit(of: pid) { process.terminate() }
     #expect(reports == 0)
   }

@@ -2,7 +2,7 @@ import AppKit
 import HitagiCore
 
 @MainActor
-final class SelectionOutlineWindow {
+final class SelectionOutlineOverlay {
   private static let lineWidth = 3.0
 
   private let onScreen: OnScreenWindows

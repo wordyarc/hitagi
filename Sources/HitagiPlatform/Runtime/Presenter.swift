@@ -7,11 +7,11 @@ final class Presenter {
   var onStatusChange: ((Status) -> Void)?
   private nonisolated let pending = Mutex<Presentation?>(nil)
   private let overlays: Overlays?
-  private let latency: LatencyMonitor
+  private let latency: LatencyRecorder
   private var displayed: Presentation?
   private var isStopped = false
 
-  init(overlays: Overlays?, latency: LatencyMonitor) {
+  init(overlays: Overlays?, latency: LatencyRecorder) {
     self.overlays = overlays
     self.latency = latency
   }

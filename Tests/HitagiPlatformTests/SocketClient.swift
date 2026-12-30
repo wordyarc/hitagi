@@ -12,7 +12,7 @@ struct NoReply: Error {}
 
 final class Client {
   private let descriptor: Int32
-  private var decoder = FrameDecoder()
+  private var decoder = IPCFrameDecoder()
 
   init(path: String) throws {
     descriptor = try Self.connected(to: path)
@@ -46,7 +46,7 @@ final class Client {
     throws
   {
     let request = IPCRequest(arguments: arguments, windowID: window, version: version)
-    try send(bytes: Frame.encode(try JSONEncoder().encode(request)))
+    try send(bytes: IPCFrame.encode(try JSONEncoder().encode(request)))
   }
 
   func send(bytes frame: Data) throws {

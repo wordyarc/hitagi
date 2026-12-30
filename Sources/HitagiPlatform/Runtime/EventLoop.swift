@@ -33,14 +33,14 @@ actor EventLoop {
   private nonisolated let inbox: EventInbox
   private var state: CoreState
 
-  private let latency: LatencyMonitor
+  private let latency: LatencyRecorder
   private let utility: DispatchSerialQueue
   private var router: WorkerRouter
   private let configWatcher: ConfigWatcher
   private let server: IPCServer
   private let snapshot: StateSnapshot
   private var persistence: SessionPersistence?
-  private let hotkeys: InputMonitor?
+  private let input: InputMonitor?
   private let windowList: WindowListSync
   private let presenter: Presenter?
   private let recorder: EventRecorder?
@@ -54,20 +54,20 @@ actor EventLoop {
   }
 
   init(
-    inbox: EventInbox, latency: LatencyMonitor, utility: DispatchSerialQueue,
-    pool: WorkerPool, configWatcher: ConfigWatcher, server: IPCServer, snapshot: StateSnapshot,
-    persistence: SessionPersistence?, hotkeys: InputMonitor?,
+    inbox: EventInbox, latency: LatencyRecorder, utility: DispatchSerialQueue,
+    registry: WorkerRegistry, configWatcher: ConfigWatcher, server: IPCServer,
+    snapshot: StateSnapshot, persistence: SessionPersistence?, input: InputMonitor?,
     presenter: Presenter?, recorder: EventRecorder?
   ) {
     self.inbox = inbox
     self.latency = latency
     self.utility = utility
-    router = WorkerRouter(pool: pool)
+    router = WorkerRouter(registry: registry)
     self.configWatcher = configWatcher
     self.server = server
     self.snapshot = snapshot
     self.persistence = persistence
-    self.hotkeys = hotkeys
+    self.input = input
     windowList = WindowListSync(inbox: inbox, queue: utility)
     self.presenter = presenter
     self.recorder = recorder
@@ -176,8 +176,8 @@ actor EventLoop {
       let bindings = InputBindings(state)
       inbox.install(bindings, completing: bindingChanges)
       if isRunning {
-        hotkeys?.configure(
-          useTap: router.isRunning && !state.isSecureInputEnabled && !bindings.isEmpty)
+        input?.configure(
+          useKeyboardTap: router.isRunning && !state.isSecureInputEnabled && !bindings.isEmpty)
       }
     }
     let routing = uptimeNanoseconds()

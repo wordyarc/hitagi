@@ -154,8 +154,8 @@ extension CoreState {
   mutating func update(with info: WindowInfo) {
     guard let window = windows[info.id] else { return }
     windows[info.id]?.title = info.title
-    if window.isNativeFullscreen != info.isFullscreen {
-      windows[info.id]?.isNativeFullscreen = info.isFullscreen
+    if window.isNativeFullscreen != info.isNativeFullscreen {
+      windows[info.id]?.isNativeFullscreen = info.isNativeFullscreen
       ledger.forget(info.id)
     }
     setMinimized(info.id, info.isMinimized)

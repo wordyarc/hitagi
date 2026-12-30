@@ -17,7 +17,7 @@ actor AppWorker {
     var frame: Rect
     var revision = Revision.initial
     var isMinimized: Bool
-    var isFullscreen: Bool
+    var isNativeFullscreen: Bool
     var hiddenAt: Point?
     var watch: PlacementWatch?
 
@@ -40,7 +40,7 @@ actor AppWorker {
     }
 
     func isTabPeer(of info: WindowInfo) -> Bool {
-      !isMinimized && isFullscreen == info.isFullscreen
+      !isMinimized && isNativeFullscreen == info.isNativeFullscreen
         && (frame.isClose(to: info.frame) || isClampedWhileHidden(info.frame))
     }
   }
@@ -127,8 +127,8 @@ actor AppWorker {
   }()
   nonisolated let events: WorkerEvents
   private let focusRevisions: FocusRevisions
-  private let latency: LatencyMonitor
-  private let isReadOnly: Bool
+  private let latency: LatencyRecorder
+  private let observesOnly: Bool
 
   private var observer: AXObserver?
   private var runLoopObserver: CFRunLoopObserver?
@@ -166,9 +166,9 @@ actor AppWorker {
     application: NSRunningApplication,
     eventInbox: EventInbox,
     focusRevisions: FocusRevisions,
-    latency: LatencyMonitor,
-    isReadOnly: Bool,
-    assistiveTechnologyActive: Bool
+    latency: LatencyRecorder,
+    observesOnly: Bool,
+    isAssistiveTechnologyActive: Bool
   ) {
     pid = ProcessID(rawValue: application.processIdentifier)
     executor = RunLoopExecutor(name: "hitagi.worker.\(application.processIdentifier)")
@@ -176,8 +176,8 @@ actor AppWorker {
     events = WorkerEvents(pid: pid, inbox: eventInbox)
     self.focusRevisions = focusRevisions
     self.latency = latency
-    self.isReadOnly = isReadOnly
-    enhancedUI = EnhancedUI(assistiveTechnologyActive: assistiveTechnologyActive)
+    self.observesOnly = observesOnly
+    enhancedUI = EnhancedUI(isAssistiveTechnologyActive: isAssistiveTechnologyActive)
   }
 
   nonisolated func start() {
@@ -197,10 +197,10 @@ actor AppWorker {
     }
   }
 
-  nonisolated func reportActivation(stamp: Revision) {
+  nonisolated func reportActivation(afterRevision revision: Revision) {
     executor.perform { [self] in
       assumeIsolated { worker in
-        worker.activation = max(stamp, worker.appliedFocus)
+        worker.activation = max(revision, worker.appliedFocus)
         worker.observations.focusChanged = true
       }
     }
@@ -209,7 +209,7 @@ actor AppWorker {
   nonisolated func setAssistiveTechnologyActive(_ active: Bool) {
     executor.perform { [self] in
       assumeIsolated { worker in
-        worker.enhancedUI.assistiveTechnologyActive = active
+        worker.enhancedUI.isAssistiveTechnologyActive = active
         if active, worker.responsiveness.isResponsive {
           worker.restoreEnhancedUI()
         }
@@ -335,7 +335,7 @@ actor AppWorker {
         let created = pending.created.compactMap { window in window.windowID.map { (window, $0) } }
         let entries = WindowList.entries(of: created.map(\.1).filter { windows[$0] == nil })
         for (window, id) in created {
-          if let event = admit(window, id: id, level: entries[id]?.layer ?? 0)?.event {
+          if let event = admit(window, id: id, level: entries[id]?.level ?? 0)?.event {
             output.append(event)
           }
         }
@@ -410,9 +410,10 @@ actor AppWorker {
       return handle(error, of: id)
     }
     var output: [Event] = []
-    if let isFullscreen = AX.bool(values[2]), isFullscreen != window.isFullscreen {
-      windows[id]?.isFullscreen = isFullscreen
-      output.append(.windowNativeFullscreenChanged(id, isFullscreen: isFullscreen))
+    if let isNativeFullscreen = AX.bool(values[2]), isNativeFullscreen != window.isNativeFullscreen
+    {
+      windows[id]?.isNativeFullscreen = isNativeFullscreen
+      output.append(.windowNativeFullscreenChanged(id, isFullscreen: isNativeFullscreen))
     }
     if let origin = AX.point(values[0]), let size = AX.size(values[1]) {
       let frame = Rect(origin: Point(origin), size: Size(size))
@@ -468,14 +469,14 @@ actor AppWorker {
     unsettled[id] = nil
     guard responsiveness.isResponsive, windows[id]?.isMinimized == false else { return [] }
     let changes = readFrame(of: id)
-    guard changes.isEmpty, let window = windows[id], !window.isFullscreen,
+    guard changes.isEmpty, let window = windows[id], !window.isNativeFullscreen,
       windows[id]?.watch?.takeReturn(from: window.frame, at: uptimeNanoseconds()) == true
     else { return changes }
     return [.windowStrayed(id, afterRevision: window.revision)]
   }
 
   private func observeFocus() -> [Event] {
-    let stamp = activation ?? focusRevisions.lastApplied
+    let revision = activation ?? focusRevisions.lastApplied
     let values: [CFTypeRef?]
     do {
       values = try element.values(of: [
@@ -508,7 +509,7 @@ actor AppWorker {
     }
     lastFocused = focused
     let main = AX.element(values[2]).flatMap { windowIDs[$0] ?? $0.windowID }
-    output.append(.focusObserved(pid, focused, main: main, afterRevision: stamp))
+    output.append(.focusObserved(pid, focused, main: main, afterRevision: revision))
     return output
   }
 
@@ -554,7 +555,7 @@ actor AppWorker {
     var infos: [WindowID: WindowInfo] = [:]
     let elements = Set(listed)
     for (id, window) in shown.sorted(by: { $0.key < $1.key }) where windows[id] == nil {
-      switch admit(window, id: id, level: entries[id]?.layer ?? 0, listed: elements) {
+      switch admit(window, id: id, level: entries[id]?.level ?? 0, listed: elements) {
       case .created(let info):
         infos[id] = info
       case .replaced(let previous, let info):
@@ -568,7 +569,7 @@ actor AppWorker {
     var unreadable: [WindowID] = []
     do {
       for id in windows.keys.sorted() where infos[id] == nil {
-        if let info = try refresh(id, level: entries[id]?.layer ?? 0, listedAs: shown[id]) {
+        if let info = try refresh(id, level: entries[id]?.level ?? 0, listedAs: shown[id]) {
           infos[id] = info
         } else if entries[id]?.isOnScreen == true {
           unreadable.append(id)
@@ -620,7 +621,7 @@ actor AppWorker {
       return try rebind(id, to: listed, level: level)
     }
     windows[id]?.isMinimized = info.isMinimized
-    windows[id]?.isFullscreen = info.isFullscreen
+    windows[id]?.isNativeFullscreen = info.isNativeFullscreen
     noteFrame(info.frame, of: id)
     return info
   }
@@ -648,7 +649,7 @@ actor AppWorker {
     let wasBackgroundTab = backgroundTabs[id] != nil
     let info: WindowInfo
     do {
-      let level = level ?? WindowList.entries(of: [id])[id]?.layer ?? 0
+      let level = level ?? WindowList.entries(of: [id])[id]?.level ?? 0
       info = try readInfo(of: window, id: id, level: level)
     } catch {
       if error.isGone {
@@ -776,7 +777,7 @@ actor AppWorker {
       guard let main = AX.element(try element.value(of: kAXMainWindowAttribute)),
         let next = windowIDs[main] ?? main.windowID, next != id, windows[next] == nil
       else { return nil }
-      let level = WindowList.entries(of: [next])[next]?.layer ?? 0
+      let level = WindowList.entries(of: [next])[next]?.level ?? 0
       let info = try readInfo(of: main, id: next, level: level)
       guard info.canBeTab, closed.isTabPeer(of: info) else { return nil }
       return (main, info)
@@ -803,7 +804,7 @@ actor AppWorker {
 
   private func retireMergedTabs(_ unlisted: [WindowID], shown: [AXUIElement]) -> [Event] {
     let candidates = unlisted.filter { id in
-      windows[id].map { !$0.isMinimized && !$0.isFullscreen } ?? false
+      windows[id].map { !$0.isMinimized && !$0.isNativeFullscreen } ?? false
     }
     guard !candidates.isEmpty else { return [] }
     var tabs: [NativeTab] = []
@@ -846,7 +847,7 @@ actor AppWorker {
       frame: Rect(origin: origin, size: size),
       level: level,
       isMinimized: AX.bool(values[5]) ?? false,
-      isFullscreen: AX.bool(values[6]) ?? false,
+      isNativeFullscreen: AX.bool(values[6]) ?? false,
       isModal: AX.bool(values[7]) ?? false,
       isFullscreenButtonEnabled: isFullscreenButtonEnabled,
       hasButtons: values[8...].contains { AX.element($0) != nil }
@@ -863,7 +864,7 @@ actor AppWorker {
       frame: info.frame,
       revision: previous?.revision ?? .initial,
       isMinimized: info.isMinimized,
-      isFullscreen: info.isFullscreen,
+      isNativeFullscreen: info.isNativeFullscreen,
       hiddenAt: previous?.hiddenAt,
       watch: previous?.watch
     )
@@ -917,7 +918,7 @@ actor AppWorker {
   private func drain() {
     guard !isStopped else { return }
     inbox.withLock { $0.isDrainScheduled = false }
-    guard isReadOnly || responsiveness.isResponsive else {
+    guard observesOnly || responsiveness.isResponsive else {
       let skipped = inbox.withLock { $0.skipFocus() }
       if let focus = skipped.focus {
         focusRevisions.markApplied(focus.revision)
@@ -930,7 +931,7 @@ actor AppWorker {
       latency.record(.queue, since: submittedAt)
     }
     if batch.changesWindows {
-      if isReadOnly {
+      if observesOnly {
         pretendToApply(batch)
       } else {
         let start = uptimeNanoseconds()

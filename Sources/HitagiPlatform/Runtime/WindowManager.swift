@@ -5,7 +5,7 @@ import HitagiCore
 import HitagiIPC
 
 @MainActor
-public final class CoreDriver {
+public final class WindowManager {
   public struct Options: Sendable {
     public var observesOnly: Bool
     public var recordingURL: URL?
@@ -36,16 +36,16 @@ public final class CoreDriver {
   private let options: Options
   private let inbox = EventInbox()
   private let snapshot = StateSnapshot(CoreState(config: .default))
-  private let latency = LatencyMonitor()
+  private let latency = LatencyRecorder()
   private let utility = DispatchSerialQueue(label: "hitagi.utility", qos: .utility)
   private let axQueue = DispatchSerialQueue(label: "hitagi.ax", qos: .userInitiated)
   private let configWatcher: ConfigWatcher
   private let accessibility: AccessibilityWatcher
-  private let pool: WorkerPool
+  private let registry: WorkerRegistry
   private let persistence: SessionPersistence?
   private let server: IPCServer
   private let system: SystemObserver
-  private let hotkeys: HotkeyCenter?
+  private let carbonHotkeys: CarbonHotkeys?
   private let input: InputMonitor
   private let presenter: Presenter
   private let overlays: Overlays?
@@ -62,18 +62,18 @@ public final class CoreDriver {
     let file = ConfigFile(
       url: (options.configURL ?? ConfigFile.defaultURL(environment: environment)).absoluteURL)
     configWatcher = ConfigWatcher(file: file, queue: utility) { [inbox] in inbox.post($0) }
-    pool = WorkerPool(
+    registry = WorkerRegistry(
       inbox: inbox, focusRevisions: FocusRevisions(), latency: latency, axQueue: axQueue,
-      isReadOnly: options.observesOnly)
-    accessibility = AccessibilityWatcher { [pool] in pool.accessibilityChanged($0) }
+      observesOnly: options.observesOnly)
+    accessibility = AccessibilityWatcher { [registry] in registry.accessibilityChanged($0) }
     persistence =
       options.observesOnly ? nil : SessionPersistence(store: .standard(), queue: utility)
     server = IPCServer(
       path: IPC.socketPath(environment: environment), snapshot: snapshot, latency: latency,
       inbox: inbox, configFile: file)
-    system = SystemObserver(inbox: inbox) { [pool] in pool.handle($0) }
-    hotkeys = options.observesOnly ? nil : HotkeyCenter()
-    input = InputMonitor(inbox: inbox, carbon: hotkeys, latency: latency)
+    system = SystemObserver(inbox: inbox) { [registry] in registry.handle($0) }
+    carbonHotkeys = options.observesOnly ? nil : CarbonHotkeys()
+    input = InputMonitor(inbox: inbox, carbon: carbonHotkeys, latency: latency)
     overlays =
       if options.observesOnly {
         nil
@@ -84,9 +84,9 @@ public final class CoreDriver {
       }
     presenter = Presenter(overlays: overlays, latency: latency)
     loop = EventLoop(
-      inbox: inbox, latency: latency, utility: utility, pool: pool,
+      inbox: inbox, latency: latency, utility: utility, registry: registry,
       configWatcher: configWatcher, server: server, snapshot: snapshot, persistence: persistence,
-      hotkeys: options.observesOnly ? nil : input, presenter: presenter,
+      input: options.observesOnly ? nil : input, presenter: presenter,
       recorder: Self.recorder(at: options.recordingURL))
   }
 
@@ -97,9 +97,9 @@ public final class CoreDriver {
       recovery = WindowRecovery.startHelper()
     }
     overlays?.start()
-    hotkeys?.start { [weak self, inbox] hotkey, delay in
+    carbonHotkeys?.start { [weak self, inbox] hotkey, delay in
       inbox.press(hotkey, from: .carbon, delay: delay) {
-        self?.hotkeys?.register(inbox.carbonKeys)
+        self?.carbonHotkeys?.register(inbox.carbonKeys)
       }
       self?.checkSecureInput()
     }
@@ -124,7 +124,7 @@ public final class CoreDriver {
     checkSecureInput()
     schedule(every: Self.secureInputPollInterval, on: .global(qos: .utility)) {
       [weak self, input] in
-      input.check()
+      input.checkTaps()
       DispatchQueue.main.async { [weak self] in self?.checkSecureInput() }
     }
     loop.start()
@@ -141,14 +141,14 @@ public final class CoreDriver {
     system.stop()
     server.stop()
     configWatcher.stop()
-    hotkeys?.stop()
-    pool.prepareToClose()
+    carbonHotkeys?.stop()
+    registry.prepareToClose()
     presenter.stop()
     for timer in timers {
       timer.cancel()
     }
     timers = []
-    loop.finish { [weak self, utility, pool, input] in
+    loop.finish { [weak self, utility, registry, input] in
       let group = DispatchGroup()
       group.enter()
       input.stop { group.leave() }
@@ -156,7 +156,7 @@ public final class CoreDriver {
       utility.async { group.leave() }
       DispatchQueue.main.async { [weak self] in
         group.enter()
-        pool.close { group.leave() }
+        registry.close { group.leave() }
         group.notify(queue: .main) { [weak self] in self?.finishTermination() }
       }
     }

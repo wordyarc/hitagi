@@ -32,17 +32,17 @@ struct ConfigLoadingTests {
 
   private func load(_ data: Data, presets: [String: Data] = [:]) -> Outcome {
     Outcome(
-      ConfigFiles(contents: .data(data), presets: presets)
+      ConfigSources(contents: .data(data), presets: presets)
         .load(path: path, presetsDirectory: "/tmp/hitagi/presets"))
   }
 
   @Test func missingFileIsReportedAsMissing() {
-    let load = ConfigFiles(contents: .missing).load(path: "/tmp/x.toml", presetsDirectory: "/tmp")
+    let load = ConfigSources(contents: .missing).load(path: "/tmp/x.toml", presetsDirectory: "/tmp")
     #expect(Outcome(load) == .missing)
   }
 
   @Test func unreadableFileNamesThePath() {
-    let load = ConfigFiles(contents: .unreadable("Is a directory"))
+    let load = ConfigSources(contents: .unreadable("Is a directory"))
       .load(path: "/tmp/hitagi.toml", presetsDirectory: "/tmp/presets")
     #expect(
       Outcome(load) == .failed(ConfigError(file: "/tmp/hitagi.toml", message: "Is a directory")))

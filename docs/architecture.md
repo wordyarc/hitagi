@@ -322,7 +322,7 @@ flowchart TD
    of writes.
 2. It re-reads the file and all presets and compares their bytes with the last read. Saving without
    changes does nothing. The `reload-config` command reads again without comparing.
-3. `ConfigFiles.load` in `HitagiConfig` decodes the bytes; the result becomes
+3. `ConfigSources.load` in `HitagiConfig` decodes the bytes; the result becomes
    `configLoaded(config, errors:)` or `configFailed`. The decoding is pure, so tests cover it without a
    disk.
 4. `reduce` compares the new config with the old one:

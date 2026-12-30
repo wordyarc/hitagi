@@ -5,13 +5,13 @@ import Testing
 @testable import HitagiPlatform
 
 @MainActor
-struct WorkerPoolTests {
+struct WorkerRegistryTests {
   @Test func focusForAnAppWithoutAWorkerCountsAsApplied() {
     let revisions = FocusRevisions()
-    let pool = WorkerPool(
-      inbox: EventInbox(), focusRevisions: revisions, latency: LatencyMonitor(),
-      axQueue: DispatchSerialQueue(label: "hitagi.tests.ax"), isReadOnly: false)
-    var router = WorkerRouter(pool: pool)
+    let registry = WorkerRegistry(
+      inbox: EventInbox(), focusRevisions: revisions, latency: LatencyRecorder(),
+      axQueue: DispatchSerialQueue(label: "hitagi.tests.ax"), observesOnly: false)
+    var router = WorkerRouter(registry: registry)
     router.noteFocusObserved()
     router.deliver(
       [ProcessID(rawValue: 1): [.focus(WindowID(rawValue: 1), Revision(rawValue: 7))]], trace: nil)

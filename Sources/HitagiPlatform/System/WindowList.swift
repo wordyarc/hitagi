@@ -5,7 +5,7 @@ import HitagiCore
 struct WindowListEntry: Hashable, Sendable {
   var id: WindowID
   var pid: ProcessID
-  var layer: Int
+  var level: Int
   var isOnScreen: Bool
 }
 
@@ -39,7 +39,7 @@ enum WindowList {
     return WindowListEntry(
       id: WindowID(rawValue: number.uint32Value),
       pid: ProcessID(rawValue: pid.int32Value),
-      layer: layer.intValue,
+      level: layer.intValue,
       isOnScreen: (info[kCGWindowIsOnscreen as String] as? NSNumber)?.boolValue ?? false
     )
   }
@@ -96,7 +96,7 @@ struct WindowListReconciler {
     known: Set<WindowID>, shown: Set<WindowID>, entries: [WindowListEntry], ownPID: ProcessID
   ) -> WindowListChanges {
     let present = Set(entries.map(\.id))
-    let windows = entries.filter { $0.layer == 0 && $0.pid != ownPID }
+    let windows = entries.filter { $0.level == 0 && $0.pid != ownPID }
     let ownersOnScreen = Set(windows.filter(\.isOnScreen).map(\.pid))
     var owners: Set<ProcessID> = []
     for entry in windows where entry.isOnScreen && reported.insert(entry.id).inserted {

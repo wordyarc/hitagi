@@ -127,7 +127,7 @@ struct LatencyLog: Sendable {
   }
 }
 
-final class LatencyMonitor: Sendable {
+final class LatencyRecorder: Sendable {
   private let log = Mutex(LatencyLog())
 
   func record(_ press: KeyPress) {

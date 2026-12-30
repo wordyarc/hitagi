@@ -86,7 +86,7 @@ final class EventInbox: Sendable {
     }
   }
 
-  func use(_ source: HotkeySource) {
+  func acceptHotkeys(from source: HotkeySource) {
     state.withLock { $0.source = source }
   }
 

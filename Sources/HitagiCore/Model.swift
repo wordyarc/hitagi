@@ -42,7 +42,7 @@ public struct WindowInfo: Hashable, Sendable, Codable {
   public var frame: Rect
   public var level: Int
   public var isMinimized: Bool
-  public var isFullscreen: Bool
+  public var isNativeFullscreen: Bool
   public var isModal: Bool
   public var isFullscreenButtonEnabled: Bool
   public var hasButtons: Bool
@@ -56,7 +56,7 @@ public struct WindowInfo: Hashable, Sendable, Codable {
     frame: Rect,
     level: Int = 0,
     isMinimized: Bool = false,
-    isFullscreen: Bool = false,
+    isNativeFullscreen: Bool = false,
     isModal: Bool = false,
     isFullscreenButtonEnabled: Bool = true,
     hasButtons: Bool = true
@@ -69,7 +69,7 @@ public struct WindowInfo: Hashable, Sendable, Codable {
     self.frame = frame
     self.level = level
     self.isMinimized = isMinimized
-    self.isFullscreen = isFullscreen
+    self.isNativeFullscreen = isNativeFullscreen
     self.isModal = isModal
     self.isFullscreenButtonEnabled = isFullscreenButtonEnabled
     self.hasButtons = hasButtons
@@ -104,7 +104,7 @@ public struct Window: Hashable, Sendable {
     self.workspace = workspace
     self.kind = kind
     isMinimized = info.isMinimized
-    isNativeFullscreen = info.isFullscreen
+    isNativeFullscreen = info.isNativeFullscreen
     frame = info.frame
     floatingFrame = info.frame
   }

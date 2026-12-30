@@ -26,7 +26,7 @@ struct IPCServerTests {
           isMain: true)
       ]))
     return IPCServer(
-      path: path, snapshot: StateSnapshot(state), latency: LatencyMonitor(), inbox: inbox,
+      path: path, snapshot: StateSnapshot(state), latency: LatencyRecorder(), inbox: inbox,
       configFile: ConfigFile(url: configURL))
   }
 
@@ -84,9 +84,9 @@ struct IPCServerTests {
   }
 
   @Test(arguments: [
-    (Frame.encode(Data("{".utf8)), "Malformed request\n"),
+    (IPCFrame.encode(Data("{".utf8)), "Malformed request\n"),
     (
-      withUnsafeBytes(of: UInt32(Frame.maximumLength + 1).bigEndian) { Data($0) },
+      withUnsafeBytes(of: UInt32(IPCFrame.maximumLength + 1).bigEndian) { Data($0) },
       "Request is too large\n"
     ),
   ])

@@ -28,7 +28,7 @@ struct EnhancedUITests {
   private let ms: UInt64 = 1_000_000
 
   @Test func onlyActualWritesPrepareTheBatch() throws {
-    var ui = EnhancedUI(assistiveTechnologyActive: false)
+    var ui = EnhancedUI(isAssistiveTechnologyActive: false)
     #expect(ui.finishBatch(at: 0) == nil)
     try ui.restore(app)
     #expect(app.reads == 0)
@@ -44,7 +44,7 @@ struct EnhancedUITests {
   }
 
   @Test func offCacheExpiresFromTheOriginalRead() throws {
-    var ui = EnhancedUI(assistiveTechnologyActive: false)
+    var ui = EnhancedUI(isAssistiveTechnologyActive: false)
     app.enabled = false
     for time in [0, 100, 499] {
       try ui.prepare(app, at: UInt64(time) * ms)
@@ -62,7 +62,7 @@ struct EnhancedUITests {
 
   @Test func aNewWindowInvalidatesBothCaches() throws {
     for unsupported in [false, true] {
-      var ui = EnhancedUI(assistiveTechnologyActive: false)
+      var ui = EnhancedUI(isAssistiveTechnologyActive: false)
       let target = Target()
       target.enabled = false
       target.readError = unsupported ? .attributeUnsupported : nil
@@ -82,7 +82,7 @@ struct EnhancedUITests {
   }
 
   @Test func missingValuesAndReadErrorsAreNotCachedBetweenBatches() throws {
-    var ui = EnhancedUI(assistiveTechnologyActive: false)
+    var ui = EnhancedUI(isAssistiveTechnologyActive: false)
     app.enabled = nil
     try ui.prepare(app, at: 0)
     try ui.prepare(app, at: 0)
@@ -101,7 +101,7 @@ struct EnhancedUITests {
   }
 
   @Test func onlyFastFollowUpsDeferRestorationAndTheDeadlineIsBounded() throws {
-    var ui = EnhancedUI(assistiveTechnologyActive: false)
+    var ui = EnhancedUI(isAssistiveTechnologyActive: false)
     try ui.prepare(app, at: 0)
     #expect(ui.finishBatch(at: 0) == 0)
     try ui.restore(app)
@@ -119,17 +119,17 @@ struct EnhancedUITests {
   }
 
   @Test func assistiveTechnologyPreventsSuppressionAndEndsABurst() throws {
-    var ui = EnhancedUI(assistiveTechnologyActive: true)
+    var ui = EnhancedUI(isAssistiveTechnologyActive: true)
     try ui.prepare(app, at: 0)
     #expect(ui.finishBatch(at: 0) == nil)
     #expect(app.reads == 0)
-    ui.assistiveTechnologyActive = false
+    ui.isAssistiveTechnologyActive = false
     try ui.prepare(app, at: ms)
     #expect(ui.finishBatch(at: ms) == 0)
     try ui.restore(app)
     try ui.prepare(app, at: 2 * ms)
     #expect(ui.finishBatch(at: 2 * ms) == 150 * ms)
-    ui.assistiveTechnologyActive = true
+    ui.isAssistiveTechnologyActive = true
     #expect(ui.needsRestore)
     try ui.restore(app)
     try ui.prepare(app, at: 3 * ms)
@@ -139,7 +139,7 @@ struct EnhancedUITests {
   }
 
   @Test func aSlowBatchConsumesTheDeferralBudget() throws {
-    var ui = EnhancedUI(assistiveTechnologyActive: false)
+    var ui = EnhancedUI(isAssistiveTechnologyActive: false)
     try ui.prepare(app, at: 0)
     #expect(ui.finishBatch(at: 0) == 0)
     try ui.restore(app)
@@ -153,7 +153,7 @@ struct EnhancedUITests {
   }
 
   @Test func onlyAnAmbiguousDisableFailureRequiresRestoration() throws {
-    var ui = EnhancedUI(assistiveTechnologyActive: false)
+    var ui = EnhancedUI(isAssistiveTechnologyActive: false)
     app.writeError = .failure
     #expect(throws: AXFailure(code: .failure)) { try ui.prepare(app, at: 0) }
     #expect(ui.finishBatch(at: 0) == nil)
@@ -168,7 +168,7 @@ struct EnhancedUITests {
   }
 
   @Test func failedRestoreSurvivesCacheInvalidationAndRetriesOnceBeforeWaitingForWork() throws {
-    var ui = EnhancedUI(assistiveTechnologyActive: false)
+    var ui = EnhancedUI(isAssistiveTechnologyActive: false)
     try ui.prepare(app, at: 0)
     #expect(ui.finishBatch(at: ms) == 0)
     #expect(ui.shouldRetryRestore)

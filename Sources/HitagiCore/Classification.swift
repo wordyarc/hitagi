@@ -5,7 +5,7 @@ extension CoreState {
     if info.role == "AXWindow", info.level == 0 {
       switch info.subrole {
       case "AXStandardWindow"
-      where !info.isModal && (info.isFullscreen || info.isFullscreenButtonEnabled):
+      where !info.isModal && (info.isNativeFullscreen || info.isFullscreenButtonEnabled):
         kind = .tiling
       case "AXStandardWindow":
         kind = .floating

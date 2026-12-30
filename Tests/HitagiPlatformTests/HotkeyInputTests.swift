@@ -20,7 +20,7 @@ struct HotkeyInputTests {
   @Test(arguments: [HotkeySource.carbon, .tap])
   func aFastModeSequenceDoesNotLeakTheFirstFOrSwallowTheSecond(source: HotkeySource) {
     var state = configured()
-    inbox.use(source)
+    inbox.acceptHotkeys(from: source)
     #expect(inbox.press(prefix, from: source, delay: 0))
     #expect(inbox.carbonKeys.contains(f) == (source == .carbon))
     #expect(inbox.press(f, from: source, delay: 0))
@@ -37,11 +37,11 @@ struct HotkeyInputTests {
   @Test func onlyTheActiveSourceCanConsumeKeys() {
     _ = configured()
     #expect(!inbox.press(workspace, from: .tap, delay: 0))
-    inbox.use(.tap)
+    inbox.acceptHotkeys(from: .tap)
     #expect(inbox.carbonKeys.isEmpty)
     #expect(!inbox.press(workspace, from: .carbon, delay: 0))
     #expect(inbox.press(workspace, from: .tap, delay: 0))
-    inbox.use(.carbon)
+    inbox.acceptHotkeys(from: .carbon)
     #expect(inbox.carbonKeys.contains(workspace))
     #expect(inbox.press(workspace, from: .carbon, delay: 0))
     inbox.close()

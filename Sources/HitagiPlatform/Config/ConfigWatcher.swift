@@ -11,7 +11,7 @@ actor ConfigWatcher {
   private let deliver: @Sendable (Event) -> Void
   private var stream: FSEventStreamRef?
   private var directories: [String] = []
-  private var files: ConfigFiles?
+  private var sources: ConfigSources?
 
   nonisolated var unownedExecutor: UnownedSerialExecutor {
     queue.asUnownedSerialExecutor()
@@ -49,14 +49,14 @@ actor ConfigWatcher {
     if stream != nil, file.watchedDirectories != directories {
       watch()
     }
-    let files = file.read()
-    guard force || files != self.files else { return }
-    self.files = files
-    deliver(event(for: files))
+    let sources = file.read()
+    guard force || sources != self.sources else { return }
+    self.sources = sources
+    deliver(event(for: sources))
   }
 
-  private func event(for files: ConfigFiles) -> Event {
-    let load = file.load(files)
+  private func event(for sources: ConfigSources) -> Event {
+    let load = file.load(sources)
     switch load {
     case .missing:
       Diagnostics.config.notice(

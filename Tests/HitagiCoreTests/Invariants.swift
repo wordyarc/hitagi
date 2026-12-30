@@ -172,7 +172,7 @@ struct SessionFuzzer {
           by: WindowInfo(
             id: window(nextWindow), pid: replaced.pid, title: "Tab \(nextWindow)",
             frame: replaced.frame, isMinimized: replaced.isMinimized,
-            isFullscreen: replaced.isNativeFullscreen))
+            isNativeFullscreen: replaced.isNativeFullscreen))
       ]
     case 19:
       return id.map { [.windowStrayed($0, afterRevision: stamp(in: state))] }
@@ -218,7 +218,7 @@ struct SessionFuzzer {
   private static func info(_ window: Window) -> WindowInfo {
     WindowInfo(
       id: window.id, pid: window.pid, title: window.title, frame: window.frame,
-      isMinimized: window.isMinimized, isFullscreen: window.isNativeFullscreen)
+      isMinimized: window.isMinimized, isNativeFullscreen: window.isNativeFullscreen)
   }
 }
 

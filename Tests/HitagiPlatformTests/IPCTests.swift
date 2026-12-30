@@ -5,12 +5,12 @@ import Testing
 
 @testable import HitagiPlatform
 
-struct FrameTests {
+struct IPCFrameTests {
   @Test func framesSurviveArbitrarySplits() throws {
     let payloads = [Data("first".utf8), Data(), Data(repeating: 7, count: 70_000)]
-    let stream = payloads.map(Frame.encode).reduce(Data(), +)
+    let stream = payloads.map(IPCFrame.encode).reduce(Data(), +)
     for chunkSize in [1, 3, 4096, stream.count] {
-      var decoder = FrameDecoder()
+      var decoder = IPCFrameDecoder()
       var decoded: [Data] = []
       var offset = 0
       while offset < stream.count {
@@ -26,10 +26,10 @@ struct FrameTests {
   }
 
   @Test func oversizedFramesAreRejected() {
-    var decoder = FrameDecoder()
-    decoder.append(withUnsafeBytes(of: UInt32(Frame.maximumLength + 1).bigEndian) { Array($0) })
-    let error = #expect(throws: FrameDecoder.TooLarge.self) { try decoder.next() }
-    #expect(error?.length == Frame.maximumLength + 1)
+    var decoder = IPCFrameDecoder()
+    decoder.append(withUnsafeBytes(of: UInt32(IPCFrame.maximumLength + 1).bigEndian) { Array($0) })
+    let error = #expect(throws: IPCFrameDecoder.TooLarge.self) { try decoder.next() }
+    #expect(error?.length == IPCFrame.maximumLength + 1)
   }
 
   @Test func socketPathHonoursTheEnvironment() {

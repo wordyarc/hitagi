@@ -33,7 +33,7 @@ struct EventLoopTests {
     .appending(path: "hitagi-tests-\(UUID().uuidString).toml")
   private let inbox = EventInbox()
   private let snapshot = StateSnapshot(CoreState(config: .default))
-  private let latency = LatencyMonitor()
+  private let latency = LatencyRecorder()
   private let presenter: Presenter
   private let loop: EventLoop
   private let server: IPCServer
@@ -46,11 +46,11 @@ struct EventLoopTests {
       path: path, snapshot: snapshot, latency: latency, inbox: inbox, configFile: file)
     loop = EventLoop(
       inbox: inbox, latency: latency, utility: utility,
-      pool: WorkerPool(
+      registry: WorkerRegistry(
         inbox: inbox, focusRevisions: FocusRevisions(), latency: latency,
-        axQueue: DispatchSerialQueue(label: "hitagi.tests.ax"), isReadOnly: true),
+        axQueue: DispatchSerialQueue(label: "hitagi.tests.ax"), observesOnly: true),
       configWatcher: ConfigWatcher(file: file, queue: utility) { [inbox] in inbox.post($0) },
-      server: server, snapshot: snapshot, persistence: nil, hotkeys: nil,
+      server: server, snapshot: snapshot, persistence: nil, input: nil,
       presenter: presenter, recorder: nil)
     loop.start()
     server.start()
@@ -112,7 +112,7 @@ struct EventLoopTests {
     presenter.displayLatest()
     var modes: [ModeName] = []
     presenter.onStatusChange = { modes.append($0.mode) }
-    inbox.use(.tap)
+    inbox.acceptHotkeys(from: .tap)
     #expect(inbox.press(Hotkey([.option, .shift], .semicolon), from: .tap, delay: 0))
     #expect(inbox.press(Hotkey([], .f), from: .tap, delay: 0))
     #expect(!inbox.press(Hotkey([], .f), from: .tap, delay: 0))
@@ -161,7 +161,7 @@ struct EventLoopTests {
     inbox.post(.configLoaded(.default))
     _ = try await ask(["workspace", "1"])
     let client = try Client(path: path)
-    inbox.use(.tap)
+    inbox.acceptHotkeys(from: .tap)
     #expect(inbox.press(Hotkey(.option, .digit2), from: .tap, delay: 1_000_000))
     try client.send(["mode", "main"])
     #expect(try client.receive()?.exitCode == 0)
@@ -178,7 +178,7 @@ struct EventLoopTests {
   @Test func failedExternalCommandsAndReloadsUseTheResultingBindings() async throws {
     defer { finish() }
     inbox.post(.configLoaded(.default))
-    inbox.use(.tap)
+    inbox.acceptHotkeys(from: .tap)
     let f = Hotkey([], .f)
     let workspace = Hotkey(.option, .digit2)
     inbox.post(.command(CommandRequest(commands: try Command.parse("fullscreen; mode service"))))
@@ -227,7 +227,7 @@ struct EventLoopTests {
     let input = RunLoopExecutor(name: "test.input")
     defer { input.stop() }
     let posted = DispatchSemaphore(value: 0)
-    inbox.use(.tap)
+    inbox.acceptHotkeys(from: .tap)
     input.perform { [inbox] in
       for _ in 0..<50 {
         #expect(inbox.press(Hotkey(.option, .digit2), from: .tap, delay: 0))

@@ -50,6 +50,6 @@ struct NativeTabsTests {
     #expect(WindowInfo(id: first, pid: pid, frame: frame).canBeTab)
     #expect(!WindowInfo(id: first, pid: pid, subrole: "AXDialog", frame: frame).canBeTab)
     #expect(!WindowInfo(id: first, pid: pid, frame: frame, isMinimized: true).canBeTab)
-    #expect(WindowInfo(id: first, pid: pid, frame: frame, isFullscreen: true).canBeTab)
+    #expect(WindowInfo(id: first, pid: pid, frame: frame, isNativeFullscreen: true).canBeTab)
   }
 }

@@ -95,7 +95,10 @@ struct WindowLifecycleTests {
     (
       .appSnapshot(
         pid,
-        [info(1), WindowInfo(id: window(2), pid: pid, frame: info(2).frame, isFullscreen: true)]),
+        [
+          info(1),
+          WindowInfo(id: window(2), pid: pid, frame: info(2).frame, isNativeFullscreen: true),
+        ]),
       .appSnapshot(pid, [info(1), info(2)])
     ),
   ])

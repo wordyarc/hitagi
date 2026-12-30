@@ -31,14 +31,14 @@ actor InputMonitor {
 
   private nonisolated let executor = RunLoopExecutor(name: "hitagi.input")
   private let inbox: EventInbox
-  private let carbon: HotkeyCenter?
-  private let latency: LatencyMonitor
-  private let makeTap: MakeTap
-  private var tap: (any EventTap)?
+  private let carbon: CarbonHotkeys?
+  private let latency: LatencyRecorder
+  private let makeKeyboardTap: MakeTap
+  private var keyboardTap: (any EventTap)?
   private var failureDetectedAt: UInt64?
   private var recoveredAt: UInt64 = 0
   private var capture = KeyCapture()
-  private var wantsTap = false
+  private var wantsKeyboardTap = false
   private var sourceInUse: HotkeySource?
   private var isStopped = false
   private let makeMouseTap: MakeTap
@@ -52,47 +52,47 @@ actor InputMonitor {
   }
 
   init(
-    inbox: EventInbox, carbon: HotkeyCenter?, latency: LatencyMonitor,
+    inbox: EventInbox, carbon: CarbonHotkeys?, latency: LatencyRecorder,
     makeMouseTap: @escaping MakeTap = { SessionEventTap(.mouse, callback: $0, context: $1) },
-    makeTap: @escaping MakeTap = { SessionEventTap(.keyboard, callback: $0, context: $1) }
+    makeKeyboardTap: @escaping MakeTap = { SessionEventTap(.keyboard, callback: $0, context: $1) }
   ) {
     self.inbox = inbox
     self.carbon = carbon
     self.latency = latency
-    self.makeTap = makeTap
+    self.makeKeyboardTap = makeKeyboardTap
     self.makeMouseTap = makeMouseTap
   }
 
-  nonisolated func configure(useTap: Bool) {
+  nonisolated func configure(useKeyboardTap: Bool) {
     executor.perform { [self] in
       assumeIsolated { input in
-        input.wantsTap = useTap
+        input.wantsKeyboardTap = useKeyboardTap
         input.reconcile(keysChanged: true)
       }
     }
   }
 
-  nonisolated func check() {
+  nonisolated func checkTaps() {
     executor.perform { [weak self] in
       self?.assumeIsolated { input in
         input.reconcile(keysChanged: false)
-        input.checkMouse()
+        input.checkMouseTap()
       }
     }
   }
 
-  func tapDisabled(by reason: CGEventType) {
-    guard let tap, !tap.isEnabled else { return }
+  func keyboardTapDisabled(by reason: CGEventType) {
+    guard let keyboardTap, !keyboardTap.isEnabled else { return }
     reconcile(keysChanged: false, disabled: reason)
   }
 
   func acceptsEvent(sentAt sent: UInt64, now: UInt64) -> Bool {
-    guard tap != nil else { return false }
+    guard keyboardTap != nil else { return false }
     guard sent > 0, sent < now else { return true }
     guard sent >= recoveredAt else { return false }
     if now - sent >= Self.maximumEventAge {
       capture = KeyCapture()
-      check()
+      checkTaps()
       return false
     }
     return true
@@ -102,7 +102,7 @@ actor InputMonitor {
     executor.perform { [self] in
       assumeIsolated { input in
         input.isStopped = true
-        input.removeTap()
+        input.removeKeyboardTap()
         input.mouseTap?.invalidate()
         input.mouseTap = nil
         input.mouseFallback = nil
@@ -114,19 +114,19 @@ actor InputMonitor {
 
   private func reconcile(keysChanged: Bool, disabled: CGEventType? = nil) {
     guard !isStopped, let carbon else { return }
-    if wantsTap {
-      ensureTap(disabled: disabled)
+    if wantsKeyboardTap {
+      ensureKeyboardTap(disabled: disabled)
     } else {
       failureDetectedAt = nil
-      removeTap()
+      removeKeyboardTap()
     }
-    let next: HotkeySource = tap == nil ? .carbon : .tap
+    let next: HotkeySource = keyboardTap == nil ? .carbon : .tap
     if sourceInUse != next {
       sourceInUse = next
-      inbox.use(next)
+      inbox.acceptHotkeys(from: next)
       if next == .tap {
         Diagnostics.hotkeys.notice("Using the session event tap")
-      } else if wantsTap {
+      } else if wantsKeyboardTap {
         Diagnostics.hotkeys.notice("Session event tap unavailable, using Carbon")
       } else {
         Diagnostics.hotkeys.notice("Session event tap inactive, using Carbon")
@@ -137,9 +137,9 @@ actor InputMonitor {
     DispatchQueue.main.async { [carbon, inbox] in carbon.register(inbox.carbonKeys) }
   }
 
-  private func ensureTap(disabled: CGEventType?) {
-    if let tap {
-      guard disabled != nil || !tap.isEnabled else { return }
+  private func ensureKeyboardTap(disabled: CGEventType?) {
+    if let keyboardTap {
+      guard disabled != nil || !keyboardTap.isEnabled else { return }
       failureDetectedAt = uptimeNanoseconds()
       capture = KeyCapture()
       let reason =
@@ -149,19 +149,19 @@ actor InputMonitor {
         default: "failed health check"
         }
       Diagnostics.hotkeys.notice("Session event tap disabled: \(reason, privacy: .public)")
-      tap.enable()
-      if !tap.isEnabled { removeTap() }
+      keyboardTap.enable()
+      if !keyboardTap.isEnabled { removeKeyboardTap() }
     }
-    if tap == nil {
-      tap = makeTap(
+    if keyboardTap == nil {
+      keyboardTap = makeKeyboardTap(
         { _, type, event, context in
           guard let context else { return Unmanaged.passUnretained(event) }
           let input = Unmanaged<InputMonitor>.fromOpaque(context).takeUnretainedValue()
           return input.consume(type, event) ? nil : Unmanaged.passUnretained(event)
         }, Unmanaged.passUnretained(self).toOpaque())
-      tap?.enable()
-      guard tap?.isEnabled == true else {
-        removeTap()
+      keyboardTap?.enable()
+      guard keyboardTap?.isEnabled == true else {
+        removeKeyboardTap()
         if failureDetectedAt == nil { failureDetectedAt = uptimeNanoseconds() }
         return
       }
@@ -174,15 +174,15 @@ actor InputMonitor {
     }
   }
 
-  private func removeTap() {
-    tap?.invalidate()
-    tap = nil
+  private func removeKeyboardTap() {
+    keyboardTap?.invalidate()
+    keyboardTap = nil
     capture = KeyCapture()
   }
 
   private nonisolated func consume(_ type: CGEventType, _ event: CGEvent) -> Bool {
     if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-      assumeIsolated { $0.tapDisabled(by: type) }
+      assumeIsolated { $0.keyboardTapDisabled(by: type) }
       return true
     }
     guard type == .keyDown || type == .keyUp else { return false }
@@ -211,7 +211,7 @@ extension InputMonitor {
     executor.perform { [self] in
       assumeIsolated { input in
         input.mouseFallback = fallback
-        input.checkMouse()
+        input.checkMouseTap()
       }
     }
   }
@@ -225,7 +225,7 @@ extension InputMonitor {
     }
   }
 
-  func checkMouse(
+  func checkMouseTap(
     releasedAt: @Sendable () -> Point? = {
       guard !CGEventSource.buttonState(.combinedSessionState, button: .left) else { return nil }
       return CGEvent(source: nil).map { Point($0.location) }
@@ -267,7 +267,7 @@ extension InputMonitor {
 
   private nonisolated func observe(_ type: CGEventType, _ event: CGEvent) {
     if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-      assumeIsolated { $0.checkMouse() }
+      assumeIsolated { $0.checkMouseTap() }
       return
     }
     let target = event.getIntegerValueField(.eventTargetUnixProcessID)
