@@ -36,6 +36,26 @@ struct ObservationBuffer<Element> {
   }
 }
 
+struct UnidentifiedWindows<Element: Hashable> {
+  private static var delays: [Double] { [0.05, 0.1, 0.2, 0.4, 0.8] }
+
+  private var attempts: [Element: Int] = [:]
+
+  var windows: [Element] { Array(attempts.keys) }
+  var nextDelay: Double? { attempts.values.min().map { Self.delays[$0 - 1] } }
+
+  mutating func noteAttempt(_ window: Element) -> Bool {
+    let attempt = attempts[window, default: 0] + 1
+    attempts[window] = attempt <= Self.delays.count ? attempt : nil
+    return attempts[window] != nil
+  }
+
+  @discardableResult
+  mutating func remove(_ window: Element) -> Bool {
+    attempts.removeValue(forKey: window) != nil
+  }
+}
+
 struct ReadThrottle {
   struct Split: Equatable {
     var due: [WindowID]

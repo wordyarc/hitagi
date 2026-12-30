@@ -137,6 +137,8 @@ actor AppWorker {
   private var backgroundTabs: [WindowID: AXUIElement] = [:]
   private var windowIDs: [AXUIElement: WindowID] = [:]
   private var observations = ObservationBuffer<AXUIElement>()
+  private var unidentified = UnidentifiedWindows<AXUIElement>()
+  private var isIdentificationArmed = false
   private var hasNewNotifications = false
   private var frameReads = ReadThrottle(interval: frameReadInterval)
   private var titleReads = ReadThrottle(interval: titleReadInterval)
@@ -264,6 +266,7 @@ actor AppWorker {
     windowIDs = [:]
     awaitingSubscription = []
     observations = ObservationBuffer()
+    unidentified = UnidentifiedWindows()
     frameReads.reset()
     titleReads.reset()
     unsettled = [:]
@@ -340,13 +343,7 @@ actor AppWorker {
         observations.createdDuringDrag = true
         scheduleFlush(for: .discovery, after: delay)
       } else {
-        let created = pending.created.compactMap { window in window.windowID.map { (window, $0) } }
-        let entries = WindowList.entries(of: created.map(\.1).filter { windows[$0] == nil })
-        for (window, id) in created {
-          if let event = admit(window, id: id, level: entries[id]?.level ?? 0)?.event {
-            output.append(event)
-          }
-        }
+        output += discover(pending.created)
       }
     }
 
@@ -384,7 +381,8 @@ actor AppWorker {
       }
     }
 
-    if pending.focusChanged {
+    if pending.focusChanged || observations.focusChanged {
+      observations.focusChanged = false
       output += observeFocus()
     }
     events.post(contentsOf: output)
@@ -394,6 +392,50 @@ actor AppWorker {
     guard hasNewNotifications else { return }
     executor.runQueuedSources(in: Self.notificationMode)
     hasNewNotifications = false
+  }
+
+  private func discover(_ created: [AXUIElement]) -> [Event] {
+    var identified: [(AXUIElement, WindowID)] = []
+    for window in created where responsiveness.isResponsive {
+      do {
+        if let id = try window.readWindowID() {
+          identified.append((window, id))
+          if unidentified.remove(window) {
+            observations.focusChanged = true
+          }
+        } else {
+          noteUnidentified(window)
+        }
+      } catch {
+        note(error)
+        if error.isGone {
+          unidentified.remove(window)
+        } else {
+          noteUnidentified(window)
+        }
+      }
+    }
+    identifyLater()
+    let entries = WindowList.entries(of: identified.map(\.1).filter { windows[$0] == nil })
+    return identified.compactMap { window, id in
+      admit(window, id: id, level: entries[id]?.level ?? 0)?.event
+    }
+  }
+
+  private func noteUnidentified(_ window: AXUIElement) {
+    if !unidentified.noteAttempt(window) {
+      Diagnostics.worker.info("Pid \(self.pid.rawValue) created a window that has no ID")
+    }
+  }
+
+  private func identifyLater() {
+    guard !isIdentificationArmed, let delay = unidentified.nextDelay else { return }
+    isIdentificationArmed = true
+    after(delay) { worker in
+      worker.isIdentificationArmed = false
+      worker.observations.created += worker.unidentified.windows
+      worker.flush()
+    }
   }
 
   private func discoveryDelay(afterDrag: Bool) -> Double? {

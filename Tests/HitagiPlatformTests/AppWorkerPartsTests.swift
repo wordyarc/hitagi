@@ -193,6 +193,32 @@ struct ObservationBufferTests {
   }
 }
 
+struct UnidentifiedWindowsTests {
+  @Test func attemptsGetRarerAndEnd() {
+    var windows = UnidentifiedWindows<Int>()
+    #expect(windows.nextDelay == nil)
+    var delays: [Double] = []
+    while windows.noteAttempt(1), delays.count < 10 {
+      delays.append(windows.nextDelay ?? 0)
+    }
+    #expect(delays == [0.05, 0.1, 0.2, 0.4, 0.8])
+    #expect(windows.windows.isEmpty)
+    #expect(windows.nextDelay == nil)
+  }
+
+  @Test func theNewestWindowSetsThePace() {
+    var windows = UnidentifiedWindows<Int>()
+    for _ in 0..<3 {
+      _ = windows.noteAttempt(1)
+    }
+    _ = windows.noteAttempt(2)
+    #expect(windows.nextDelay == 0.05)
+    let removals = [windows.remove(2), windows.remove(2)]
+    #expect(removals == [true, false])
+    #expect(windows.nextDelay == 0.2)
+  }
+}
+
 struct AXFailureTests {
   @Test(arguments: [
     (AXError.cannotComplete, true, false),

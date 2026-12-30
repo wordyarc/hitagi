@@ -77,11 +77,15 @@ struct AXFailure: Error, Hashable {
 
 extension AXUIElement {
   var windowID: WindowID? {
+    try? readWindowID()
+  }
+
+  func readWindowID() throws(AXFailure) -> WindowID? {
     var id: CGWindowID = 0
-    guard let getWindow = AX.getWindow, getWindow(self, &id) == .success, id != 0 else {
-      return nil
-    }
-    return WindowID(rawValue: id)
+    guard let getWindow = AX.getWindow else { return nil }
+    let code = getWindow(self, &id)
+    guard code == .success else { throw AXFailure(code: code) }
+    return id == 0 ? nil : WindowID(rawValue: id)
   }
 
   func value(of attribute: String, reportingUnsupported: Bool = false) throws(AXFailure)

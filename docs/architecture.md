@@ -161,11 +161,12 @@ request, even in another app. An AX call already in progress can still finish.
   unless VoiceOver or Switch Control is active. If the app stops responding, the worker retries
   restoration when the app responds again.
 - **Discovering.** A new window is read with one multi-attribute AX call, plus its level from the
-  window list. Core then classifies it. A standard, non-modal window with an enabled full screen
-  button is tiled. Other standard windows, dialogs and floating panels float. Anything else is
-  ignored, including windows above the normal level and dialogs and panels that aren't modal and have
-  no title bar, default or cancel button, such as completion popups. `[[rule]]`s can change the
-  result.
+  window list. Core then classifies it. Some apps announce a window before it has an ID; the worker
+  asks for the ID up to five more times over about 1.5 s. A standard, non-modal window with an enabled
+  full screen button is tiled. Other standard windows, dialogs and floating panels float. Anything
+  else is ignored, including windows above the normal level and dialogs and panels that aren't modal
+  and have no title bar, default or cancel button, such as completion popups. `[[rule]]`s can change
+  the result.
 - **Native tabs.** Each tab is a separate window, and an app lists only the selected one. Hitagi
   treats a tab group as one window with the number of the selected tab: when the selection changes,
   the worker reports `windowReplaced`, and the new tab takes the old one's place. Merging windows into
