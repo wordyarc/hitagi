@@ -26,7 +26,7 @@ public enum WindowRecovery {
     do {
       try process.run()
     } catch {
-      Diagnostics.driver.error("Cannot start window recovery: \(error, privacy: .public)")
+      Diagnostics.runtime.error("Cannot start window recovery: \(error, privacy: .public)")
       return nil
     }
     try? lifeline.fileHandleForReading.close()
@@ -50,7 +50,7 @@ public enum WindowRecovery {
       done.signal()
     }.start()
     if done.wait(timeout: .now() + deadline) == .timedOut {
-      Diagnostics.driver.error("Window recovery timed out")
+      Diagnostics.runtime.error("Window recovery timed out")
     }
     exit(0)
   }

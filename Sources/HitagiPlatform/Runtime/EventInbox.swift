@@ -8,7 +8,7 @@ struct KeyPress: Sendable {
   let delay: UInt64
 }
 
-final class WorkerEvents: Sendable {
+final class WorkerEventSource: Sendable {
   let pid: ProcessID
   private let inbox: EventInbox
 

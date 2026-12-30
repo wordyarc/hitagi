@@ -148,7 +148,7 @@ final class WorkerRegistry {
 }
 
 protocol WorkerTarget: Sendable {
-  var events: WorkerEvents { get }
+  var events: WorkerEventSource { get }
   func submit(_ effects: [AppEffect], trace: LatencyTrace?)
 }
 
@@ -185,11 +185,11 @@ struct WorkerRouter {
     workers[worker.events.pid] = worker
   }
 
-  mutating func detach(_ source: WorkerEvents) {
+  mutating func detach(_ source: WorkerEventSource) {
     if accepts(source) { workers[source.pid] = nil }
   }
 
-  func accepts(_ source: WorkerEvents) -> Bool {
+  func accepts(_ source: WorkerEventSource) -> Bool {
     workers[source.pid]?.events === source
   }
 
@@ -224,7 +224,7 @@ struct WorkerRouter {
           }
         }
         if registry.observesOnly {
-          Diagnostics.driver.debug("Would apply \(String(describing: effect), privacy: .public)")
+          Diagnostics.runtime.debug("Would apply \(String(describing: effect), privacy: .public)")
         }
         submitted.append(effect)
       }
@@ -252,7 +252,7 @@ struct WorkerRouter {
         do throws(AXFailure) {
           try AX.activateOwnApplication { !focusRevisions.isSuperseded(revision) }
         } catch {
-          Diagnostics.driver.notice("Cannot release the focus: AX error \(error.code.rawValue)")
+          Diagnostics.runtime.notice("Cannot release the focus: AX error \(error.code.rawValue)")
         }
       }
       focusRevisions.markApplied(revision)

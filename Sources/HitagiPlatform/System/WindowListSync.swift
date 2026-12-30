@@ -86,7 +86,7 @@ final class WindowListSync {
     schedule.noteRequest(at: uptimeNanoseconds())
     queue.async { [inbox] in
       guard let entries = WindowList.entries() else {
-        Diagnostics.driver.notice("Cannot read the window list")
+        Diagnostics.runtime.notice("Cannot read the window list")
         return
       }
       inbox.post(.windowList(known: known, entries: entries))

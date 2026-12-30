@@ -35,7 +35,7 @@ final class EventRecorder: Sendable {
       do {
         try handle.write(contentsOf: lines)
       } catch {
-        Diagnostics.driver.error("Cannot record events: \(error, privacy: .public)")
+        Diagnostics.runtime.error("Cannot record events: \(error, privacy: .public)")
       }
     }
   }

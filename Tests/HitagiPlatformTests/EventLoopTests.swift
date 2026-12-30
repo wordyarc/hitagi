@@ -8,11 +8,11 @@ import Testing
 @testable import HitagiPlatform
 
 private final class TestWorker: WorkerTarget {
-  let events: WorkerEvents
+  let events: WorkerEventSource
   let submissions = Mutex<[WorkerBatch]>([])
 
   init(eventInbox: EventInbox) {
-    events = WorkerEvents(pid: ProcessID(rawValue: 42), inbox: eventInbox)
+    events = WorkerEventSource(pid: ProcessID(rawValue: 42), inbox: eventInbox)
   }
 
   func submit(_ effects: [AppEffect], trace: LatencyTrace?) {

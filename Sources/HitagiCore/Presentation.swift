@@ -267,7 +267,7 @@ extension CoreState {
       case .tree(let layout) = space.layout, let arrangement = arranged[focusedWorkspace],
       space.fullscreenWindow.map(isLaidOut) != true
     else { return nil }
-    return layout.selectedFrame(layoutContext(for: focusedWorkspace), in: arrangement)
+    return layout.selectionOutline(layoutContext(for: focusedWorkspace), in: arrangement)
   }
 
   private func tabTitle(of id: WindowID) -> String {

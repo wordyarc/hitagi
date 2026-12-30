@@ -394,7 +394,7 @@ that the client runs as the same user.
 
 ## Diagnostics
 
-- **Logs** go to the unified log under the app's bundle ID, in the categories `driver`, `worker`,
+- **Logs** go to the unified log under the app's bundle ID, in the categories `runtime`, `worker`,
   `ipc`, `hotkeys` and `config`: `log stream --predicate 'subsystem BEGINSWITH "ashen.hitagi"'`.
   Every removed window is logged with the reason. Each `reduce` and each worker batch is also a
   signpost interval for Instruments.

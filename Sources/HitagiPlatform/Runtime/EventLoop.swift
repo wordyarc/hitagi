@@ -6,8 +6,8 @@ actor EventLoop {
     case event(Event)
     case press(KeyPress)
     case attach(any WorkerTarget)
-    case detach(WorkerEvents, then: @Sendable () -> Void)
-    case observations(WorkerEvents, [Event])
+    case detach(WorkerEventSource, then: @Sendable () -> Void)
+    case observations(WorkerEventSource, [Event])
     case windowList(known: Set<WindowID>, entries: [WindowListEntry])
     case checkWindows(force: Bool)
     case saveSession
@@ -249,7 +249,7 @@ actor EventLoop {
 
   private func log(_ removals: [WindowID: String]) {
     for (id, reason) in removals.sorted(by: { $0.key < $1.key }) where state.windows[id] == nil {
-      Diagnostics.driver.notice(
+      Diagnostics.runtime.notice(
         "Removed window \(id.rawValue): \(reason, privacy: .public)")
     }
   }
@@ -258,7 +258,7 @@ actor EventLoop {
     guard !strays.isEmpty else { return }
     for case .app(_, .place(let id, _, _)) in effects {
       guard let frame = strays[id] else { continue }
-      Diagnostics.driver.notice(
+      Diagnostics.runtime.notice(
         "Returned window \(id.rawValue) from \(frame.x), \(frame.y), \(frame.width)×\(frame.height)"
       )
     }

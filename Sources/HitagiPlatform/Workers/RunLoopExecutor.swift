@@ -32,7 +32,7 @@ final class RunLoopExecutor: SerialExecutor, @unchecked Sendable {
   }
 
   func checkIsolated() {
-    precondition(CFRunLoopGetCurrent() === runLoop, "Expected to run on the worker's run loop")
+    precondition(CFRunLoopGetCurrent() === runLoop, "Expected to run on the executor's run loop")
   }
 
   func perform(_ body: @escaping @Sendable () -> Void) {

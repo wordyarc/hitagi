@@ -31,13 +31,13 @@ enum Shell {
     process.standardError = FileHandle.nullDevice
     process.terminationHandler = { process in
       guard process.terminationReason != .exit || process.terminationStatus != 0 else { return }
-      Diagnostics.driver.notice(
+      Diagnostics.runtime.notice(
         "'\(script, privacy: .public)' exited with status \(process.terminationStatus)")
     }
     do {
       try process.run()
     } catch {
-      Diagnostics.driver.error(
+      Diagnostics.runtime.error(
         "Cannot run '\(script, privacy: .public)': \(error, privacy: .public)")
     }
   }

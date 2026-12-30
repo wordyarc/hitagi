@@ -27,14 +27,14 @@ struct SessionStore: Sendable {
     } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
       return nil
     } catch {
-      Diagnostics.driver.notice("Cannot read the saved session: \(error, privacy: .public)")
+      Diagnostics.runtime.notice("Cannot read the saved session: \(error, privacy: .public)")
       return nil
     }
     do {
       let contents = try JSONDecoder().decode(Contents.self, from: data)
       return contents.bootSession == bootSession ? contents.session : nil
     } catch {
-      Diagnostics.driver.notice("Ignoring the saved session: \(error, privacy: .public)")
+      Diagnostics.runtime.notice("Ignoring the saved session: \(error, privacy: .public)")
       return nil
     }
   }
@@ -44,7 +44,7 @@ struct SessionStore: Sendable {
       let data = try JSONEncoder().encode(Contents(bootSession: bootSession, session: session))
       try data.write(to: url, options: .atomic)
     } catch {
-      Diagnostics.driver.error("Cannot save the session: \(error, privacy: .public)")
+      Diagnostics.runtime.error("Cannot save the session: \(error, privacy: .public)")
     }
   }
 

@@ -126,7 +126,7 @@ actor AppWorker {
     AXUIElementSetMessagingTimeout(element, AX.messagingTimeout)
     return element
   }()
-  nonisolated let events: WorkerEvents
+  nonisolated let events: WorkerEventSource
   private let focusRevisions: FocusRevisions
   private let latency: LatencyRecorder
   private let observesOnly: Bool
@@ -176,7 +176,7 @@ actor AppWorker {
     pid = ProcessID(rawValue: application.processIdentifier)
     executor = RunLoopExecutor(name: "hitagi.worker.\(application.processIdentifier)")
     self.application = application
-    events = WorkerEvents(pid: pid, inbox: eventInbox)
+    events = WorkerEventSource(pid: pid, inbox: eventInbox)
     self.focusRevisions = focusRevisions
     self.latency = latency
     self.observesOnly = observesOnly

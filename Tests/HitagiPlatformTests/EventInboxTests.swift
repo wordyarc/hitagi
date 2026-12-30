@@ -42,7 +42,7 @@ struct EventInboxTests {
       collector.waiter = waiter
       DispatchQueue.global().async {
         DispatchQueue.concurrentPerform(iterations: producers) { producer in
-          let worker = WorkerEvents(pid: ProcessID(rawValue: Int32(producer)), inbox: inbox)
+          let worker = WorkerEventSource(pid: ProcessID(rawValue: Int32(producer)), inbox: inbox)
           for index in 0..<posts {
             let event = Event.windowTitleChanged(WindowID(rawValue: UInt32(producer)), "\(index)")
             if index.isMultiple(of: 3) {

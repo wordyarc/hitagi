@@ -24,7 +24,8 @@ extension TreeLayout {
     root.arrangement(context)
   }
 
-  func selectedFrame(_ context: LayoutContext, in arrangement: Arrangement) -> SelectionOutline? {
+  func selectionOutline(_ context: LayoutContext, in arrangement: Arrangement) -> SelectionOutline?
+  {
     guard let selection = context.selection,
       let path = target(of: selection.window, context: context),
       case .container(let container) = root.node(at: path),

@@ -3,7 +3,7 @@ import os
 
 enum Diagnostics {
   static let subsystem = Bundle.main.bundleIdentifier ?? "hitagi"
-  static let driver = Logger(subsystem: subsystem, category: "driver")
+  static let runtime = Logger(subsystem: subsystem, category: "runtime")
   static let worker = Logger(subsystem: subsystem, category: "worker")
   static let ipc = Logger(subsystem: subsystem, category: "ipc")
   static let hotkeys = Logger(subsystem: subsystem, category: "hotkeys")

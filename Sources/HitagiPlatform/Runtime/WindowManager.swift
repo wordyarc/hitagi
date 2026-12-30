@@ -189,7 +189,7 @@ public final class WindowManager {
     do {
       return try EventRecorder(url: url)
     } catch {
-      Diagnostics.driver.error("Cannot record to \(url.path, privacy: .public): \(error)")
+      Diagnostics.runtime.error("Cannot record to \(url.path, privacy: .public): \(error)")
       return nil
     }
   }
