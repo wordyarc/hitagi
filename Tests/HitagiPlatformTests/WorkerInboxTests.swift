@@ -37,6 +37,21 @@ struct WorkerInboxTests {
     #expect(batch.wantsSnapshot)
   }
 
+  @Test func onlyPlacementsAndFocusInterruptASnapshot() {
+    var inbox = WorkerInbox()
+    #expect(!inbox.canInterruptSnapshot)
+    inbox.add(.focus(first, Revision(rawValue: 1)))
+    #expect(inbox.canInterruptSnapshot)
+    _ = inbox.take()
+    inbox.add(.place(first, .frame(frame), Revision(rawValue: 2)))
+    #expect(inbox.canInterruptSnapshot)
+    var closing = inbox
+    closing.add(.close(second))
+    #expect(!closing.canInterruptSnapshot)
+    inbox.add(.snapshot)
+    #expect(!inbox.canInterruptSnapshot)
+  }
+
   @Test func closeAndDestructionDropPendingPlacements() {
     var inbox = WorkerInbox()
     inbox.add(.place(first, .frame(frame), Revision(rawValue: 1)))

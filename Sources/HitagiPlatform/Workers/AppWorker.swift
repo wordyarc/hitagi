@@ -625,6 +625,10 @@ actor AppWorker {
     var unreadable: [WindowID] = []
     do {
       for id in windows.keys.sorted() where infos[id] == nil {
+        if inbox.withLock({ $0.canInterruptSnapshot }) {
+          drain()
+        }
+        guard responsiveness.isResponsive else { break }
         if let info = try refresh(id, level: entries[id]?.level ?? 0, listedAs: shown[id]) {
           infos[id] = info
         } else if entries[id]?.isOnScreen == true {
@@ -639,9 +643,8 @@ actor AppWorker {
       return
     }
     if responsiveness.isResponsive {
-      output.append(
-        .appSnapshot(
-          pid, infos.keys.sorted().compactMap { infos[$0] }, unreadable: unreadable))
+      let present = infos.filter { windows[$0.key] != nil }.sorted { $0.key < $1.key }
+      output.append(.appSnapshot(pid, present.map(\.value), unreadable: unreadable))
     }
     events.post(contentsOf: output)
     if unreadable.isEmpty {

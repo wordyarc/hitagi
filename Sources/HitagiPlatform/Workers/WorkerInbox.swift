@@ -38,6 +38,10 @@ struct WorkerInbox: Sendable {
   private var traces = LatencyBuffer<LatencyTrace>(capacity: LatencyLog.sampleCapacity)
   private var submittedAt: UInt64?
 
+  var canInterruptSnapshot: Bool {
+    (!placements.isEmpty || focus != nil) && closes.isEmpty && !wantsSnapshot
+  }
+
   mutating func add(_ effects: [AppEffect], trace: LatencyTrace?, at time: UInt64) {
     for effect in effects {
       add(effect)

@@ -154,12 +154,13 @@ request, even in another app. An AX call already in progress can still finish.
 - **Watching placements.** When a window leaves its place and then keeps still for 0.5 s with the mouse
   button up, the worker reads its frame again and posts `windowStrayed`. See [Failures](#failures).
 - **Applying.** The worker's inbox keeps one pending placement per window, and a newer one replaces
-  it, so a worker that was stuck in a slow call applies only the latest placements. Writes are planned
-  from the known frame: a window that only moved or was only resized gets one write, and a window
-  that moves to another monitor is resized before and after the move, so macOS doesn't clamp its size
-  to the old display. To avoid animations, the worker temporarily turns off `AXEnhancedUserInterface`
-  unless VoiceOver or Switch Control is active. If the app stops responding, the worker retries
-  restoration when the app responds again.
+  it, so a worker that was stuck in a slow call applies only the latest placements. A placement doesn't
+  wait until the worker has re-read every window of the app: it is applied after the current one.
+  Writes are planned from the known frame: a window that only moved or was only resized gets one
+  write, and a window that moves to another monitor is resized before and after the move, so macOS
+  doesn't clamp its size to the old display. To avoid animations, the worker temporarily turns off
+  `AXEnhancedUserInterface` unless VoiceOver or Switch Control is active. If the app stops responding,
+  the worker retries restoration when the app responds again.
 - **Discovering.** A new window is read with one multi-attribute AX call, plus its level from the
   window list. Core then classifies it. Some apps announce a window before it has an ID; the worker
   asks for the ID up to five more times over about 1.5 s. A standard, non-modal window with an enabled
