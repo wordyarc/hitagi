@@ -80,6 +80,7 @@ extension CoreState {
       isMouseDown = isPressed
       if isPressed {
         focusEmptyMonitor(clickedAt: location)
+        redirectPendingFocus(clickedAt: location)
       } else {
         settleDisplacedWindows(droppedAt: location)
       }
@@ -239,6 +240,7 @@ extension CoreState {
     on id: WindowID?, main: WindowID?, of pid: ProcessID, after revision: Revision
   ) {
     guard ledger.focus.accepts(observedAfter: revision) else { return }
+    ledger.focus.noteAnswered()
     guard let id else {
       if let opener = ledger.focus.popupOpener, windows[opener]?.pid != pid {
         ledger.focus.forgetPopup()

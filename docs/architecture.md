@@ -240,6 +240,11 @@ The focus can also be in places the layout doesn't know about:
   there. The next `focus`, `focus-monitor` or `workspace` command takes it back, even if it leads to the
   current window or workspace.
 
+A focus request can reach a slow app after the user has already clicked elsewhere. While a request is
+unanswered, a click on another window of the layout replaces it, so the old request is cancelled like
+any other superseded one. If windows overlap at that point, Core can't tell which one was clicked and
+leaves the request alone.
+
 ## Layouts
 
 Each workspace has its own `WorkspaceLayout`. This enum stores the state of one `LayoutEngine`.

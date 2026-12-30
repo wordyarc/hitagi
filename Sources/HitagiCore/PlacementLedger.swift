@@ -3,6 +3,7 @@ struct FocusTracking: Hashable, Sendable {
   private(set) var target: WindowID?
   private(set) var recent: [WindowID] = []
   private(set) var popupOpener: WindowID?
+  private(set) var isAwaitingAnswer = false
   private var pendingRevision = Revision.initial
 
   func needsRequest(for window: WindowID) -> Bool {
@@ -13,9 +14,14 @@ struct FocusTracking: Hashable, Sendable {
     revision >= pendingRevision
   }
 
-  mutating func noteRequest(at revision: Revision) {
+  mutating func noteRequest(at revision: Revision, awaitingAnswer: Bool) {
     pendingRevision = revision
+    isAwaitingAnswer = awaitingAnswer
     popupOpener = nil
+  }
+
+  mutating func noteAnswered() {
+    isAwaitingAnswer = false
   }
 
   mutating func noteTarget(_ window: WindowID) {

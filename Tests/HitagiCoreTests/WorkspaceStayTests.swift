@@ -84,6 +84,7 @@ struct WorkspaceStayTests {
     try state.run("focus-monitor right")
     state.send(.windowCreated(info(2, frame: Rect(x: 1100, y: 10, width: 300, height: 200))))
     try state.run("focus-monitor left")
+    state.send(.focusObserved(pid, window(1), afterRevision: state.revision))
     state.send(.mouseButtonChanged(isPressed: true, location: Point(x: 1400, y: 300)))
     #expect(state.focusedWorkspace == "1")
     state.send(.mouseButtonChanged(isPressed: true, location: Point(x: 500, y: 300)))

@@ -14,11 +14,11 @@ extension CoreState {
     }
     let target = focusedWindow
     if let target, ledger.focus.needsRequest(for: target), let pid = windows[target]?.pid {
-      ledger.focus.noteRequest(at: revision)
+      ledger.focus.noteRequest(at: revision, awaitingAnswer: true)
       effects.append(.app(pid, .focus(target, revision)))
     } else if target == nil, let previous = ledger.focus.target, needsFocusRelease(after: previous)
     {
-      ledger.focus.noteRequest(at: revision)
+      ledger.focus.noteRequest(at: revision, awaitingAnswer: false)
       effects.append(.releaseFocus(revision))
     }
     if let target {

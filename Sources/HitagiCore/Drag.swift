@@ -50,6 +50,19 @@ extension CoreState {
     ledger.focus.forgetTarget()
   }
 
+  mutating func redirectPendingFocus(clickedAt location: Point) {
+    guard readiness.canManageWindows, !isAwaitingMonitors, ledger.focus.isAwaitingAnswer,
+      let clicked = onlyWindow(at: location)
+    else { return }
+    focus(clicked)
+  }
+
+  private func onlyWindow(at location: Point) -> WindowID? {
+    guard let name = visibleWorkspace(at: location) else { return nil }
+    let windows = frames(of: name).filter { $0.value.contains(location) }
+    return windows.count == 1 ? windows.first?.key : nil
+  }
+
   private func visibleWorkspace(at location: Point) -> WorkspaceName? {
     monitors.first { $0.frame.contains(location) }.flatMap { visibleWorkspaces[$0.id] }
   }
