@@ -218,9 +218,11 @@ screen. Opaque cover windows sit over these slivers, so macOS reports the parked
 their apps can stop drawing them.
 
 Platform builds monitors from `NSScreen` and identifies each one by its display UUID. Display changes
-take several steps, so Platform waits for 0.3 s without changes before it reports the new set of
-monitors. The workspaces of a disconnected monitor move to the main monitor and return when it is
-reconnected.
+take several steps, so Platform waits for 0.3 s without changes, but no longer than 1 s, before it
+reports the new set of monitors. Until then, and right after the session resumes, Core doesn't trust
+the monitors it knows: `monitorsChanging` makes it hold placements and overlays. Commands still change
+the state and move the focus, and `monitorsChanged` places every window once. The workspaces of a
+disconnected monitor move to the main monitor and return when it is reconnected.
 
 `NSScreen` uses Cocoa coordinates, with the origin at the bottom left. Core uses AX coordinates, with
 the origin at the top left of the main display. Only Platform converts between them.

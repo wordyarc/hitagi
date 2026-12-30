@@ -17,11 +17,14 @@ final class SystemObserver: NSObject {
   }
 
   private static let screenSettleDelay = 0.3
+  private static let maximumScreenSettleTime = 1.0
 
   private let inbox: EventInbox
   private let onAppChange: (AppChange) -> Void
   private var suspensions: Set<Suspension> = []
   private var pendingScreenChange: DispatchWorkItem?
+  private var screenChangeDeadline: DispatchTime?
+  private var reportedScreens: [MonitorID: Rect] = [:]
   private var mouseMonitor: Any?
   private var isRunning = false
 
@@ -59,6 +62,7 @@ final class SystemObserver: NSObject {
     distributed.addObserver(
       self, selector: #selector(screenUnlocked),
       name: Notification.Name("com.apple.screenIsUnlocked"), object: nil)
+    reportMonitors()
   }
 
   func setMouseFallback(_ input: InputMonitor?) {
@@ -86,14 +90,26 @@ final class SystemObserver: NSObject {
   private func scheduleMonitorRefresh() {
     pendingScreenChange?.cancel()
     let work = DispatchWorkItem { [weak self] in
-      MainActor.assumeIsolated {
-        guard let self else { return }
-        self.pendingScreenChange = nil
-        self.inbox.post(.monitorsChanged(Screens.monitors()))
-      }
+      MainActor.assumeIsolated { self?.reportMonitors() }
     }
     pendingScreenChange = work
-    DispatchQueue.main.asyncAfter(deadline: .now() + Self.screenSettleDelay, execute: work)
+    let now = DispatchTime.now()
+    let deadline = screenChangeDeadline ?? now + Self.maximumScreenSettleTime
+    screenChangeDeadline = deadline
+    DispatchQueue.main.asyncAfter(
+      deadline: min(now + Self.screenSettleDelay, deadline), execute: work)
+  }
+
+  private func reportMonitors() {
+    pendingScreenChange = nil
+    screenChangeDeadline = nil
+    let monitors = Screens.monitors()
+    reportedScreens = Self.screens(of: monitors)
+    inbox.post(.monitorsChanged(monitors))
+  }
+
+  private static func screens(of monitors: [Monitor]) -> [MonitorID: Rect] {
+    Dictionary(monitors.map { ($0.id, $0.frame) }) { first, _ in first }
   }
 
   @objc private func applicationLaunched(_ notification: Notification) {
@@ -131,6 +147,9 @@ final class SystemObserver: NSObject {
   @objc private func sessionDidBecomeActive() { set(.sessionInactive, false) }
 
   @objc private func screenParametersChanged() {
+    if Self.screens(of: Screens.monitors()) != reportedScreens {
+      inbox.post(.monitorsChanging)
+    }
     scheduleMonitorRefresh()
   }
 
@@ -142,8 +161,12 @@ final class SystemObserver: NSObject {
       suspensions.remove(suspension)
     }
     guard wasActive != suspensions.isEmpty else { return }
-    inbox.post(.sessionChanged(isActive: suspensions.isEmpty))
-    if suspensions.isEmpty {
+    let resumes = suspensions.isEmpty
+    if resumes {
+      inbox.post(.monitorsChanging)
+    }
+    inbox.post(.sessionChanged(isActive: resumes))
+    if resumes {
       scheduleMonitorRefresh()
     }
   }

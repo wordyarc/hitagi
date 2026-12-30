@@ -13,6 +13,7 @@ public enum Event: Hashable, Sendable, Codable {
   case windowNativeFullscreenChanged(WindowID, isFullscreen: Bool)
   case windowTitleChanged(WindowID, String)
   case focusObserved(ProcessID, WindowID?, main: WindowID? = nil, afterRevision: Revision)
+  case monitorsChanging
   case monitorsChanged([Monitor])
   case sessionChanged(isActive: Bool)
   case accessibilityChanged(isGranted: Bool)

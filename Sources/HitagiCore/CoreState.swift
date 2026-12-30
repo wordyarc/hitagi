@@ -18,6 +18,7 @@ public struct CoreState: Equatable, Sendable {
   public internal(set) var hasLoadedConfig = false
   var pendingConfigReplies: [RequestID] = []
   var isMouseDown = false
+  var isAwaitingMonitors = false
   var ledger = PlacementLedger()
   var detachments: [MonitorID: Detachment] = [:]
   var restoration: Restoration?

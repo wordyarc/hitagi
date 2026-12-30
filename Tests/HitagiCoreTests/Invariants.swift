@@ -87,7 +87,7 @@ struct SessionFuzzer {
     if Int.random(in: 0..<8, using: &generator) == 0 {
       staleRevision = state.revision
     }
-    if let events = event(Int.random(in: 0..<32, using: &generator), in: state) {
+    if let events = try event(Int.random(in: 0..<32, using: &generator), in: state) {
       return events
     }
     let text = Self.commands.randomElement(using: &generator)!
@@ -106,7 +106,7 @@ struct SessionFuzzer {
     return batch
   }
 
-  private mutating func event(_ roll: Int, in state: CoreState) -> [Event]? {
+  private mutating func event(_ roll: Int, in state: CoreState) throws -> [Event]? {
     let known = state.windows.keys.sorted()
     let id = known.randomElement(using: &generator)
     let app = Self.apps.randomElement(using: &generator)!
@@ -185,6 +185,13 @@ struct SessionFuzzer {
         .focusObserved(
           state.windows[returned]!.pid, returned, main: returned, afterRevision: stamp(in: state)),
       ]
+    case 21:
+      let command = Self.commands.randomElement(using: &generator)!
+      return [
+        .monitorsChanging,
+        .command(CommandRequest(commands: try Command.parse(command))),
+        .monitorsChanged(Self.topologies.randomElement(using: &generator)!),
+      ]
     default:
       return nil
     }
@@ -241,7 +248,7 @@ func checkInvariants(_ state: CoreState, effects: [Effect], context: String) {
     {
       checkTiles(of: space, on: monitor, in: state, comment: comment)
     }
-    if state.readiness.canManageWindows, state.isVisible(name),
+    if state.readiness.canManageWindows, !state.isAwaitingMonitors, state.isVisible(name),
       let monitor = state.monitor(of: name)
     {
       for id in space.engine.windows where state.isLaidOut(id) {
@@ -280,6 +287,7 @@ func checkInvariants(_ state: CoreState, effects: [Effect], context: String) {
   }
   for case .app(_, .place(let id, _, _)) in effects {
     #expect(state.windows[id] != nil, comment)
+    #expect(!state.isAwaitingMonitors, "placed on monitors that may be gone: \(comment)")
   }
 }
 
@@ -306,7 +314,7 @@ private func checkTiles(
       }
     }
   }
-  guard state.readiness.canManageWindows, state.config.innerGap == 0,
+  guard state.readiness.canManageWindows, !state.isAwaitingMonitors, state.config.innerGap == 0,
     space.layoutKind != .scroll, !frames.isEmpty
   else { return }
   let bars = state.presentation.tabBars.map(\.frame).filter { area.contains($0.center) }
@@ -323,7 +331,7 @@ extension Rect {
 }
 
 private func checkHiddenWindows(in state: CoreState, comment: Comment) {
-  guard state.readiness.canManageWindows else { return }
+  guard state.readiness.canManageWindows, !state.isAwaitingMonitors else { return }
   for window in state.windows.values where state.isLaidOut(window) {
     guard case .hidden(let origin)? = state.ledger.placement(of: window.id),
       state.monitor(of: window.workspace) != nil

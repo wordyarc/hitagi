@@ -6,10 +6,12 @@ extension CoreState {
     }
     var effects: [Effect] = []
     var arranged: [WorkspaceName: Arrangement] = [:]
-    for name in visibleWorkspaces.values where isVisible(name) {
-      arranged[name] = arrangement(of: name)
+    if !isAwaitingMonitors {
+      for name in visibleWorkspaces.values where isVisible(name) {
+        arranged[name] = arrangement(of: name)
+      }
+      effects += request(changedPlacements(arranged: arranged))
     }
-    effects += request(changedPlacements(arranged: arranged))
     let target = focusedWindow
     if let target, ledger.focus.needsRequest(for: target), let pid = windows[target]?.pid {
       ledger.focus.noteRequest(at: revision)

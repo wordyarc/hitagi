@@ -60,7 +60,10 @@ extension CoreState {
       windows[id]?.title = title
     case .focusObserved(let pid, let id, let main, let revision):
       observeFocus(on: id, main: main, of: pid, after: revision)
+    case .monitorsChanging:
+      isAwaitingMonitors = true
     case .monitorsChanged(let monitors):
+      isAwaitingMonitors = false
       updateMonitors(monitors)
     case .sessionChanged(let isActive):
       let resumes = isActive && !readiness.isSessionActive

@@ -107,7 +107,6 @@ public final class WindowManager {
     input.startMouse { [system, weak input] enabled in
       system.setMouseFallback(enabled ? input : nil)
     }
-    inbox.post(.monitorsChanged(Screens.monitors()))
     configWatcher.start()
     for app in NSWorkspace.shared.runningApplications where app.isManagedAtLaunch {
       inbox.post(.appLaunched(App(app)))
