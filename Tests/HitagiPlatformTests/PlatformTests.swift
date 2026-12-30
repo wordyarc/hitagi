@@ -134,6 +134,25 @@ struct RunLoopExecutorTests {
     #expect(count == 2)
     probe.executor.stop()
   }
+
+  @Test func jobsQueuedBeforeSourcesRunAreNotLeftWaiting() {
+    let executor = RunLoopExecutor(name: "hitagi.test.worker")
+    defer { executor.stop() }
+    let finished = DispatchSemaphore(value: 0)
+    executor.perform {
+      let mode = CFRunLoopMode("hitagi.test.sources" as CFString)
+      var context = CFRunLoopSourceContext()
+      CFRunLoopAddSource(CFRunLoopGetCurrent(), CFRunLoopSourceCreate(nil, 0, &context), mode)
+      let observer = CFRunLoopObserverCreateWithHandler(
+        nil, CFRunLoopActivity.beforeWaiting.rawValue, false, 0
+      ) { _, _ in
+        executor.perform { finished.signal() }
+        executor.runQueuedSources(in: mode)
+      }
+      CFRunLoopAddObserver(CFRunLoopGetCurrent(), observer, .commonModes)
+    }
+    #expect(finished.wait(timeout: .now() + 2) == .success)
+  }
 }
 
 struct ShellTests {

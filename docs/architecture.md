@@ -146,10 +146,11 @@ request, even in another app. An AX call already in progress can still finish.
 
 ### What a worker does
 
-- **Observing.** An AX notification only marks a window as changed. Just before its run loop sleeps,
-  the worker reads what changed and posts the events. Moves and resizes of one window turn into one
-  frame read, and [frequent changes are read less often](performance.md#no-refresh-and-no-echoes). A
-  frame that matches what the worker itself wrote isn't reported.
+- **Observing.** An AX notification only marks a window as changed. The run loop delivers
+  notifications one at a time, so the worker first takes all that are already queued, then reads what
+  changed and posts the events. Queued moves and resizes of one window turn into one frame read, and
+  [frequent changes are read less often](performance.md#no-refresh-and-no-echoes). A frame that
+  matches what the worker itself wrote isn't reported.
 - **Watching placements.** When a window leaves its place and then keeps still for 0.5 s with the mouse
   button up, the worker reads its frame again and posts `windowStrayed`. See [Failures](#failures).
 - **Applying.** The worker's inbox keeps one pending placement per window, and a newer one replaces

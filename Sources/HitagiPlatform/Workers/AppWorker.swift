@@ -109,6 +109,7 @@ actor AppWorker {
   private static let frameAttributes = [
     kAXPositionAttribute, kAXSizeAttribute, AX.fullScreenAttribute,
   ]
+  private static let notificationMode = CFRunLoopMode("hitagi.notifications" as CFString)
   private static let maximumSubscriptionAttempts = 10
   private static let mouseDownRecheckDelay = 0.05
   private static let dragSettleDelay = 0.25
@@ -136,6 +137,7 @@ actor AppWorker {
   private var backgroundTabs: [WindowID: AXUIElement] = [:]
   private var windowIDs: [AXUIElement: WindowID] = [:]
   private var observations = ObservationBuffer<AXUIElement>()
+  private var hasNewNotifications = false
   private var frameReads = ReadThrottle(interval: frameReadInterval)
   private var titleReads = ReadThrottle(interval: titleReadInterval)
   private var lastFocused: WindowID?
@@ -227,6 +229,7 @@ actor AppWorker {
   }
 
   fileprivate func receive(_ notification: String, from element: AXUIElement) {
+    hasNewNotifications = true
     responsiveness.noteNotification()
     observations.record(notification, from: element, window: windowIDs[element])
   }
@@ -250,8 +253,9 @@ actor AppWorker {
       CFRunLoopObserverInvalidate(runLoopObserver)
     }
     if let observer {
-      CFRunLoopRemoveSource(
-        CFRunLoopGetCurrent(), AXObserverGetRunLoopSource(observer), .defaultMode)
+      for mode in [.defaultMode, Self.notificationMode] {
+        CFRunLoopRemoveSource(CFRunLoopGetCurrent(), AXObserverGetRunLoopSource(observer), mode)
+      }
     }
     runLoopObserver = nil
     observer = nil
@@ -291,8 +295,9 @@ actor AppWorker {
       guard AXObserverCreate(pid.rawValue, observerCallback, &created) == .success,
         let created
       else { return .retry }
-      CFRunLoopAddSource(
-        CFRunLoopGetCurrent(), AXObserverGetRunLoopSource(created), .defaultMode)
+      for mode in [.defaultMode, Self.notificationMode] {
+        CFRunLoopAddSource(CFRunLoopGetCurrent(), AXObserverGetRunLoopSource(created), mode)
+      }
       observer = created
     }
     guard let observer else { return .retry }
@@ -308,6 +313,7 @@ actor AppWorker {
 
   private func flush() {
     guard !isStopped else { return }
+    receiveQueuedNotifications()
     if responsiveness.takeNotificationWhileUnresponsive() {
       probeNow()
     }
@@ -382,6 +388,12 @@ actor AppWorker {
       output += observeFocus()
     }
     events.post(contentsOf: output)
+  }
+
+  private func receiveQueuedNotifications() {
+    guard hasNewNotifications else { return }
+    executor.runQueuedSources(in: Self.notificationMode)
+    hasNewNotifications = false
   }
 
   private func discoveryDelay(afterDrag: Bool) -> Double? {

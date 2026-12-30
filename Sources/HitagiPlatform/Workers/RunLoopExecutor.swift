@@ -40,6 +40,11 @@ final class RunLoopExecutor: SerialExecutor, @unchecked Sendable {
     CFRunLoopWakeUp(runLoop)
   }
 
+  func runQueuedSources(in mode: CFRunLoopMode) {
+    while CFRunLoopRunInMode(mode, 0, true) == .handledSource {}
+    CFRunLoopWakeUp(runLoop)
+  }
+
   func stop() {
     perform { CFRunLoopStop(CFRunLoopGetCurrent()) }
   }

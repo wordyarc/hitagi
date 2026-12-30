@@ -47,9 +47,9 @@ windows.
 
 ### No refresh and no echoes
 
-- An AX notification only marks a window as changed. Before its run loop sleeps, the worker reads
-  only what changed; a dragged window is read at most once per 8 ms, and a title that keeps changing,
-  such as a spinner in a terminal, at most once per 0.5 s.
+- An AX notification only marks a window as changed. The worker takes all queued notifications, then
+  reads only what changed; a dragged window is read at most once per 8 ms, and a title that keeps
+  changing, such as a spinner in a terminal, at most once per 0.5 s.
 - A switch never makes Hitagi re-read windows. All windows of an app are read only when:
   - its worker starts;
   - the app answers again after a hang;
@@ -125,6 +125,10 @@ A separate thread for each app keeps the wait inside that app. The thread runs a
 `AXObserver` delivers notifications through a run loop source. `RunLoopExecutor`, the actor's
 executor, runs the actor's jobs on the same run loop. So the notification callback is already on the
 actor's thread, enters the actor with `assumeIsolated` and doesn't need to switch threads.
+
+The run loop delivers one notification per pass. To handle a burst with one read, the worker takes the
+queued notifications in a separate run loop mode, where no jobs or timers run. That pass can consume
+the wake-up of a job queued meanwhile, so `RunLoopExecutor` wakes the run loop again afterwards.
 
 Worker threads run at the user-interactive quality of service, like the main thread, so background
 work doesn't delay a switch. Every regular app has a worker, and a worker that has nothing to do uses
