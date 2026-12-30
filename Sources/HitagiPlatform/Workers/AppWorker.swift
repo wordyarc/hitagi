@@ -146,6 +146,7 @@ actor AppWorker {
   private var restoreTimer: CFRunLoopTimer?
   private var isSubscribed = false
   private var subscriptionAttempts = 0
+  private var awaitingSubscription: Set<WindowID> = []
   private var armedFlushes: Set<DeferredWork> = []
   private var unsettled: [WindowID: UInt64] = [:]
   private var isSettleTimerArmed = false
@@ -257,6 +258,7 @@ actor AppWorker {
     windows = [:]
     backgroundTabs = [:]
     windowIDs = [:]
+    awaitingSubscription = []
     observations = ObservationBuffer()
     frameReads.reset()
     titleReads.reset()
@@ -666,7 +668,7 @@ actor AppWorker {
           if !wasBackgroundTab {
             backgroundTabs[id] = window
             windowIDs[window] = id
-            subscribe(window)
+            subscribe(window, id: id)
           }
           return .background
         }
@@ -871,17 +873,27 @@ actor AppWorker {
     windowIDs[window] = info.id
     noteFrame(info.frame, of: info.id)
     if !isSubscribed {
-      subscribe(window)
+      subscribe(window, id: info.id)
     }
   }
 
-  private func subscribe(_ window: AXUIElement) {
+  private func subscribe(_ window: AXUIElement, id: WindowID) {
     guard let observer else { return }
     for notification in Self.windowNotifications {
       let code = AXObserverAddNotification(observer, window, notification as CFString, context)
       if code == .cannotComplete {
+        awaitingSubscription.insert(id)
         note(AXFailure(code: code))
         return
+      }
+    }
+    awaitingSubscription.remove(id)
+  }
+
+  private func finishSubscriptions() {
+    for id in awaitingSubscription.sorted() where responsiveness.isResponsive {
+      if let window = windows[id]?.element ?? backgroundTabs[id] {
+        subscribe(window, id: id)
       }
     }
   }
@@ -901,6 +913,7 @@ actor AppWorker {
         ?? backgroundTabs.removeValue(forKey: id)
     else { return }
     windowIDs[element] = nil
+    awaitingSubscription.remove(id)
     frameReads.forget(id)
     titleReads.forget(id)
     unsettled[id] = nil
@@ -1215,6 +1228,7 @@ actor AppWorker {
     observations.focusChanged = true
     events.post(.appResponsivenessChanged(pid, isResponsive: true))
     if isSubscribed {
+      finishSubscriptions()
       snapshot()
     } else {
       subscribe()
