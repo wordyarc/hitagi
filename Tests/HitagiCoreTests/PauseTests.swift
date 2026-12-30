@@ -12,7 +12,7 @@ struct PauseTests {
     #expect(!state.readiness.isEnabled)
     #expect(
       placements(in: paused) == [window(1): .frame(Rect(x: 0, y: 0, width: 1000, height: 600))])
-    #expect(paused.contains(.registerHotkeys([])))
+    #expect(state.activeBindings.isEmpty)
     #expect(state.presentation.changes(since: running) == [.enabledChanged(false)])
 
     #expect(placements(in: state.send(.windowCreated(info(3)))).isEmpty)
@@ -33,7 +33,7 @@ struct PauseTests {
     #expect(state.readiness.isEnabled)
     #expect(resumed.contains(.app(pid, .snapshot)))
     #expect(state.presentation.changes(since: paused).contains(.enabledChanged(true)))
-    #expect(resumed.contains(.registerHotkeys(gaplessConfig.bindings(in: "main").map(\.hotkey))))
+    #expect(state.activeBindings == gaplessConfig.bindings(in: "main"))
     #expect(
       placements(in: resumed) == [
         window(1): .hidden(Point(x: 999, y: 599)),
@@ -60,12 +60,12 @@ struct PauseTests {
       ]
     }
     var state = CoreState.make(config: config, windows: [1, 2])
-    let paused = state.send(.hotkeyPressed(pause))
-    #expect(paused.contains(.registerHotkeys([pause])))
+    state.send(.hotkeyPressed(pause))
+    #expect(state.activeBindings.map(\.hotkey) == [pause])
     #expect(state.send(.hotkeyPressed(focusLeft)).isEmpty)
-    let resumed = state.send(.hotkeyPressed(pause))
+    state.send(.hotkeyPressed(pause))
     #expect(state.readiness.isEnabled)
-    #expect(resumed.contains(.registerHotkeys([focusLeft, pause])))
+    #expect(state.activeBindings.map(\.hotkey) == [focusLeft, pause])
   }
 
   @Test func quittingWhilePausedMovesNothingTwice() throws {

@@ -1,7 +1,6 @@
 public enum Effect: Hashable, Sendable {
   case app(ProcessID, AppEffect)
   case releaseFocus(Revision)
-  case registerHotkeys([Hotkey])
   case hotkeyFailed(Hotkey, CommandError)
   case spawn(String)
   case reloadConfig
@@ -26,7 +25,6 @@ func coalesce(_ effects: [Effect]) -> [Effect] {
 extension Effect {
   fileprivate enum Slot: Hashable {
     case focus
-    case hotkeys
     case reload
     case reloaded
     case snapshot(ProcessID)
@@ -35,7 +33,6 @@ extension Effect {
   fileprivate var slot: Slot? {
     switch self {
     case .app(_, .focus), .releaseFocus: .focus
-    case .registerHotkeys: .hotkeys
     case .reloadConfig: .reload
     case .configReloaded: .reloaded
     case .app(let pid, .snapshot): .snapshot(pid)

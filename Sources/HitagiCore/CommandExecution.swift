@@ -16,10 +16,7 @@ extension CoreState {
     switch command {
     case .mode(let name):
       guard config.modes.contains(where: { $0.name == name }) else { throw .unknownMode(name) }
-      if mode != name {
-        mode = name
-        effects.append(.registerHotkeys(activeBindings.map(\.hotkey)))
-      }
+      mode = name
     case .exec(let script):
       effects.append(.spawn(script))
     case .reloadConfig:
@@ -206,7 +203,6 @@ extension CoreState {
     } else {
       effects += revealAll()
     }
-    effects.append(.registerHotkeys(activeBindings.map(\.hotkey)))
   }
 
   func resolve(_ target: WorkspaceTarget) throws(CommandError) -> WorkspaceName? {

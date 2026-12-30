@@ -68,8 +68,8 @@ flowchart LR
    in order. Each accepted hotkey ends a batch.
 2. `reduce(&state, events)` applies the batch to `CoreState` and returns `Effect`s. Layout and
    diffing run at the end of the batch, and also before a frame, focus or mouse event if earlier
-   events changed something. `coalesce` keeps only the last focus request, hotkey registration,
-   config reload and reload report, and one re-read of windows per app.
+   events changed something. `coalesce` keeps only the last focus request, config reload and reload
+   report, and one re-read of windows per app.
 3. `EventLoop` publishes a snapshot for queries. `WorkerRouter` sends each app its effects on
    the same model thread. `AppWorker.submit` stores them and returns. Each worker applies its
    batch on its own thread and reports observations back to the model.
@@ -106,8 +106,8 @@ don't come back as events; only a change made by the app or the user does.
 monitors, hotkeys, commands, a new config.
 
 `Effect`s describe what to do, never how to get there: place, hide, focus or close a window, re-read an
-app's windows, register hotkeys, run a shell command, answer a request. Every effect is absolute ("put
-the window here", not "move it by 10"), so effects can be merged and dropped safely.
+app's windows, run a shell command, answer a request. Every effect is absolute ("put the window
+here", not "move it by 10"), so effects can be merged and dropped safely.
 
 `Presentation` contains the menu bar status, focused window, tab bars, selection outline and covers
 over parked `scroll` columns. `EventLoop` compares consecutive batches for `hitagi-cli events`.
@@ -326,8 +326,7 @@ flowchart TD
    `configLoaded(config, errors:)` or `configFailed`. The decoding is pure, so tests cover it without a
    disk.
 4. `reduce` compares the new config with the old one:
-   - when the modes changed, it re-registers hotkeys, and if the current mode is gone, it switches to
-     `main`;
+   - if the current mode is gone, it switches to `main`;
    - a workspace keeps a layout or `master-stack` setting that a command changed, unless the config changed
      that setting too;
    - persistent workspaces are created, and workspaces move to their assigned monitors.

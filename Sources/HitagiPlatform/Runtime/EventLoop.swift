@@ -296,8 +296,6 @@ actor EventLoop {
         routed[pid, default: []].append(effect)
       case .releaseFocus(let revision):
         router.releaseFocus(revision)
-      case .registerHotkeys:
-        break
       case .hotkeyFailed(let hotkey, let error):
         Diagnostics.hotkeys.info(
           "\(hotkey.description, privacy: .public): \(error.description, privacy: .public)")

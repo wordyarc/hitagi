@@ -509,10 +509,9 @@ struct MissingTargetTests {
 struct ModeTests {
   @Test func hotkeysRunBindingsOfTheCurrentMode() {
     var state = CoreState.make(windows: [1, 2])
-    let entered = state.send(.hotkeyPressed(Hotkey([.option, .shift], .semicolon)))
+    state.send(.hotkeyPressed(Hotkey([.option, .shift], .semicolon)))
     #expect(state.mode == "service")
-    #expect(
-      entered.contains(.registerHotkeys(gaplessConfig.bindings(in: "service").map(\.hotkey))))
+    #expect(state.activeBindings == gaplessConfig.bindings(in: "service"))
     state.send(.hotkeyPressed(Hotkey([], .f)))
     #expect(state.mode == ModeName.main)
     #expect(state.workspaces[state.focusedWorkspace]?.fullscreenWindow == window(2))

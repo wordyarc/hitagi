@@ -48,9 +48,9 @@ struct ConfigReloadTests {
     var state = CoreState.make()
     try state.run("mode service")
     let config = gaplessConfig.with { $0.modes.removeAll { $0.name == serviceMode } }
-    let effects = state.send(.configLoaded(config))
+    state.send(.configLoaded(config))
     #expect(state.mode == ModeName.main)
-    #expect(effects.contains(.registerHotkeys(config.bindings(in: ModeName.main).map(\.hotkey))))
+    #expect(state.activeBindings == config.bindings(in: ModeName.main))
   }
 
   @Test func reloadingMovesHiddenWorkspacesToTheirNewMonitor() throws {
@@ -91,10 +91,10 @@ struct ConfigReloadTests {
   }
 
   @Test func brokenConfigAtStartupRunsTheInitialConfig() {
-    var state = CoreState(config: gaplessConfig)
+    var state = CoreState(
+      config: gaplessConfig.with { $0.startupCommands = [.exec("open -a Terminal")] })
     let effects = state.send(.configFailed(ConfigError(file: "hitagi.toml", message: "broken")))
-    #expect(
-      effects.contains(
-        .registerHotkeys(gaplessConfig.bindings(in: ModeName.main).map(\.hotkey))))
+    #expect(state.hasLoadedConfig)
+    #expect(effects.contains(.spawn("open -a Terminal")))
   }
 }

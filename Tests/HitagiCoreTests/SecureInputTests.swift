@@ -12,7 +12,8 @@ struct SecureInputTests {
     var state = CoreState.make(config: try secureInputConfig())
     let effects = state.send(.secureInputChanged(isEnabled: true))
     #expect(state.isSecureInputEnabled)
-    #expect(effects == [.registerHotkeys(try hotkeys(bound + copies))])
+    #expect(effects.isEmpty)
+    #expect(state.activeBindings.map(\.hotkey) == (try hotkeys(bound + copies)))
   }
 
   @Test func controlCopyRunsTheBindingItCopies() throws {
@@ -34,40 +35,33 @@ struct SecureInputTests {
   @Test func copiesGoAwayWhenSecureInputEnds() throws {
     var state = CoreState.make(config: try secureInputConfig(), windows: [1])
     state.send(.secureInputChanged(isEnabled: true))
-    let effects = state.send(.secureInputChanged(isEnabled: false))
-    #expect(effects == [.registerHotkeys(try hotkeys(bound))])
+    state.send(.secureInputChanged(isEnabled: false))
+    #expect(state.activeBindings.map(\.hotkey) == (try hotkeys(bound)))
     #expect(state.send(.hotkeyPressed(try Hotkey(parsing: "ctrl-alt-2"))).isEmpty)
     #expect(state.focusedWorkspace == "1")
-  }
-
-  @Test func repeatingTheSameStateRegistersNothing() throws {
-    var state = CoreState.make(config: try secureInputConfig())
-    #expect(state.send(.secureInputChanged(isEnabled: false)).isEmpty)
-    state.send(.secureInputChanged(isEnabled: true))
-    #expect(state.send(.secureInputChanged(isEnabled: true)).isEmpty)
   }
 
   @Test func whilePausedOnlyBindingsThatRunEnableGetCopies() throws {
     var state = CoreState.make(config: try secureInputConfig())
     try state.run("enable off")
-    let effects = state.send(.secureInputChanged(isEnabled: true))
-    #expect(effects == [.registerHotkeys(try hotkeys(["alt-0", "ctrl-alt-0"]))])
+    state.send(.secureInputChanged(isEnabled: true))
+    #expect(state.activeBindings.map(\.hotkey) == (try hotkeys(["alt-0", "ctrl-alt-0"])))
   }
 
-  @Test func enteringModeRegistersCopiesOfItsBindings() throws {
+  @Test func enteringModeCopiesItsBindings() throws {
     var state = CoreState.make(config: try secureInputConfig())
     state.send(.secureInputChanged(isEnabled: true))
-    let effects = state.send(.hotkeyPressed(try Hotkey(parsing: "ctrl-alt-shift-semicolon")))
+    state.send(.hotkeyPressed(try Hotkey(parsing: "ctrl-alt-shift-semicolon")))
     #expect(state.mode == serviceMode)
-    #expect(effects.contains(.registerHotkeys(try hotkeys(["escape", "ctrl-escape"]))))
+    #expect(state.activeBindings.map(\.hotkey) == (try hotkeys(["escape", "ctrl-escape"])))
   }
 
-  @Test func copiesWaitForTheFirstConfig() throws {
+  @Test func secureInputBeforeTheFirstConfigStillAddsCopies() throws {
     let config = try secureInputConfig()
     var state = CoreState(config: config)
-    #expect(state.send(.secureInputChanged(isEnabled: true)).isEmpty)
-    let loaded = state.send(.configLoaded(config))
-    #expect(loaded.contains(.registerHotkeys(try hotkeys(bound + copies))))
+    state.send(.secureInputChanged(isEnabled: true))
+    state.send(.configLoaded(config))
+    #expect(state.activeBindings.map(\.hotkey) == (try hotkeys(bound + copies)))
   }
 
   private func secureInputConfig() throws -> Config {
