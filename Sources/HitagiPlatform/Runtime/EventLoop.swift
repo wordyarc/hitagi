@@ -34,7 +34,7 @@ actor EventLoop {
   private var state: CoreState
 
   private let latency: LatencyRecorder
-  private let utility: DispatchSerialQueue
+  private let shellQueue: DispatchSerialQueue
   private var router: WorkerRouter
   private let configWatcher: ConfigWatcher
   private let server: IPCServer
@@ -55,13 +55,13 @@ actor EventLoop {
 
   init(
     inbox: EventInbox, latency: LatencyRecorder, utility: DispatchSerialQueue,
-    registry: WorkerRegistry, configWatcher: ConfigWatcher, server: IPCServer,
-    snapshot: StateSnapshot, persistence: SessionPersistence?, input: InputMonitor?,
-    presenter: Presenter?, recorder: EventRecorder?
+    shellQueue: DispatchSerialQueue, registry: WorkerRegistry, configWatcher: ConfigWatcher,
+    server: IPCServer, snapshot: StateSnapshot, persistence: SessionPersistence?,
+    input: InputMonitor?, presenter: Presenter?, recorder: EventRecorder?
   ) {
     self.inbox = inbox
     self.latency = latency
-    self.utility = utility
+    self.shellQueue = shellQueue
     router = WorkerRouter(registry: registry)
     self.configWatcher = configWatcher
     self.server = server
@@ -300,7 +300,7 @@ actor EventLoop {
         Diagnostics.hotkeys.info(
           "\(hotkey.description, privacy: .public): \(error.description, privacy: .public)")
       case .spawn(let script):
-        utility.async { Shell.spawn(script) }
+        shellQueue.async { Shell.spawn(script) }
       case .reloadConfig:
         configWatcher.reload()
       case .configReloaded(let errors):

@@ -179,8 +179,10 @@ flowchart LR
 Workers never read Core's state, and Core never sees an `AXUIElement`. No lock spans an AX call.
 
 Other slow work also stays off the main thread. The `hitagi.utility` queue reads and parses the
-config, reads the window list, starts `exec` commands and saves the session. A `hitagi-cli events`
-subscriber that falls behind is disconnected rather than waited for.
+config, reads the window list and saves the session. `exec` commands start from their own queue,
+`hitagi.shell`, because reading the window list takes several milliseconds and a busy CPU delays the
+utility queue much more. A `hitagi-cli events` subscriber that falls behind is disconnected rather than
+waited for.
 
 ### Ordering
 

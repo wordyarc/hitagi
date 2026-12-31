@@ -38,6 +38,7 @@ public final class WindowManager {
   private let snapshot = StateSnapshot(CoreState(config: .default))
   private let latency = LatencyRecorder()
   private let utility = DispatchSerialQueue(label: "hitagi.utility", qos: .utility)
+  private let shellQueue = DispatchSerialQueue(label: "hitagi.shell", qos: .userInitiated)
   private let axQueue = DispatchSerialQueue(label: "hitagi.ax", qos: .userInitiated)
   private let configWatcher: ConfigWatcher
   private let accessibility: AccessibilityWatcher
@@ -84,7 +85,7 @@ public final class WindowManager {
       }
     presenter = Presenter(overlays: overlays, latency: latency)
     loop = EventLoop(
-      inbox: inbox, latency: latency, utility: utility, registry: registry,
+      inbox: inbox, latency: latency, utility: utility, shellQueue: shellQueue, registry: registry,
       configWatcher: configWatcher, server: server, snapshot: snapshot, persistence: persistence,
       input: options.observesOnly ? nil : input, presenter: presenter,
       recorder: Self.recorder(at: options.recordingURL))
@@ -147,12 +148,14 @@ public final class WindowManager {
       timer.cancel()
     }
     timers = []
-    loop.finish { [weak self, utility, registry, input] in
+    loop.finish { [weak self, utility, shellQueue, registry, input] in
       let group = DispatchGroup()
       group.enter()
       input.stop { group.leave() }
-      group.enter()
-      utility.async { group.leave() }
+      for queue in [utility, shellQueue] {
+        group.enter()
+        queue.async { group.leave() }
+      }
       DispatchQueue.main.async { [weak self] in
         group.enter()
         registry.close { group.leave() }

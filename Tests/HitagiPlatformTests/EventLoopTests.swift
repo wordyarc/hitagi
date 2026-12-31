@@ -46,6 +46,7 @@ struct EventLoopTests {
       path: path, snapshot: snapshot, latency: latency, inbox: inbox, configFile: file)
     loop = EventLoop(
       inbox: inbox, latency: latency, utility: utility,
+      shellQueue: DispatchSerialQueue(label: "hitagi.tests.shell"),
       registry: WorkerRegistry(
         inbox: inbox, focusRevisions: FocusRevisions(), latency: latency,
         axQueue: DispatchSerialQueue(label: "hitagi.tests.ax"), observesOnly: true),
