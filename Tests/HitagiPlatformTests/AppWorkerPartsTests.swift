@@ -286,18 +286,26 @@ struct ResponsivenessTests {
     let restarted = state.noteTimeout()
     #expect(started)
     #expect(!restarted)
-    #expect(state.probeDelay == 0.5)
+    #expect(state.probeDelay == 0.02)
   }
 
-  @Test func probesBackOffUpToEightSeconds() {
+  @Test func quickProbesComeFirstThenBackOffUpToEightSeconds() {
     var state = Responsiveness()
+    #expect(!state.probesQuickly)
     _ = state.noteTimeout()
+    var quickDelays: [Double] = []
+    while state.probesQuickly, quickDelays.count < 100 {
+      quickDelays.append(state.probeDelay ?? 0)
+      state.noteProbeTimedOut()
+    }
     var delays: [Double] = []
     for _ in 0..<7 {
       delays.append(state.probeDelay ?? 0)
       state.noteProbeTimedOut()
     }
+    #expect(quickDelays == Array(repeating: 0.02, count: 16))
     #expect(delays == [0.5, 1, 2, 4, 8, 8, 8])
+    #expect(!state.probesQuickly)
     state.noteResponded()
     #expect(state.isResponsive)
     #expect(state.probeDelay == nil)

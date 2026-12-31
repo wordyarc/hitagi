@@ -37,7 +37,7 @@ public final class WindowManager {
   private let inbox = EventInbox()
   private let snapshot = StateSnapshot(CoreState(config: .default))
   private let latency = LatencyRecorder()
-  private let utility = DispatchSerialQueue(label: "hitagi.utility", qos: .utility)
+  private let utility = DispatchSerialQueue(label: "hitagi.utility", qos: .userInitiated)
   private let shellQueue = DispatchSerialQueue(label: "hitagi.shell", qos: .userInitiated)
   private let axQueue = DispatchSerialQueue(label: "hitagi.ax", qos: .userInitiated)
   private let configWatcher: ConfigWatcher

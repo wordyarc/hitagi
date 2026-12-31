@@ -119,11 +119,8 @@ actor AppWorker {
   private nonisolated let executor: RunLoopExecutor
   private nonisolated let inbox = Mutex(WorkerInbox())
   private let application: NSRunningApplication
-  private lazy var element: AXUIElement = {
-    let element = AXUIElementCreateApplication(pid.rawValue)
-    AXUIElementSetMessagingTimeout(element, AX.messagingTimeout)
-    return element
-  }()
+  private lazy var element = makeElement(timeout: AX.messagingTimeout)
+  private lazy var probeElement = makeElement(timeout: AX.probeTimeout)
   nonisolated let events: WorkerEventSource
   private let focusRevisions: FocusRevisions
   private let latency: LatencyRecorder
@@ -182,6 +179,12 @@ actor AppWorker {
     self.latency = latency
     self.observesOnly = observesOnly
     enhancedUI = EnhancedUI(isAssistiveTechnologyActive: isAssistiveTechnologyActive)
+  }
+
+  private func makeElement(timeout: Float) -> AXUIElement {
+    let element = AXUIElementCreateApplication(pid.rawValue)
+    AXUIElementSetMessagingTimeout(element, timeout)
+    return element
   }
 
   nonisolated func start() {
@@ -371,7 +374,7 @@ actor AppWorker {
     if let deadline = titles.deadline {
       scheduleFlush(for: .titles, after: Double(deadline - now) / 1_000_000_000)
     }
-    for id in titles.due {
+    for id in titles.due where responsiveness.isResponsive {
       guard let window = windows[id] else { continue }
       titleReads.noteRead(id, at: uptimeNanoseconds())
       do {
@@ -459,7 +462,7 @@ actor AppWorker {
   }
 
   private func readFrame(of id: WindowID) -> [Event] {
-    guard let window = windows[id] else { return [] }
+    guard responsiveness.isResponsive, let window = windows[id] else { return [] }
     frameReads.noteRead(id, at: uptimeNanoseconds())
     let values: [CFTypeRef?]
     do {
@@ -534,6 +537,7 @@ actor AppWorker {
   }
 
   private func observeFocus() -> [Event] {
+    guard responsiveness.isResponsive else { return [] }
     let revision = activation ?? focusRevisions.lastApplied
     let values: [CFTypeRef?]
     do {
@@ -603,9 +607,15 @@ actor AppWorker {
       return
     }
     var shown: [WindowID: AXUIElement] = [:]
-    for window in listed {
-      if let id = windowIDs[window] ?? window.windowID, shown[id] == nil {
-        shown[id] = window
+    for window in listed where responsiveness.isResponsive {
+      do {
+        let id: WindowID? =
+          if let known = windowIDs[window] { known } else { try window.readWindowID() }
+        if let id, shown[id] == nil {
+          shown[id] = window
+        }
+      } catch {
+        note(error)
       }
     }
     let entries = WindowList.entries(of: Set(shown.keys).union(windows.keys))
@@ -706,7 +716,7 @@ actor AppWorker {
   private func admit(
     _ window: AXUIElement, id: WindowID, level: Int? = nil, listed: Set<AXUIElement>? = nil
   ) -> Admission? {
-    guard windows[id] == nil else { return nil }
+    guard responsiveness.isResponsive, windows[id] == nil else { return nil }
     let wasBackgroundTab = backgroundTabs[id] != nil
     let info: WindowInfo
     do {
@@ -849,7 +859,7 @@ actor AppWorker {
   }
 
   private func surface(_ tabs: Set<WindowID>) -> [Event] {
-    guard !tabs.isEmpty else { return [] }
+    guard responsiveness.isResponsive, !tabs.isEmpty else { return [] }
     let listed: Set<AXUIElement>
     do {
       listed = try listedWindows()
@@ -867,7 +877,7 @@ actor AppWorker {
     let candidates = unlisted.filter { id in
       windows[id].map { !$0.isMinimized && !$0.isNativeFullscreen } ?? false
     }
-    guard !candidates.isEmpty else { return [] }
+    guard responsiveness.isResponsive, !candidates.isEmpty else { return [] }
     var tabs: [NativeTab] = []
     var titles: [WindowID: String] = [:]
     do {
@@ -1282,7 +1292,8 @@ actor AppWorker {
   private func probe() {
     guard !isStopped, !responsiveness.isResponsive else { return }
     do {
-      _ = try element.value(of: kAXRoleAttribute)
+      let target = responsiveness.probesQuickly ? probeElement : element
+      _ = try target.value(of: kAXRoleAttribute)
     } catch {
       if error.isTimeout {
         responsiveness.noteProbeTimedOut()

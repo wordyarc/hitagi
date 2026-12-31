@@ -4,6 +4,7 @@ import HitagiCore
 
 enum AX {
   static let messagingTimeout: Float = 0.5
+  static let probeTimeout: Float = 0.1
   static let fullScreenAttribute = "AXFullScreen"
   static let enhancedUserInterfaceAttribute = "AXEnhancedUserInterface"
   static let trustedCheckPromptOption = "AXTrustedCheckOptionPrompt"

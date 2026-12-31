@@ -188,7 +188,7 @@ request, even in another app. An AX call already in progress can still finish.
 | `hitagi.ax` | user-initiated | AX calls not aimed at one app: the global timeout, polling the Accessibility permission, activating Hitagi itself when no window should have focus | AX calls to apps |
 | `hitagi.overlays` | user-initiated | reading which windows are on screen, so an overlay appears only once a window it belongs to is shown | AX calls |
 | `hitagi.shell` | user-initiated | starting `exec` commands | AX calls |
-| `hitagi.utility` | utility | reading and parsing the config, reading the window list, saving the session | AX calls |
+| `hitagi.utility` | user-initiated | reading and parsing the config, reading the window list, saving the session | AX calls |
 | `hitagi.recorder` | utility | writing events to the file given with `--record`; exists only with that flag | AX calls |
 
 `AppWorker` is an actor whose executor runs jobs on the worker's thread through its run loop, so the
@@ -354,12 +354,13 @@ workspaces.
 ## Failures
 
 - **An app that hangs.** AX calls time out after 0.5 s; the timeout is set on each app element and on
-  the system-wide element. After a timeout, the worker skips the placements left in the batch. From
+  the system-wide element. After a timeout, the worker skips the placements and reads that are left. From
   the next batch on, it makes no calls to the app: it keeps only the latest placement for each window
-  and drops focus requests, so later switches don't wait for the timeout again. It probes the app
-  after 0.5, 1, 2, 4 and 8 s, then every 8 s, and right away when the app sends an AX notification.
-  When the app answers, the worker subscribes again to windows whose subscription timed out, re-reads
-  the app's windows and applies the latest placements. The main thread and other apps aren't affected.
+  and drops focus requests, so later switches don't wait for the timeout again. For about 2 s it probes
+  the app almost continuously, with a 0.1 s timeout. After that it waits 0.5, 1, 2, 4 and then 8 s
+  between probes. It also probes right away when the app sends an AX notification. When the app answers,
+  the worker subscribes again to windows whose subscription timed out, re-reads the app's windows and
+  applies the latest placements. The main thread and other apps aren't affected.
 - **The Accessibility permission is revoked.** Hitagi checks the permission every 2 s. Without it, all
   workers stop, Core stops producing window effects, and the menu bar shows a warning. Hidden windows
   stay in their corners, because nothing can move them without the permission. When it returns, the

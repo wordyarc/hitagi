@@ -91,9 +91,14 @@ fails. See [What a worker does](architecture.md#what-a-worker-does) and
 ### A hung app costs one timeout
 
 AX calls time out after `AX.messagingTimeout`, 0.5 s, which is shorter than the system default. After
-a timeout, the worker skips the rest of the batch's placements and makes no calls to the app in later
-batches until a probe gets an answer. Later switches don't wait for the hung app again, and other apps
-and the main thread are never affected. See [Failures](architecture.md#failures).
+a timeout, the worker skips the rest of the batch's placements and the remaining reads, and makes no
+calls to the app in later batches until a probe gets an answer. Later switches don't wait for the hung
+app again, and other apps and the main thread are never affected.
+
+Most hangs end soon after the timeout. So for about 2 s the worker keeps probing the app, with 20 ms
+between probes and the shorter `AX.probeTimeout`, 0.1 s, and places the app's windows as soon as it
+answers. The short timeout lets the worker drop focus requests between probes. Later probes are rare
+and use `AX.messagingTimeout`. See [Failures](architecture.md#failures).
 
 ### Smaller things
 
@@ -179,10 +184,11 @@ flowchart LR
 Workers never read Core's state, and Core never sees an `AXUIElement`. No lock spans an AX call.
 
 Other slow work also stays off the main thread. The `hitagi.utility` queue reads and parses the
-config, reads the window list and saves the session. `exec` commands start from their own queue,
-`hitagi.shell`, because reading the window list takes several milliseconds and a busy CPU delays the
-utility queue much more. A `hitagi-cli events` subscriber that falls behind is disconnected rather than
-waited for.
+config, reads the window list and saves the session. Despite its name, it runs at the user-initiated
+quality of service: at the utility one, a busy CPU delays a config reload from 3 ms to about 80 ms and
+a window list read from 8 ms to hundreds. `exec` commands start from their own queue, `hitagi.shell`,
+so they don't wait for a window list read. A `hitagi-cli events` subscriber that falls behind is
+disconnected rather than waited for.
 
 ### Ordering
 
@@ -223,8 +229,9 @@ every test passes.
    - It isn't part of `Event`, `Effect`, Core's state or anything a worker returns. Outside the
      worker, a window is a `WindowID`.
    - Don't wrap an element in `@unchecked Sendable` to move it out.
-4. **Every app element gets `AX.messagingTimeout`** right after it is created. The timeout value is
-   kept only in that constant.
+4. **Every app element gets a timeout** right after it is created: `AX.messagingTimeout`, or
+   `AX.probeTimeout` for the element that only probes a hung app. The values are kept only in these
+   constants.
 5. **`EventLoop` owns Core's state on `hitagi.model`.** Workers send events and receive effects. They never read
    or change the state directly.
 6. **Unsafe constructs need a reason.** Explain each `@preconcurrency`, `nonisolated(unsafe)` and

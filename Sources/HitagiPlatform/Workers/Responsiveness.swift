@@ -4,6 +4,9 @@ struct Responsiveness: Hashable, Sendable {
     case unresponsive(failedProbes: Int, hasHeardFromApp: Bool)
   }
 
+  private static let quickProbeCount = 16
+  private static let quickProbeDelay = 0.02
+
   private var state = State.responsive
 
   var isResponsive: Bool {
@@ -12,7 +15,13 @@ struct Responsiveness: Hashable, Sendable {
 
   var probeDelay: Double? {
     guard case .unresponsive(let failedProbes, _) = state else { return nil }
-    return Backoff.delay(forAttempt: failedProbes)
+    guard !probesQuickly else { return Self.quickProbeDelay }
+    return Backoff.delay(forAttempt: failedProbes - Self.quickProbeCount)
+  }
+
+  var probesQuickly: Bool {
+    guard case .unresponsive(let failedProbes, _) = state else { return false }
+    return failedProbes < Self.quickProbeCount
   }
 
   mutating func noteTimeout() -> Bool {
