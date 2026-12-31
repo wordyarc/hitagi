@@ -15,6 +15,7 @@ actor AppWorker {
   private struct TrackedWindow {
     let element: AXUIElement
     var frame: Rect
+    var previousFrame: Rect?
     var revision = Revision.initial
     var isMinimized: Bool
     var isNativeFullscreen: Bool
@@ -24,6 +25,9 @@ actor AppWorker {
     mutating func notePlaced(_ frame: Rect, hiddenAt origin: Point? = nil) {
       let target = Rect(origin: origin ?? frame.origin, size: frame.size)
       let placed = PlacementWatch(target, isHidden: origin != nil, at: uptimeNanoseconds())
+      if !frame.isClose(to: self.frame) {
+        previousFrame = self.frame
+      }
       self.frame = frame
       hiddenAt = origin
       watch = watch?.replaced(by: placed) ?? placed
@@ -40,8 +44,16 @@ actor AppWorker {
     }
 
     func isTabPeer(of info: WindowInfo) -> Bool {
-      !isMinimized && isNativeFullscreen == info.isNativeFullscreen
+      canShareTabs(with: info)
         && (frame.isClose(to: info.frame) || isClampedWhileHidden(info.frame))
+    }
+
+    func wasTabPeer(of info: WindowInfo) -> Bool {
+      canShareTabs(with: info) && previousFrame?.isClose(to: info.frame) == true
+    }
+
+    private func canShareTabs(with info: WindowInfo) -> Bool {
+      !isMinimized && isNativeFullscreen == info.isNativeFullscreen
     }
   }
 
@@ -739,7 +751,8 @@ actor AppWorker {
       return nil
     }
     let peers = info.canBeTab ? windows.filter { $0.value.isTabPeer(of: info) } : [:]
-    if !peers.isEmpty {
+    let formerPeers = info.canBeTab ? windows.filter { $0.value.wasTabPeer(of: info) } : [:]
+    if !peers.isEmpty || !formerPeers.isEmpty {
       do {
         let listed = if let listed { listed } else { try listedWindows() }
         if try isBackgroundTab(window, behind: peers, listed: listed) {
@@ -750,9 +763,14 @@ actor AppWorker {
           }
           return .background
         }
-        if let previous = try previousTab(
+        var previous = try previousTab(
           of: window, among: peers, listed: listed, wasBackgroundTab: wasBackgroundTab)
-        {
+        if previous == nil {
+          previous = try previousTab(
+            of: window, among: formerPeers.filter { !listed.contains($0.value.element) },
+            listed: listed, wasBackgroundTab: wasBackgroundTab)
+        }
+        if let previous {
           let replaced = windows[previous.id]
           if previous.isGone {
             forget(previous.id)

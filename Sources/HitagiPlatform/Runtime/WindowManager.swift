@@ -39,7 +39,6 @@ public final class WindowManager {
   private let latency = LatencyRecorder()
   private let utility = DispatchSerialQueue(label: "hitagi.utility", qos: .userInitiated)
   private let shellQueue = DispatchSerialQueue(label: "hitagi.shell", qos: .userInitiated)
-  private let axQueue = DispatchSerialQueue(label: "hitagi.ax", qos: .userInitiated)
   private let configWatcher: ConfigWatcher
   private let accessibility: AccessibilityWatcher
   private let registry: WorkerRegistry
@@ -64,7 +63,7 @@ public final class WindowManager {
       url: (options.configURL ?? ConfigFile.defaultURL(environment: environment)).absoluteURL)
     configWatcher = ConfigWatcher(file: file, queue: utility) { [inbox] in inbox.post($0) }
     registry = WorkerRegistry(
-      inbox: inbox, focusRevisions: FocusRevisions(), latency: latency, axQueue: axQueue,
+      inbox: inbox, focusRevisions: FocusRevisions(), latency: latency,
       observesOnly: options.observesOnly)
     accessibility = AccessibilityWatcher { [registry] in registry.accessibilityChanged($0) }
     persistence =
@@ -116,11 +115,11 @@ public final class WindowManager {
       inbox.post(.sessionRestored(session))
     }
     let accessibility = accessibility
-    axQueue.async {
+    utility.async {
       AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), AX.messagingTimeout)
       accessibility.check(prompting: true)
     }
-    schedule(every: Self.accessibilityPollInterval, on: axQueue) { accessibility.check() }
+    schedule(every: Self.accessibilityPollInterval, on: utility) { accessibility.check() }
     checkSecureInput()
     schedule(every: Self.secureInputPollInterval, on: .global(qos: .utility)) {
       [weak self, input] in

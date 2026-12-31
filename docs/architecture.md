@@ -175,22 +175,23 @@ request, even in another app. An AX call already in progress can still finish.
   the result.
 - **Native tabs.** Each tab is a separate window, and an app lists only the selected one. Hitagi
   treats a tab group as one window with the number of the selected tab: when the selection changes,
-  the worker reports `windowReplaced`, and the new tab takes the old one's place. Merging windows into
-  tabs sends no notification; the window list check finds it (see [Failures](#failures)).
+  the worker reports `windowReplaced`, and the new tab takes the old one's place. If a placement moved
+  only the old tab, because the app was busy opening the new one, the worker recognizes the new tab by
+  the frame the old one had before, and Core places it again. Merging windows into tabs sends no
+  notification; the window list check finds it (see [Failures](#failures)).
 
 ## Threads
 
 | Thread | QoS | Runs | Never |
 | --- | --- | --- | --- |
-| main | user-interactive | menu bar, overlays, `NSWorkspace`, displays, worker lifecycle, Secure Input checks, Carbon fallback | AX calls, waiting for a worker |
+| main | user-interactive | menu bar, overlays, `NSWorkspace`, displays, worker lifecycle, Secure Input checks, Carbon fallback, activating Hitagi itself when no window should have focus | AX calls, waiting for a worker |
 | `hitagi.input` | user-interactive | hotkey matching, left mouse button events, tap recovery | AX calls, AppKit, waiting for the model |
 | `hitagi.model` | user-interactive | `EventLoop`, `CoreState`, `reduce`, snapshots and effect routing | AX calls, AppKit, waiting for a worker |
 | one per app (`AppWorker`) | user-interactive | every AX call and AX notification of that app, on its own `CFRunLoop` | reading or changing Core's state |
 | `hitagi.ipc` | user-initiated | the socket; queries answered from the published snapshot | AX calls, changing state |
-| `hitagi.ax` | user-initiated | AX calls not aimed at one app: the global timeout, polling the Accessibility permission, activating Hitagi itself when no window should have focus | AX calls to apps |
 | `hitagi.overlays` | user-initiated | reading which windows are on screen, so an overlay appears only once a window it belongs to is shown; repeated for up to a second, because macOS reports a new or unhidden window before showing it | AX calls |
 | `hitagi.shell` | user-initiated | starting `exec` commands | AX calls |
-| `hitagi.utility` | user-initiated | reading and parsing the config, reading the window list, saving the session | AX calls |
+| `hitagi.utility` | user-initiated | reading and parsing the config, reading the window list, saving the session, setting the global AX timeout, polling the Accessibility permission | AX calls to apps |
 | `hitagi.recorder` | utility | writing events to the file given with `--record`; exists only with that flag | AX calls |
 
 `AppWorker` is an actor whose executor runs jobs on the worker's thread through its run loop, so the

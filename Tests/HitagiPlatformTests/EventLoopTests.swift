@@ -49,7 +49,7 @@ struct EventLoopTests {
       shellQueue: DispatchSerialQueue(label: "hitagi.tests.shell"),
       registry: WorkerRegistry(
         inbox: inbox, focusRevisions: FocusRevisions(), latency: latency,
-        axQueue: DispatchSerialQueue(label: "hitagi.tests.ax"), observesOnly: true),
+        observesOnly: true),
       configWatcher: ConfigWatcher(file: file, queue: utility) { [inbox] in inbox.post($0) },
       server: server, snapshot: snapshot, persistence: nil, input: nil,
       presenter: presenter, recorder: nil)

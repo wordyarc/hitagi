@@ -1,4 +1,3 @@
-import Dispatch
 import HitagiCore
 import Testing
 
@@ -10,7 +9,7 @@ struct WorkerRegistryTests {
     let revisions = FocusRevisions()
     let registry = WorkerRegistry(
       inbox: EventInbox(), focusRevisions: revisions, latency: LatencyRecorder(),
-      axQueue: DispatchSerialQueue(label: "hitagi.tests.ax"), observesOnly: false)
+      observesOnly: false)
     var router = WorkerRouter(registry: registry)
     router.noteFocusObserved()
     router.deliver(

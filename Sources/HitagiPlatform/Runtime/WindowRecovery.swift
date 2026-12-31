@@ -73,6 +73,7 @@ public enum WindowRecovery {
   private static func recover(
     windowsOf pids: [pid_t], on monitors: [Monitor], isAssistiveTechnologyActive: Bool
   ) {
+    AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), AX.messagingTimeout)
     var index = 0
     for pid in pids {
       let application = AXUIElementCreateApplication(pid)

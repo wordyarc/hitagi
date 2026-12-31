@@ -175,7 +175,7 @@ flowchart LR
   - It holds two atomics: the revision of the newest focus request and the revision of the newest
     request that was applied or dropped.
   - The model raises the first, and workers read it to skip superseded requests.
-  - Whoever applies or drops a request raises the second: a worker, the model, or `hitagi.ax`
+  - Whoever applies or drops a request raises the second: a worker, the model, or the main thread
     when it takes the focus for Hitagi itself.
 - **`StateSnapshot`, for IPC and the menu.**
   - It is a `Mutex` around a copy of `CoreState`.
@@ -186,9 +186,9 @@ flowchart LR
 Workers never read Core's state, and Core never sees an `AXUIElement`. No lock spans an AX call.
 
 Other slow work also stays off the main thread. The `hitagi.utility` queue reads and parses the
-config, reads the window list and saves the session. Despite its name, it runs at the user-initiated
-quality of service: at the utility one, a busy CPU delays a config reload from 3 ms to about 80 ms and
-a window list read from 8 ms to hundreds. `exec` commands start from their own queue, `hitagi.shell`,
+config, reads the window list, saves the session and polls the Accessibility permission. Despite its
+name, it runs at the user-initiated quality of service: at the utility one, a busy CPU delays a config
+reload from 3 ms to about 80 ms and a window list read from 8 ms to hundreds. `exec` commands start from their own queue, `hitagi.shell`,
 so they don't wait for a window list read. A `hitagi-cli events` subscriber that falls behind is
 disconnected rather than waited for.
 
@@ -223,8 +223,10 @@ every test passes.
 1. **No AX calls outside the AX threads.**
    - Never make an AX call on the main thread, on `@MainActor` or in Swift's cooperative pool.
    - Calls about one app run on that app's worker.
-   - Calls that aren't about one app run on the `hitagi.ax` queue: setting the system-wide timeout,
-     checking the permission, activating Hitagi itself.
+   - Calls that aren't about one app run on the `hitagi.utility` queue: setting the system-wide timeout
+     and checking the permission.
+   - Hitagi activates itself with `setAccessibilityFrontmost` on the main thread. An AX call to its own
+     process isn't a message: AppKit would run it on the calling thread.
 2. **One `AppWorker` per app.** Each worker has its own thread and run loop. The app's `AXObserver`
    source is added to that run loop, not to the main one.
 3. **An `AXUIElement` never leaves its worker.**
@@ -311,7 +313,7 @@ macOS can merge their wakeups:
   on the main thread independently. macOS sends no notification when Secure Event Input
   turns on, and Option hotkeys don't arrive while it is on. Polling is the only way to show this state
   in the menu bar and to register the `ctrl` copies of hotkeys.
-- **The Accessibility permission, every 2 s, on `hitagi.ax`.**
+- **The Accessibility permission, every 2 s, on `hitagi.utility`.**
 - **The window list, every 5 s, on `hitagi.utility`.** The model requests a read only when it is due:
   every 5 s while events keep arriving and every 30 s when nothing happens or only titles change. It is
   also read 0.25 s after a window opens or closes.

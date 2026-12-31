@@ -220,6 +220,9 @@ extension CoreState {
     windows[info.id] = replacement
     workspaces[window.workspace]?.replace(id, with: info.id)
     ledger.replace(id, with: info.id)
+    if !isMouseDown, info.frame != window.frame {
+      ledger.forget(info.id)
+    }
     forgetPendingRestoration { $0.id == info.id }
   }
 

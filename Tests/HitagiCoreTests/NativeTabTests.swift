@@ -38,6 +38,24 @@ struct NativeTabTests {
       placements(in: effects) == [window(5): .frame(Rect(x: 0, y: 0, width: 1000, height: 600))])
   }
 
+  @Test func aTabSelectedWhileThePreviousOneIsBeingHiddenIsHiddenToo() throws {
+    var state = CoreState.make(windows: [1])
+    let selected = tab(5, replacing: 1, in: state)
+    let hidden = try #require(placements(in: try state.run("workspace 2"))[window(1)])
+    let effects = state.send(.windowReplaced(window(1), by: selected))
+    #expect(state.windows[window(5)]?.workspace == "1")
+    #expect(state.focusedWorkspace == "2")
+    #expect(placements(in: effects) == [window(5): hidden])
+  }
+
+  @Test func aTabSelectedDuringADragIsNotPulledBack() {
+    var state = CoreState.make(windows: [1, 2])
+    let dragged = Rect(x: 200, y: 100, width: 500, height: 600)
+    state.send(.mouseButtonChanged(isPressed: true, location: dragged.center))
+    let effects = state.send(.windowReplaced(window(1), by: info(3, frame: dragged)))
+    #expect(placements(in: effects).isEmpty)
+  }
+
   @Test func floatingTabsKeepTheFloatingFrame() throws {
     var state = CoreState.make(windows: [1, 2])
     try state.run("float toggle")

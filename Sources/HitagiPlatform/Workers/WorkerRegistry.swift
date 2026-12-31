@@ -6,7 +6,6 @@ final class WorkerRegistry {
   private let inbox: EventInbox
   nonisolated let focusRevisions: FocusRevisions
   nonisolated let latency: LatencyRecorder
-  nonisolated let axQueue: DispatchSerialQueue
   nonisolated let observesOnly: Bool
   private var workers: [ProcessID: AppWorker] = [:]
   private var exitWatchers: [ProcessID: ExitWatcher] = [:]
@@ -18,12 +17,11 @@ final class WorkerRegistry {
 
   init(
     inbox: EventInbox, focusRevisions: FocusRevisions, latency: LatencyRecorder,
-    axQueue: DispatchSerialQueue, observesOnly: Bool
+    observesOnly: Bool
   ) {
     self.inbox = inbox
     self.focusRevisions = focusRevisions
     self.latency = latency
-    self.axQueue = axQueue
     self.observesOnly = observesOnly
   }
 
@@ -247,13 +245,9 @@ struct WorkerRouter {
       focusRevisions.markApplied(revision)
       return
     }
-    registry.axQueue.async { [focusRevisions] in
+    DispatchQueue.main.async { [focusRevisions] in
       if !focusRevisions.isSuperseded(revision) {
-        do throws(AXFailure) {
-          try AX.activateOwnApplication { !focusRevisions.isSuperseded(revision) }
-        } catch {
-          Diagnostics.runtime.notice("Cannot release the focus: AX error \(error.code.rawValue)")
-        }
+        NSApplication.shared.setAccessibilityFrontmost(true)
       }
       focusRevisions.markApplied(revision)
     }

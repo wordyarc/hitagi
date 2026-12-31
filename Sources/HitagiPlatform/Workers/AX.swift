@@ -16,13 +16,6 @@ enum AX {
     UnsafeMutableRawPointer(bitPattern: -2), "_AXUIElementGetWindow"
   ).map { unsafeBitCast($0, to: GetWindow.self) }
 
-  static func activateOwnApplication(ifCurrent isCurrent: () -> Bool) throws(AXFailure) {
-    let element = AXUIElementCreateApplication(getpid())
-    AXUIElementSetMessagingTimeout(element, messagingTimeout)
-    guard isCurrent() else { return }
-    try element.set(kAXFrontmostAttribute, to: true as CFBoolean)
-  }
-
   static func point(_ value: CFTypeRef?) -> CGPoint? {
     var point = CGPoint.zero
     guard let value = axValue(value), AXValueGetValue(value, .cgPoint, &point) else { return nil }
