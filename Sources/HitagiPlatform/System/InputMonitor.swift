@@ -64,11 +64,9 @@ actor InputMonitor {
   }
 
   nonisolated func configure(useKeyboardTap: Bool) {
-    executor.perform { [self] in
-      assumeIsolated { input in
-        input.wantsKeyboardTap = useKeyboardTap
-        input.reconcile(keysChanged: true)
-      }
+    executor.perform(on: self) { input in
+      input.wantsKeyboardTap = useKeyboardTap
+      input.reconcile(keysChanged: true)
     }
   }
 
@@ -99,14 +97,12 @@ actor InputMonitor {
   }
 
   nonisolated func stop(then completion: @escaping @Sendable () -> Void) {
-    executor.perform { [self] in
-      assumeIsolated { input in
-        input.isStopped = true
-        input.removeKeyboardTap()
-        input.mouseTap?.invalidate()
-        input.mouseTap = nil
-        input.mouseFallback = nil
-      }
+    executor.perform(on: self) { input in
+      input.isStopped = true
+      input.removeKeyboardTap()
+      input.mouseTap?.invalidate()
+      input.mouseTap = nil
+      input.mouseFallback = nil
       completion()
     }
     executor.stop()
@@ -208,11 +204,9 @@ actor InputMonitor {
 
 extension InputMonitor {
   nonisolated func startMouse(fallback: @escaping @MainActor @Sendable (Bool) -> Void) {
-    executor.perform { [self] in
-      assumeIsolated { input in
-        input.mouseFallback = fallback
-        input.checkMouseTap()
-      }
+    executor.perform(on: self) { input in
+      input.mouseFallback = fallback
+      input.checkMouseTap()
     }
   }
 

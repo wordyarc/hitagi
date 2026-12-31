@@ -106,12 +106,9 @@ actor ExecutorProbe {
   }
 
   nonisolated func incrementOnRunLoop(_ done: @escaping @Sendable (Int) -> Void) {
-    executor.perform { [self] in
-      let count = assumeIsolated { probe in
-        probe.count += 1
-        return probe.count
-      }
-      done(count)
+    executor.perform(on: self) { probe in
+      probe.count += 1
+      done(probe.count)
     }
   }
 }

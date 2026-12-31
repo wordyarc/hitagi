@@ -24,24 +24,22 @@ actor ConfigWatcher {
   }
 
   nonisolated func start() {
-    queue.async { [self] in
-      assumeIsolated {
-        $0.watch()
-        $0.refresh(force: true)
-      }
+    queue.async(on: self) {
+      $0.watch()
+      $0.refresh(force: true)
     }
   }
 
   nonisolated func reload() {
-    queue.async { [self] in assumeIsolated { $0.refresh(force: true) } }
+    queue.async(on: self) { $0.refresh(force: true) }
   }
 
   nonisolated func stop() {
-    queue.async { [self] in assumeIsolated { $0.unwatch() } }
+    queue.async(on: self) { $0.unwatch() }
   }
 
   private nonisolated func filesChanged() {
-    queue.async { [self] in assumeIsolated { $0.refresh(force: false) } }
+    queue.async(on: self) { $0.refresh(force: false) }
   }
 
   private func refresh(force: Bool) {

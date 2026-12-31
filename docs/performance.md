@@ -12,7 +12,7 @@ by itself is much cheaper:
 
 | Step | Typical cost |
 | --- | --- |
-| `reduce` for a workspace switch | tens of microseconds; under 0.2 ms with 300 windows |
+| `reduce` for a workspace switch | 0.2–0.3 ms on an idle CPU, tens of microseconds on a busy one; with 300 windows, about 0.7 ms and 0.1 ms |
 | handing a batch from the model to a worker | tens of microseconds |
 | one AX write to a window | from 0.3 ms to a few milliseconds, depending on the app and the CPU state |
 | activating another app | tens of milliseconds |

@@ -84,11 +84,9 @@ actor EventLoop {
   }
 
   nonisolated func start() {
-    executor.perform { [self] in
-      assumeIsolated {
-        $0.isRunning = true
-        $0.windowList.start()
-      }
+    executor.perform(on: self) {
+      $0.isRunning = true
+      $0.windowList.start()
     }
     inbox.setHandler { [weak self] in
       self?.executor.perform { [weak self] in
@@ -99,16 +97,14 @@ actor EventLoop {
 
   nonisolated func finish(then completion: @escaping @Sendable () -> Void = {}) {
     inbox.close()
-    executor.perform { [self] in
-      assumeIsolated { loop in
-        loop.drain()
-        loop.isRunning = false
-        loop.process([.event(.terminationRequested)])
-        loop.windowList.stop()
-        let session = loop.sessionToSave
-        loop.persistence?.close(saving: session)
-        loop.router.setRunning(false)
-      }
+    executor.perform(on: self) { loop in
+      loop.drain()
+      loop.isRunning = false
+      loop.process([.event(.terminationRequested)])
+      loop.windowList.stop()
+      let session = loop.sessionToSave
+      loop.persistence?.close(saving: session)
+      loop.router.setRunning(false)
       completion()
     }
     executor.stop()

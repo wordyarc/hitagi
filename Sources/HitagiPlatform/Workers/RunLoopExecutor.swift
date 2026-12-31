@@ -40,6 +40,12 @@ final class RunLoopExecutor: SerialExecutor, @unchecked Sendable {
     CFRunLoopWakeUp(runLoop)
   }
 
+  func perform<Target: Actor>(
+    on actor: Target, _ body: @escaping @Sendable (isolated Target) -> Void
+  ) {
+    perform { actor.assumeIsolated(body) }
+  }
+
   func runQueuedSources(in mode: CFRunLoopMode) {
     while CFRunLoopRunInMode(mode, 0, true) == .handledSource {}
     CFRunLoopWakeUp(runLoop)

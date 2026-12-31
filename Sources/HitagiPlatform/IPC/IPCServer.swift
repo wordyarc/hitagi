@@ -53,19 +53,19 @@ actor IPCServer {
   }
 
   nonisolated func start() {
-    queue.async { [self] in assumeIsolated { $0.listen() } }
+    queue.async(on: self) { $0.listen() }
   }
 
   nonisolated func stop() {
-    queue.async { [self] in assumeIsolated { $0.shutDown() } }
+    queue.async(on: self) { $0.shutDown() }
   }
 
   nonisolated func reply(_ id: RequestID, _ result: CommandResult) {
-    queue.async { [self] in assumeIsolated { $0.deliver(result, for: id) } }
+    queue.async(on: self) { $0.deliver(result, for: id) }
   }
 
   nonisolated func broadcast(_ change: StateChange) {
-    queue.async { [self] in assumeIsolated { $0.publish(change) } }
+    queue.async(on: self) { $0.publish(change) }
   }
 
   private func listen() {

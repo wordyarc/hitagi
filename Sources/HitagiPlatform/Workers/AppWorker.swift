@@ -185,7 +185,7 @@ actor AppWorker {
   }
 
   nonisolated func start() {
-    executor.perform { [self] in assumeIsolated { $0.setUp() } }
+    executor.perform(on: self) { $0.setUp() }
   }
 
   nonisolated func submit(_ effects: [AppEffect], trace: LatencyTrace? = nil) {
@@ -197,33 +197,29 @@ actor AppWorker {
       return true
     }
     if needsDrain {
-      executor.perform { [self] in assumeIsolated { $0.drain() } }
+      executor.perform(on: self) { $0.drain() }
     }
   }
 
   nonisolated func reportActivation(afterRevision revision: Revision) {
-    executor.perform { [self] in
-      assumeIsolated { worker in
-        worker.activation = max(revision, worker.appliedFocus)
-        worker.observations.focusChanged = true
-      }
+    executor.perform(on: self) { worker in
+      worker.activation = max(revision, worker.appliedFocus)
+      worker.observations.focusChanged = true
     }
   }
 
   nonisolated func setAssistiveTechnologyActive(_ active: Bool) {
-    executor.perform { [self] in
-      assumeIsolated { worker in
-        worker.enhancedUI.isAssistiveTechnologyActive = active
-        if active, worker.responsiveness.isResponsive {
-          worker.restoreEnhancedUI()
-        }
+    executor.perform(on: self) { worker in
+      worker.enhancedUI.isAssistiveTechnologyActive = active
+      if active, worker.responsiveness.isResponsive {
+        worker.restoreEnhancedUI()
       }
     }
   }
 
   nonisolated func stop(then completion: @escaping @Sendable () -> Void = {}) {
-    executor.perform { [self] in
-      assumeIsolated { $0.tearDown() }
+    executor.perform(on: self) { worker in
+      worker.tearDown()
       completion()
     }
     executor.stop()
