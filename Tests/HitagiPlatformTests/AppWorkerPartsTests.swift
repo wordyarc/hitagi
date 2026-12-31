@@ -258,6 +258,25 @@ struct ReadThrottleTests {
   }
 }
 
+struct BackoffTests {
+  @Test(arguments: [(0, 0.02), (0.2, 0.02), (0.5, 0.05), (10, 1)])
+  func startingAppsAreRetriedWithinATenthOfTheWait(elapsed: Double, delay: Double) {
+    #expect(Backoff.delay(afterStartingFor: elapsed) == delay)
+  }
+
+  @Test func appsThatNeverStartAreGivenUpAfterAMinute() {
+    var elapsed = 0.0
+    var attempts = 0
+    while attempts < 1000, let delay = Backoff.delay(afterStartingFor: elapsed) {
+      elapsed += delay
+      attempts += 1
+    }
+    #expect(elapsed >= 60)
+    #expect(elapsed < 66)
+    #expect(attempts < 100)
+  }
+}
+
 struct ResponsivenessTests {
   @Test func timeoutsStartProbingOnce() {
     var state = Responsiveness()

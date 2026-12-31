@@ -110,7 +110,6 @@ actor AppWorker {
     kAXPositionAttribute, kAXSizeAttribute, AX.fullScreenAttribute,
   ]
   private static let notificationMode = CFRunLoopMode("hitagi.notifications" as CFString)
-  private static let maximumSubscriptionAttempts = 10
   private static let mouseDownRecheckDelay = 0.05
   private static let dragSettleDelay = 0.25
   private static let frameReadInterval: UInt64 = 8_000_000
@@ -148,8 +147,9 @@ actor AppWorker {
   private var responsiveness = Responsiveness()
   private var enhancedUI: EnhancedUI
   private var restoreTimer: CFRunLoopTimer?
+  private let startedAt = uptimeNanoseconds()
+  private var isStarting = true
   private var isSubscribed = false
-  private var subscriptionAttempts = 0
   private var awaitingSubscription: Set<WindowID> = []
   private var armedFlushes: Set<DeferredWork> = []
   private var unsettled: [WindowID: UInt64] = [:]
@@ -278,16 +278,19 @@ actor AppWorker {
     guard !isStopped else { return }
     switch registerApplicationNotifications() {
     case .subscribed:
+      isStarting = false
       isSubscribed = true
       snapshot()
     case .retry:
-      subscriptionAttempts += 1
-      guard subscriptionAttempts < Self.maximumSubscriptionAttempts else {
+      let elapsed = Double(uptimeNanoseconds() - startedAt) / 1_000_000_000
+      guard let delay = Backoff.delay(afterStartingFor: elapsed) else {
+        isStarting = false
         Diagnostics.worker.error("Giving up on observing pid \(self.pid.rawValue)")
         return
       }
-      after(Backoff.delay(forAttempt: subscriptionAttempts - 1)) { $0.subscribe() }
+      after(delay) { $0.subscribe() }
     case .unsupported:
+      isStarting = false
       Diagnostics.worker.info("Pid \(self.pid.rawValue) does not support AX notifications")
     }
   }
@@ -315,7 +318,7 @@ actor AppWorker {
   }
 
   private func flush() {
-    guard !isStopped else { return }
+    guard !isStopped, !isStarting else { return }
     receiveQueuedNotifications()
     if responsiveness.takeNotificationWhileUnresponsive() {
       probeNow()
@@ -592,7 +595,7 @@ actor AppWorker {
   }
 
   private func snapshot() {
-    guard !isStopped, responsiveness.isResponsive else { return }
+    guard !isStopped, !isStarting, responsiveness.isResponsive else { return }
     let listed: [AXUIElement]
     do {
       listed = AX.elements(try element.value(of: kAXWindowsAttribute))
