@@ -134,7 +134,9 @@ actor's thread, enters the actor with `assumeIsolated` and doesn't need to switc
 
 The run loop delivers one notification per pass. To handle a burst with one read, the worker takes the
 queued notifications in a separate run loop mode, where no jobs or timers run. That pass can consume
-the wake-up of a job queued meanwhile, so `RunLoopExecutor` wakes the run loop again afterwards.
+the wake-up of a job queued meanwhile, so `RunLoopExecutor` wakes the run loop again afterwards. A
+pending wake-up can also end a pass before it reaches the notifications, so the executor stops only
+after two passes in a row find nothing.
 
 Worker threads run at the user-interactive quality of service, like the main thread, so background
 work doesn't delay a switch. Every regular app has a worker, and a worker that has nothing to do uses

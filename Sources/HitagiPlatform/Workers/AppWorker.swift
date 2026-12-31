@@ -321,7 +321,9 @@ actor AppWorker {
 
   private func flush() {
     guard !isStopped, !isStarting else { return }
-    receiveQueuedNotifications()
+    if hasNewNotifications {
+      receiveQueuedNotifications()
+    }
     if responsiveness.takeNotificationWhileUnresponsive() {
       probeNow()
     }
@@ -337,10 +339,11 @@ actor AppWorker {
         output.append(depart(id))
       }
     }
-    guard responsiveness.isResponsive else {
+    if pending.created.isEmpty || !responsiveness.isResponsive {
       events.post(contentsOf: output)
-      return
+      output = []
     }
+    guard responsiveness.isResponsive else { return }
 
     if !pending.created.isEmpty {
       if let delay = discoveryDelay(afterDrag: pending.createdDuringDrag) {
@@ -394,7 +397,6 @@ actor AppWorker {
   }
 
   private func receiveQueuedNotifications() {
-    guard hasNewNotifications else { return }
     executor.runQueuedSources(in: Self.notificationMode)
     hasNewNotifications = false
   }
@@ -589,6 +591,8 @@ actor AppWorker {
 
   private func checkExistence(of id: WindowID) -> [Event] {
     guard let window = windows[id] else { return [] }
+    receiveQueuedNotifications()
+    guard observations.destroyed.remove(id) == nil else { return [depart(id)] }
     do {
       _ = try window.element.value(of: kAXRoleAttribute)
       return []
@@ -708,7 +712,6 @@ actor AppWorker {
       return nil
     }
     windowIDs[window.element] = nil
-    unsubscribe(window.element)
     track(element, info: info, inheriting: window)
     return info
   }
@@ -988,13 +991,7 @@ actor AppWorker {
     frameReads.forget(id)
     titleReads.forget(id)
     unsettled[id] = nil
-    unsubscribe(element)
     inbox.withLock { $0.discard(id) }
-  }
-
-  private func unsubscribe(_ window: AXUIElement) {
-    guard let observer else { return }
-    AXObserverRemoveNotification(observer, window, kAXUIElementDestroyedNotification as CFString)
   }
 
   private func drain() {

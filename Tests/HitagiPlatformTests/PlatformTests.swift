@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import HitagiCore
+import Synchronization
 import Testing
 
 @testable import HitagiPlatform
@@ -149,6 +150,60 @@ struct RunLoopExecutorTests {
       CFRunLoopAddObserver(CFRunLoopGetCurrent(), observer, .commonModes)
     }
     #expect(finished.wait(timeout: .now() + 2) == .success)
+  }
+
+  @Test func everyPassReceivesTheMessagesQueuedBeforeIt() throws {
+    let executor = RunLoopExecutor(name: "hitagi.test.worker")
+    defer { executor.stop() }
+    let finished = DispatchSemaphore(value: 0)
+    let received = Mutex<[Int]>([])
+    executor.perform {
+      let mode = CFRunLoopMode("hitagi.test.messages" as CFString)
+      let messages = MessageCounter()
+      CFRunLoopAddSource(CFRunLoopGetCurrent(), messages.source, mode)
+      let observer = CFRunLoopObserverCreateWithHandler(
+        nil, CFRunLoopActivity.beforeWaiting.rawValue, false, 0
+      ) { _, _ in
+        for _ in 0..<3 {
+          messages.send()
+          executor.runQueuedSources(in: mode)
+          received.withLock { $0.append(messages.count) }
+        }
+        finished.signal()
+      }
+      CFRunLoopAddObserver(CFRunLoopGetCurrent(), observer, .commonModes)
+    }
+    #expect(finished.wait(timeout: .now() + 2) == .success)
+    #expect(received.withLock { $0 } == [1, 2, 3])
+  }
+}
+
+private final class MessageCounter {
+  private(set) var count = 0
+  private var port: CFMachPort?
+
+  var source: CFRunLoopSource? { CFMachPortCreateRunLoopSource(nil, port, 0) }
+
+  init() {
+    var context = CFMachPortContext()
+    context.info = Unmanaged.passUnretained(self).toOpaque()
+    port = CFMachPortCreate(
+      nil,
+      { _, _, _, info in
+        Unmanaged<MessageCounter>.fromOpaque(info!).takeUnretainedValue().count += 1
+      }, &context, nil)
+  }
+
+  deinit {
+    CFMachPortInvalidate(port)
+  }
+
+  func send() {
+    var header = mach_msg_header_t()
+    header.msgh_bits = mach_msg_bits_t(MACH_MSG_TYPE_MAKE_SEND)
+    header.msgh_remote_port = CFMachPortGetPort(port)
+    header.msgh_size = mach_msg_size_t(MemoryLayout<mach_msg_header_t>.size)
+    mach_msg(&header, MACH_SEND_MSG, header.msgh_size, 0, 0, 0, 0)
   }
 }
 

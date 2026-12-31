@@ -47,7 +47,10 @@ final class RunLoopExecutor: SerialExecutor, @unchecked Sendable {
   }
 
   func runQueuedSources(in mode: CFRunLoopMode) {
-    while CFRunLoopRunInMode(mode, 0, true) == .handledSource {}
+    var idlePasses = 0
+    while idlePasses < 2 {
+      idlePasses = CFRunLoopRunInMode(mode, 0, true) == .handledSource ? 0 : idlePasses + 1
+    }
     CFRunLoopWakeUp(runLoop)
   }
 
