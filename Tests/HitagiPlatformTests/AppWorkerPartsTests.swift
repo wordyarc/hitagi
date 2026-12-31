@@ -289,7 +289,7 @@ struct ResponsivenessTests {
     #expect(state.probeDelay == 0.02)
   }
 
-  @Test func quickProbesComeFirstThenBackOffUpToEightSeconds() {
+  @Test func quickProbesComeFirstThenOnesHalfASecondApart() {
     var state = Responsiveness()
     #expect(!state.probesQuickly)
     _ = state.noteTimeout()
@@ -304,7 +304,7 @@ struct ResponsivenessTests {
       state.noteProbeTimedOut()
     }
     #expect(quickDelays == Array(repeating: 0.02, count: 16))
-    #expect(delays == [0.5, 1, 2, 4, 8, 8, 8])
+    #expect(delays == Array(repeating: 0.5, count: 7))
     #expect(!state.probesQuickly)
     state.noteResponded()
     #expect(state.isResponsive)

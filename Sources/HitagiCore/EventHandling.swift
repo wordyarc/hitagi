@@ -16,6 +16,11 @@ extension CoreState {
       }
     case .appResponsivenessChanged(let pid, let isResponsive):
       apps[pid]?.isResponsive = isResponsive
+      if isResponsive, ledger.focus.isAwaitingAnswer, let target = focusedWindow,
+        windows[target]?.pid == pid
+      {
+        ledger.focus.forgetRequest()
+      }
     case .appSnapshot(let pid, let infos, let unreadable):
       if apps[pid] == nil {
         apps[pid] = App(pid: pid, bundleID: nil, name: "")

@@ -328,6 +328,9 @@ actor AppWorker {
       probeNow()
     }
     guard !observations.isEmpty else { return }
+    let signpost = Diagnostics.axSignposts.beginInterval(
+      "flush", id: Diagnostics.axSignposts.makeSignpostID(), "pid \(self.pid.rawValue)")
+    defer { Diagnostics.axSignposts.endInterval("flush", signpost) }
     let pending = observations
     observations = ObservationBuffer()
     var output: [Event] = []
@@ -603,6 +606,9 @@ actor AppWorker {
 
   private func snapshot() {
     guard !isStopped, !isStarting, responsiveness.isResponsive else { return }
+    let signpost = Diagnostics.axSignposts.beginInterval(
+      "snapshot", id: Diagnostics.axSignposts.makeSignpostID(), "pid \(self.pid.rawValue)")
+    defer { Diagnostics.axSignposts.endInterval("snapshot", signpost) }
     let listed: [AXUIElement]
     do {
       listed = AX.elements(try element.value(of: kAXWindowsAttribute))

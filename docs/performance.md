@@ -97,8 +97,8 @@ app again, and other apps and the main thread are never affected.
 
 Most hangs end soon after the timeout. So for about 2 s the worker keeps probing the app, with 20 ms
 between probes and the shorter `AX.probeTimeout`, 0.1 s, and places the app's windows as soon as it
-answers. The short timeout lets the worker drop focus requests between probes. Later probes are rare
-and use `AX.messagingTimeout`. See [Failures](architecture.md#failures).
+answers. The short timeout lets the worker drop focus requests between probes. Later probes are 0.5 s
+apart and use `AX.messagingTimeout`. See [Failures](architecture.md#failures).
 
 ### Smaller things
 
@@ -270,6 +270,8 @@ every test passes.
   - The `ax` category has an `apply` interval for each worker batch, with the app's process ID and the
     number of shown and hidden windows. Inside it are the steps: `place` for each window, `main`,
     `raise`, `activate` and `frontmost` for the focus, and `read enhanced UI` and `set enhanced UI`.
+    `flush` covers the reads after AX notifications, and `snapshot` a re-read of all windows of the app;
+    both show what a batch waited for.
   - `log show --last 10m --signpost --predicate 'subsystem == "ashen.hitagi" AND category == "ax"'`
     prints the recent intervals without Instruments.
 - **`--record <file>`** writes the events and their batches, to show what macOS reported and in what

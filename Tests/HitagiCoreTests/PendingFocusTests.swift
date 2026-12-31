@@ -82,6 +82,29 @@ struct PendingFocusTests {
     #expect(state.focusedWindow == window(2))
   }
 
+  @Test func anAppThatHungDuringTheRequestIsAskedAgain() throws {
+    var state = try stateFocusingWindow2()
+    #expect(state.send(.appResponsivenessChanged(pid, isResponsive: false)).isEmpty)
+    let effects = state.send(.appResponsivenessChanged(pid, isResponsive: true))
+    #expect(effects == [.app(pid, .focus(window(2), state.revision))])
+  }
+
+  @Test func anAnsweredRequestIsNotRepeatedAfterAHang() throws {
+    var state = try stateFocusingWindow2()
+    state.send(.focusObserved(pid, window(2), afterRevision: state.revision))
+    state.send(.appResponsivenessChanged(pid, isResponsive: false))
+    #expect(state.send(.appResponsivenessChanged(pid, isResponsive: true)).isEmpty)
+  }
+
+  @Test func leavingAHungAppCancelsItsRequest() throws {
+    var state = try CoreState.withOtherAppOnWorkspace2()
+    #expect(focusRequests(try state.run("workspace 2")) == [window(2)])
+    state.send(.appResponsivenessChanged(otherPID, isResponsive: false))
+    #expect(focusRequests(try state.run("workspace 1")) == [window(1)])
+    #expect(state.send(.appResponsivenessChanged(otherPID, isResponsive: true)).isEmpty)
+    #expect(state.focusedWindow == window(1))
+  }
+
   @Test func aClickWhileMonitorsChangeKeepsTheRequest() throws {
     var state = try stateFocusingWindow2()
     state.send(.monitorsChanging)

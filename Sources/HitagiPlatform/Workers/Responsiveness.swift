@@ -6,6 +6,7 @@ struct Responsiveness: Hashable, Sendable {
 
   private static let quickProbeCount = 16
   private static let quickProbeDelay = 0.02
+  private static let slowProbeDelay = 0.5
 
   private var state = State.responsive
 
@@ -14,9 +15,8 @@ struct Responsiveness: Hashable, Sendable {
   }
 
   var probeDelay: Double? {
-    guard case .unresponsive(let failedProbes, _) = state else { return nil }
-    guard !probesQuickly else { return Self.quickProbeDelay }
-    return Backoff.delay(forAttempt: failedProbes - Self.quickProbeCount)
+    guard !isResponsive else { return nil }
+    return probesQuickly ? Self.quickProbeDelay : Self.slowProbeDelay
   }
 
   var probesQuickly: Bool {
