@@ -257,7 +257,10 @@ every test passes.
 - **Instruments:**
   - Points of Interest shows `hotkey` events and `reduce` intervals.
   - The `ax` category has an `apply` interval for each worker batch, with the app's process ID and the
-    number of shown and hidden windows.
+    number of shown and hidden windows. Inside it are the steps: `place` for each window, `main`,
+    `raise`, `activate` and `frontmost` for the focus, and `read enhanced UI` and `set enhanced UI`.
+  - `log show --last 10m --signpost --predicate 'subsystem == "ashen.hitagi" AND category == "ax"'`
+    prints the recent intervals without Instruments.
 - **`--record <file>`** writes the events and their batches, to show what macOS reported and in what
   order.
 

@@ -1108,6 +1108,9 @@ actor AppWorker {
   private func place(_ pending: PendingPlacement) -> Bool {
     guard responsiveness.isResponsive else { return false }
     guard let window = windows[pending.window] else { return true }
+    let signpost = Diagnostics.axSignposts.beginInterval(
+      "place", id: Diagnostics.axSignposts.makeSignpostID(), "window \(pending.window.rawValue)")
+    defer { Diagnostics.axSignposts.endInterval("place", signpost) }
     do {
       switch pending.placement {
       case .frame(let target):
@@ -1195,19 +1198,25 @@ actor AppWorker {
     let application: NSRunningApplication
 
     func makeMain() throws(AXFailure) {
-      try window.set(kAXMainAttribute, to: true as CFBoolean)
+      try Diagnostics.axSignposts.measure("main") { () throws(AXFailure) in
+        try window.set(kAXMainAttribute, to: true as CFBoolean)
+      }
     }
 
     func raise() throws(AXFailure) {
-      try window.perform(kAXRaiseAction)
+      try Diagnostics.axSignposts.measure("raise") { () throws(AXFailure) in
+        try window.perform(kAXRaiseAction)
+      }
     }
 
     func activate() -> Bool {
-      application.activate(options: [])
+      Diagnostics.axSignposts.measure("activate") { application.activate(options: []) }
     }
 
     func makeFrontmost() throws(AXFailure) {
-      try app.set(kAXFrontmostAttribute, to: true as CFBoolean)
+      try Diagnostics.axSignposts.measure("frontmost") { () throws(AXFailure) in
+        try app.set(kAXFrontmostAttribute, to: true as CFBoolean)
+      }
     }
   }
 

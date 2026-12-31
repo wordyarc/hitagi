@@ -12,6 +12,16 @@ enum Diagnostics {
   static let axSignposts = OSSignposter(subsystem: subsystem, category: "ax")
 }
 
+extension OSSignposter {
+  func measure<Result, Failure: Error>(
+    _ name: StaticString, _ body: () throws(Failure) -> Result
+  ) throws(Failure) -> Result {
+    let interval = beginInterval(name, id: makeSignpostID())
+    defer { endInterval(name, interval) }
+    return try body()
+  }
+}
+
 func uptimeNanoseconds() -> UInt64 {
   clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
 }

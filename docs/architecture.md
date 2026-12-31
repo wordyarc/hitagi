@@ -408,8 +408,8 @@ that the client runs as the same user.
 
 - **Logs** go to the unified log under the app's bundle ID, in the categories `runtime`, `worker`,
   `ipc`, `hotkeys` and `config`: `log stream --predicate 'subsystem BEGINSWITH "ashen.hitagi"'`.
-  Every removed window is logged with the reason. Each `reduce` and each worker batch is also a
-  signpost interval for Instruments.
+  Every removed window is logged with the reason. Each `reduce`, each worker batch and each step of
+  the batch is also a [signpost interval](performance.md#tools).
 - **`hitagi-cli debug latency`** prints [stage percentiles](performance.md#measuring) for input,
   the model, the workers and AppKit. `--reset` clears the samples.
 

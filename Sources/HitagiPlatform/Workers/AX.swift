@@ -135,10 +135,14 @@ extension AXUIElement {
 
 extension AXUIElement: EnhancedUITarget {
   func readEnhancedUI() throws(AXFailure) -> Bool? {
-    AX.bool(try value(of: AX.enhancedUserInterfaceAttribute, reportingUnsupported: true))
+    try Diagnostics.axSignposts.measure("read enhanced UI") { () throws(AXFailure) in
+      AX.bool(try value(of: AX.enhancedUserInterfaceAttribute, reportingUnsupported: true))
+    }
   }
 
   func setEnhancedUI(_ enabled: Bool) throws(AXFailure) {
-    try set(AX.enhancedUserInterfaceAttribute, to: enabled as CFBoolean)
+    try Diagnostics.axSignposts.measure("set enhanced UI") { () throws(AXFailure) in
+      try set(AX.enhancedUserInterfaceAttribute, to: enabled as CFBoolean)
+    }
   }
 }
