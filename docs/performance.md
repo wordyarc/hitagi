@@ -98,7 +98,8 @@ and the main thread are never affected. See [Failures](architecture.md#failures)
 ### Smaller things
 
 - A new window is read with one `AXUIElementCopyMultipleAttributeValues` call, and the levels of all
-  windows created together come from one window server call.
+  windows created together come from one window server call. It needs one AX subscription of its own;
+  the others are registered once for the app.
 - A window created while the mouse button is held, for example by dragging a tab out of a window, is
   read after the drag ends, so it is placed once.
 - The worker caches `AXEnhancedUserInterface` when it's off or unsupported. During rapid moves or

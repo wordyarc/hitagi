@@ -83,7 +83,6 @@ actor AppWorker {
     kAXApplicationActivatedNotification,
   ]
   private static let windowNotifications = [
-    kAXUIElementDestroyedNotification,
     kAXMovedNotification,
     kAXResizedNotification,
     kAXWindowMiniaturizedNotification,
@@ -313,6 +312,10 @@ actor AppWorker {
       case .notificationUnsupported, .notImplemented: return .unsupported
       default: return .retry
       }
+    }
+    for notification in Self.windowNotifications {
+      let code = AXObserverAddNotification(observer, element, notification as CFString, context)
+      if code == .cannotComplete { return .retry }
     }
     return .subscribed
   }
@@ -939,15 +942,17 @@ actor AppWorker {
 
   private func subscribe(_ window: AXUIElement, id: WindowID) {
     guard let observer else { return }
-    for notification in Self.windowNotifications {
-      let code = AXObserverAddNotification(observer, window, notification as CFString, context)
-      if code == .cannotComplete {
-        awaitingSubscription.insert(id)
-        note(AXFailure(code: code))
-        return
-      }
+    let code = AXObserverAddNotification(
+      observer, window, kAXUIElementDestroyedNotification as CFString, context)
+    guard code != .cannotComplete else {
+      awaitingSubscription.insert(id)
+      note(AXFailure(code: code))
+      return
     }
     awaitingSubscription.remove(id)
+    if code == .invalidUIElement {
+      after(0) { $0.events.post(contentsOf: $0.handle(AXFailure(code: code), of: id)) }
+    }
   }
 
   private func finishSubscriptions() {
@@ -983,9 +988,7 @@ actor AppWorker {
 
   private func unsubscribe(_ window: AXUIElement) {
     guard let observer else { return }
-    for notification in Self.windowNotifications {
-      AXObserverRemoveNotification(observer, window, notification as CFString)
-    }
+    AXObserverRemoveNotification(observer, window, kAXUIElementDestroyedNotification as CFString)
   }
 
   private func drain() {
