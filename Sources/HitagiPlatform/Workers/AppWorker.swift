@@ -631,8 +631,8 @@ actor AppWorker {
     var unreadable: [WindowID] = []
     do {
       for id in windows.keys.sorted() where infos[id] == nil {
-        if inbox.withLock({ $0.canInterruptSnapshot }) {
-          drain()
+        if responsiveness.isResponsive, let batch = inbox.withLock({ $0.takeInterruption() }) {
+          run(batch)
         }
         guard responsiveness.isResponsive else { break }
         if let info = try refresh(id, level: entries[id]?.level ?? 0, listedAs: shown[id]) {
@@ -1002,7 +1002,10 @@ actor AppWorker {
       latency.cancel(skipped.cancelled)
       return
     }
-    let batch = inbox.withLock { $0.take() }
+    run(inbox.withLock { $0.take() })
+  }
+
+  private func run(_ batch: WorkerBatch) {
     if !batch.isEmpty, let submittedAt = batch.submittedAt {
       latency.record(.queue, since: submittedAt)
     }

@@ -39,17 +39,25 @@ struct WorkerInboxTests {
 
   @Test func onlyPlacementsAndFocusInterruptASnapshot() {
     var inbox = WorkerInbox()
-    #expect(!inbox.canInterruptSnapshot)
+    #expect(inbox.takeInterruption() == nil)
     inbox.add(.focus(first, Revision(rawValue: 1)))
-    #expect(inbox.canInterruptSnapshot)
-    _ = inbox.take()
+    #expect(inbox.takeInterruption()?.focus?.window == first)
+    #expect(inbox.take().isEmpty)
     inbox.add(.place(first, .frame(frame), Revision(rawValue: 2)))
-    #expect(inbox.canInterruptSnapshot)
-    var closing = inbox
-    closing.add(.close(second))
-    #expect(!closing.canInterruptSnapshot)
-    inbox.add(.snapshot)
-    #expect(!inbox.canInterruptSnapshot)
+    #expect(inbox.takeInterruption()?.shown.map(\.window) == [first])
+    #expect(inbox.take().isEmpty)
+  }
+
+  @Test(arguments: [AppEffect.snapshot, .close(WindowID(rawValue: 2))])
+  func placementsWaitBehindOtherWorkForTheNextDrain(_ effect: AppEffect) {
+    var inbox = WorkerInbox()
+    inbox.add(.place(first, .frame(frame), Revision(rawValue: 1)))
+    inbox.add(effect)
+    #expect(inbox.takeInterruption() == nil)
+    let batch = inbox.take()
+    #expect(batch.shown.map(\.window) == [first])
+    #expect(batch.wantsSnapshot == (effect == .snapshot))
+    #expect(batch.closes == (effect == .snapshot ? [] : [second]))
   }
 
   @Test func closeAndDestructionDropPendingPlacements() {
