@@ -54,6 +54,8 @@ final class Overlays {
 
 @MainActor
 final class OverlayWindow {
+  private static let retryDelays = [0.02, 0.05, 0.1, 0.25, 0.5]
+
   let window: NSWindow
   private let onScreen: OnScreenWindows
   private var isShown = false
@@ -71,12 +73,7 @@ final class OverlayWindow {
     }
     guard !isShown else { return }
     generation += 1
-    let generation = generation
-    onScreen.whenAnyIsShown(windows) { [weak self] in
-      guard let self, self.generation == generation, !self.isShown else { return }
-      self.window.orderFrontRegardless()
-      self.isShown = true
-    }
+    reveal(over: windows, generation: generation, retryDelays: Self.retryDelays[...])
   }
 
   func hide() {
@@ -85,21 +82,39 @@ final class OverlayWindow {
     window.orderOut(nil)
     isShown = false
   }
+
+  private func reveal(
+    over windows: [WindowID], generation: Int, retryDelays: ArraySlice<Double>
+  ) {
+    guard self.generation == generation else { return }
+    onScreen.check(windows) { [weak self] isAnyShown in
+      guard let self, self.generation == generation else { return }
+      if isAnyShown {
+        window.orderFrontRegardless()
+        isShown = true
+      } else if let delay = retryDelays.first {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+          self?.reveal(
+            over: windows, generation: generation, retryDelays: retryDelays.dropFirst())
+        }
+      }
+    }
+  }
 }
 
 @MainActor
 final class OnScreenWindows {
   private struct Request {
     var windows: [WindowID]
-    var reveal: @MainActor () -> Void
+    var completion: @MainActor (Bool) -> Void
   }
 
   private let queue = DispatchSerialQueue(label: "hitagi.overlays", qos: .userInitiated)
   private var waiting: [Request] = []
   private var listing: [Request] = []
 
-  func whenAnyIsShown(_ windows: [WindowID], then reveal: @escaping @MainActor () -> Void) {
-    waiting.append(Request(windows: windows, reveal: reveal))
+  func check(_ windows: [WindowID], then completion: @escaping @MainActor (Bool) -> Void) {
+    waiting.append(Request(windows: windows, completion: completion))
     listIfNeeded()
   }
 
@@ -110,16 +125,16 @@ final class OnScreenWindows {
     queue.async { [weak self] in
       let shown = WindowList.onScreen()
       DispatchQueue.main.async {
-        MainActor.assumeIsolated { self?.reveal(among: shown) }
+        MainActor.assumeIsolated { self?.answer(with: shown) }
       }
     }
   }
 
-  private func reveal(among shown: Set<WindowID>) {
+  private func answer(with shown: Set<WindowID>) {
     let requests = listing
     listing = []
-    for request in requests where request.windows.contains(where: shown.contains) {
-      request.reveal()
+    for request in requests {
+      request.completion(request.windows.contains(where: shown.contains))
     }
     listIfNeeded()
   }

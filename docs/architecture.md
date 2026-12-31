@@ -188,7 +188,7 @@ request, even in another app. An AX call already in progress can still finish.
 | one per app (`AppWorker`) | user-interactive | every AX call and AX notification of that app, on its own `CFRunLoop` | reading or changing Core's state |
 | `hitagi.ipc` | user-initiated | the socket; queries answered from the published snapshot | AX calls, changing state |
 | `hitagi.ax` | user-initiated | AX calls not aimed at one app: the global timeout, polling the Accessibility permission, activating Hitagi itself when no window should have focus | AX calls to apps |
-| `hitagi.overlays` | user-initiated | reading which windows are on screen, so an overlay appears only once a window it belongs to is shown | AX calls |
+| `hitagi.overlays` | user-initiated | reading which windows are on screen, so an overlay appears only once a window it belongs to is shown; repeated for up to a second, because macOS reports a new or unhidden window before showing it | AX calls |
 | `hitagi.shell` | user-initiated | starting `exec` commands | AX calls |
 | `hitagi.utility` | user-initiated | reading and parsing the config, reading the window list, saving the session | AX calls |
 | `hitagi.recorder` | utility | writing events to the file given with `--record`; exists only with that flag | AX calls |
